@@ -1,0 +1,186 @@
+# 🍕 Pizzaria Monorepo - Enterprise DevSecOps Architecture
+
+> **Monorepo corporativo de alta escalabilidade para a plataforma de Pizzaria artesanal**, orquestrado com **Turborepo** e **pnpm Workspaces**, integrando aplicações Next.js, contratos de API com tipagem estrita Zod, banco de dados Supabase com RLS Zero-Trust, e sistema de segurança e design tokens multiplataforma (Web, Android Jetpack Compose e iOS SwiftUI).
+
+---
+
+## 🏛️ 1. Arquitetura do Monorepo
+
+```mermaid
+graph TD
+    subgraph Apps ["Aplicações (apps/)"]
+        WebClient["web-client (Port 3000)<br>App Web do Consumidor"]
+        WebPizzaria["web-pizzaria (Port 3001)<br>Gestão de Cozinha & Forno"]
+        Admin["backoffice-admin (Port 3002)<br>Superadmin & Franquias"]
+    end
+
+    subgraph Packages ["Pacotes Compartilhados (packages/)"]
+        Tokens["@pizzaria/design-tokens<br>Tokens Visuais & Tailwind Preset"]
+        Contracts["@pizzaria/api-contracts<br>Esquemas Zod & DTOs Tipados"]
+        Database["@pizzaria/database<br>Supabase Client, Migrations & RLS"]
+        Security["@pizzaria/security<br>Sanitização, Headers & Rate Limiting"]
+    end
+
+    subgraph Infra ["Infraestrutura (infrastructure/) & CI/CD"]
+        SupabaseLocal["Supabase Local (PostgreSQL 15)"]
+        RedisLocal["Redis 7 (Cache & Rate Limit)"]
+        Workflows[".github/workflows<br>CI, SAST & Supabase Verify"]
+    end
+
+    WebClient --> Tokens
+    WebClient --> Contracts
+    WebClient --> Database
+    WebClient --> Security
+
+    WebPizzaria --> Tokens
+    WebPizzaria --> Contracts
+    WebPizzaria --> Database
+    WebPizzaria --> Security
+
+    Admin --> Tokens
+    Admin --> Contracts
+    Admin --> Database
+    Admin --> Security
+
+    Database --> SupabaseLocal
+```
+
+---
+
+## 📁 2. Estrutura de Diretórios
+
+```plaintext
+.
+├── .github/
+│   └── workflows/
+│       ├── ci.yml                 # Matriz de lint, type-check, testes e builds
+│       ├── security-scan.yml      # SAST: Gitleaks, pnpm audit, Trivy e CodeQL
+│       └── supabase-verify.yml    # Validação de migrações e auditoria RLS Zero-Trust
+├── .husky/
+│   └── pre-commit                 # Git hook acionando lint-staged
+├── apps/
+│   ├── web-client/                # Portal Web do Cliente (Next.js 14+)
+│   ├── web-pizzaria/              # Portal Operacional da Pizzaria / Cozinha (Next.js 14+)
+│   └── backoffice-admin/          # Painel Superadmin e Franquias (Next.js 14+)
+├── packages/
+│   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
+│   ├── database/                  # Cliente Supabase, migrações SQL e políticas RLS
+│   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
+│   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
+├── docs/
+│   └── design-system.md           # Especificação completa da identidade visual
+├── infrastructure/
+│   ├── docker-compose.yml         # Serviços auxiliares locais (Redis 7, Mailpit)
+│   └── terraform/                 # IaC para provisionamento de nuvem
+├── .env.example                   # Variáveis de ambiente centralizadas e documentadas
+├── .gitignore                     # Regras abrangentes para Node, Next, Mobile e Secrets
+├── .lintstagedrc.json             # Regras para validação pré-commit
+├── .prettierrc.json               # Configurações de formatação de código
+├── eslint.config.mjs              # Linter estrito com eslint-plugin-security
+├── pnpm-workspace.yaml            # Configuração do pnpm workspaces
+├── tsconfig.base.json             # Configuração estrita do TypeScript 5+
+├── turbo.json                     # Pipeline otimizado do Turborepo
+└── package.json                   # Raiz do projeto e scripts orquestrados
+```
+
+---
+
+## 🛠️ 3. Pré-requisitos
+
+Antes de iniciar, certifique-se de ter instalado em seu ambiente:
+
+- **Node.js**: `v20.x` ou `v22.x` (LTS recomendado)
+- **pnpm**: `v9.x` ou superior (`npm install -g pnpm`)
+- **Docker & Docker Compose**: Para execução dos contêineres locais (Redis, Supabase)
+- **Supabase CLI** _(opcional para migrações locais)_: `brew install supabase/tap/supabase` ou `scoop bucket add supabase https://github.com/supabase/scoop-bucket.git && scoop install supabase`
+
+---
+
+## 🚀 4. Instalação e Inicialização
+
+### Passo 1: Clonar e instalar dependências
+
+```bash
+# Instalar todas as dependências do monorepo
+pnpm install
+```
+
+### Passo 2: Configurar variáveis de ambiente
+
+```bash
+# Copiar o modelo base de variáveis de ambiente
+cp .env.example .env.local
+
+# Copiar para as aplicações conforme necessário
+cp .env.example apps/web-client/.env.local
+cp .env.example apps/web-pizzaria/.env.local
+cp .env.example apps/backoffice-admin/.env.local
+```
+
+### Passo 3: Iniciar infraestrutura local (Docker)
+
+```bash
+# Iniciar serviços auxiliares (Redis e Mailpit)
+docker compose -f infrastructure/docker-compose.yml up -d
+```
+
+### Passo 4: Executar o ambiente de desenvolvimento
+
+```bash
+# Inicia todos os apps em paralelo com Turborepo
+pnpm dev
+```
+
+Aplicações disponíveis:
+
+- **Web Client (Consumidor):** [http://localhost:3000](http://localhost:3000)
+- **Web Pizzaria (Cozinha/Forno):** [http://localhost:3001](http://localhost:3001)
+- **Backoffice Admin (Superadmin):** [http://localhost:3002](http://localhost:3002)
+- **Mailpit Web UI (E-mails locais):** [http://localhost:8025](http://localhost:8025)
+
+---
+
+## ⚡ 5. Comandos e Scripts do Monorepo
+
+| Comando               | Descrição                                                            |
+| :-------------------- | :------------------------------------------------------------------- |
+| `pnpm dev`            | Executa todas as aplicações em modo de desenvolvimento em tempo real |
+| `pnpm build`          | Compila todos os pacotes e gera os bundles de produção com Turborepo |
+| `pnpm type-check`     | Executa a verificação estrita de tipos TypeScript (`tsc --noEmit`)   |
+| `pnpm lint`           | Analisa todos os arquivos com ESLint e regras de cibersegurança      |
+| `pnpm lint:fix`       | Corrige problemas automáticos de linting em todo o monorepo          |
+| `pnpm test`           | Executa a suíte de testes unitários e de integração                  |
+| `pnpm format`         | Formata todo o código-fonte de acordo com o padrão Prettier          |
+| `pnpm format:check`   | Valida se todos os arquivos estão em conformidade com o Prettier     |
+| `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`) |
+
+---
+
+## 🔒 6. Padrões de Cyber Segurança & DevSecOps
+
+O monorepo adota a estratégia **Zero-Trust** e práticas **Shift-Left Security**:
+
+1. **TypeScript Estrito (`tsconfig.base.json`):**
+   - Flags `strict: true`, `noImplicitAny: true`, `noUncheckedIndexedAccess: true` ativadas para eliminar erros de runtime e acessos inseguros à memória/índices.
+2. **ESLint com Plugins de Segurança (`eslint-plugin-security`):**
+   - Detecção automatizada de injeção de propriedades (`detect-object-injection`), execução não literal de funções e regex inseguros (ReDoS).
+3. **Pre-commit Hooks (Husky & lint-staged):**
+   - Nenhum commit é aceito se contiver código fora do padrão de formatação ou com erros no linter/segurança.
+4. **Row Level Security (RLS) no Supabase:**
+   - Todas as tabelas públicas (`profiles`, `restaurants`, `orders`, etc.) possuem RLS obrigatório.
+   - O pipeline `supabase-verify.yml` bloqueia PRs se qualquer tabela for criada sem RLS.
+5. **Workflows Automatizados de SAST (GitHub Actions):**
+   - **Gitleaks:** Impede o vazamento de chaves privadas, tokens de API e senhas.
+   - **Trivy Scanner:** Mapeia vulnerabilidades conhecidas (CVEs) no sistema de arquivos e configurações.
+   - **CodeQL (GitHub):** Análise estática profunda de vulnerabilidades de código (CWE/OWASP).
+
+---
+
+## 🎨 7. Design Tokens Multiplataforma
+
+O pacote `@pizzaria/design-tokens` centraliza todas as definições visuais extraídas dos protótipos de alta fidelidade:
+
+- **Web:** Exportado via CSS Custom Properties (`theme.css`) e preset Tailwind (`tailwind.preset.js`).
+- **Android:** Exportado em Jetpack Compose (`MobileTheme.kt`).
+- **iOS:** Exportado em SwiftUI (`MobileTheme.swift`).
+- Consulte a documentação completa em [`docs/design-system.md`](docs/design-system.md).

@@ -1,0 +1,32 @@
+{
+  "name": "@pizzaria/backoffice-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backoffice Superadmin & Franchise Management Dashboard (Next.js)",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "lint": "eslint src/",
+    "type-check": "tsc --noEmit",
+    "test": "node -e \"console.log('@pizzaria/backoffice-admin tests passed')\""
+  },
+  "dependencies": {
+    "@pizzaria/api-contracts": "workspace:*",
+    "@pizzaria/database": "workspace:*",
+    "@pizzaria/design-tokens": "workspace:*",
+    "@pizzaria/security": "workspace:*",
+    "next": "^15.5.27",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="light" id="html-root">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pizzaria Design System — Catálogo de Componentes e Tokens</title>
+  
+  <!-- Design Tokens Theme CSS -->
+  <link rel="stylesheet" href="./packages/design-tokens/theme.css">
+  
+  <!-- Google Fonts & Material Symbols -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS CDN com suporte ao preset dos tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              DEFAULT: '#FA6F29',
+              dark: '#E05A18',
+              light: '#FF8A4C',
+              subtle: '#FFF0EB',
+              fiery: '#F2460D',
+            },
+            background: {
+              light: '#F8F6F5',
+              dark: '#23160F',
+              'dark-alt': '#181311',
+            },
+            surface: {
+              light: '#FFFFFF',
+              'light-subtle': '#F5F1F0',
+              dark: '#2D201A',
+              'dark-card': '#2F1F18',
+              'dark-subtle': '#2F221C',
+              'dark-elevated': '#3A2D29',
+            },
+            text: {
+              'main-light': '#181311',
+              'main-dark': '#FFFFFF',
+              'sec-light': '#8C6E5F',
+              'sec-dark': '#DCCAC3',
+              'muted-light': '#8A6B60',
+              'muted-dark': '#A08C82',
+            },
+            border: {
+              light: '#E6DEDB',
+              'light-subtle': '#F5F1F0',
+              dark: '#4A3B32',
+              'dark-subtle': '#3A2D29',
+            },
+            order: {
+              pending: { DEFAULT: '#3B82F6', bg: '#EFF6FF', border: '#BFDBFE', text: '#1D4ED8', 'bg-dark': '#1E293B', 'text-dark': '#93C5FD' },
+              preparing: { DEFAULT: '#FA6F29', bg: '#FFF0EB', border: '#FED7AA', text: '#C2410C', 'bg-dark': '#431407', 'text-dark': '#FDBA74' },
+              'in-transit': { DEFAULT: '#8B5CF6', bg: '#F3E8FF', border: '#DDD6FE', text: '#7C3AED', 'bg-dark': '#2E1065', 'text-dark': '#C4B5FD' },
+              delivered: { DEFAULT: '#22C55E', bg: '#DCFCE7', border: '#BBF7D0', text: '#15803D', 'bg-dark': '#052E16', 'text-dark': '#86EFAC' },
+              cancelled: { DEFAULT: '#EF4444', bg: '#FEE2E2', border: '#FECACA', text: '#B91C1C', 'bg-dark': '#450A0A', 'text-dark': '#FCA5A5' },
+            }
+          },
+          fontFamily: {
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+            body: ['Plus Jakarta Sans', 'Noto Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          borderRadius: {
+            xs: '0.25rem',
+            sm: '0.375rem',
+            md: '0.5rem',
+            lg: '0.75rem',
+            xl: '1rem',
+            '2xl': '1.25rem',
+            '3xl': '1.5rem',
+            '4xl': '2rem',
+          },
+          boxShadow: {
+            card: '0 4px 20px -4px rgba(0, 0, 0, 0.08)',
+            brand: '0 8px 20px -4px rgba(250, 111, 41, 0.30)',
+            'brand-sm': '0 4px 12px 0 rgba(250, 111, 41, 0.22)',
+            'bottom-sheet': '0 -4px 20px rgba(0, 0, 0, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style>
+    /* Suporte a animações e efeitos finos */
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+    }
+    .material-symbols-outlined.filled {
+      font-variation-settings: 'FILL' 1;
+    }
+    html {
+      scroll-behavior: smooth;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.7; transform: scale(1.1); }
+    }
+    .animate-pulse-subtle {
+      animation: pulse-subtle 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+
+<body class="bg-background-light dark:bg-background-dark text-text-main-light dark:text-text-main-dark font-display min-h-screen transition-colors duration-300 antialiased selection:bg-primary/20 selection:text-primary">
+
+  <!-- =========================================================================
+       TOAST NOTIFICATION (FEEDBACK VISUAL AO COPIAR TOKENS)
+       ========================================================================= -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-surface-dark text-white dark:bg-white dark:text-neutral-900 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-white/10 dark:border-black/10">
+    <span class="material-symbols-outlined text-green-500 text-[20px] filled">check_circle</span>
+    <span id="toast-message" class="text-sm font-semibold">Valor copiado para a área de transferência!</span>
+  </div>
+
+  <!-- =========================================================================
+       DRAWER / MODAL LATERAL DE CARRINHO (DEMONSTRAÇÃO INTERATIVA)
+       ========================================================================= -->
+  <div id="cart-drawer-backdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 opacity-0 pointer-events-none transition-opacity duration-300 flex justify-end">
+    <div id="cart-drawer-panel" class="w-full max-w-md bg-white dark:bg-surface-dark h-full shadow-2xl flex flex-col transform translate-x-full transition-transform duration-300 ease-out border-l border-border-light dark:border-border-dark">
+      <!-- Drawer Header -->
+      <div class="p-6 border-b border-border-light dark:border-border-dark flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="size-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+            <span class="material-symbols-outlined text-[22px]">shopping_bag</span>
+          </div>
+          <div>
+            <h3 class="text-lg font-bold text-text-main-light dark:text-text-main-dark leading-tight">Seu Carrinho</h3>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark">2 itens adicionados</p>
+          </div>
+        </div>
+        <button onclick="toggleCartDrawer(false)" class="size-9 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <!-- Drawer Items -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-4">
+        <!-- Item 1 -->
+        <div class="p-4 rounded-xl border border-border-light dark:border-border-dark bg-background-light dark:bg-surface-card flex gap-4">
+          <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuC9DK93uwBz5ShNGjM3bZ29C1RueBY9mdtxpdMT0LJjRlel4zzWvx6CmyyHLbLEqls9DP4dHTiCjcvO4axXAK02m4Xo5beCIqCCiatCRSq98WUux3uCCUoHClSOz6pxlEjH491m3XrH0DkTn4aQcqNI0PEyNhimK7d5ouNhKXUUpHNSYJq-ftSukUJUJhxFT2mhzvWgI5S3d6AW7dSuJj9wvXe8W9eeFLZnGH68H6_gA3modzRNfmjysqNPL1VKHe87TEac1CuSeqc" alt="Pepperoni" class="size-20 rounded-lg object-cover shrink-0">
+          <div class="flex-1 flex flex-col justify-between">
+            <div class="flex justify-between items-start">
+              <div>
+                <h4 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Pepperoni Especial</h4>
+                <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-0.5">Grande • Borda Catupiry</p>
+              </div>
+              <button class="text-text-muted-light hover:text-red-500 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">delete</span>
+              </button>
+            </div>
+            <div class="flex justify-between items-end mt-2">
+              <span class="font-bold text-primary text-sm">R$ 59,90</span>
+              <div class="flex items-center gap-2 bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-lg p-0.5">
+                <button onclick="updateQty('qty-drawer-1', -1)" class="size-6 flex items-center justify-center rounded hover:bg-black/5 dark:hover:bg-white/10 text-xs font-bold">-</button>
+                <span id="qty-drawer-1" class="text-xs font-bold w-5 text-center">1</span>
+                <button onclick="updateQty('qty-drawer-1', 1)" class="size-6 flex items-center justify-center rounded bg-primary text-white text-xs font-bold">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Item 2 -->
+        <div class="p-4 rounded-xl border border-border-light dark:border-border-dark bg-background-light dark:bg-surface-card flex gap-4">
+          <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuB2PijtpCtFnQYN-SpG0fS16HMm1sg4uL4oEfhJcBD3YIZRfNliWTxVgpd-KtefnfPh-0of5WYt5CNeFZi0M7sR43Ic18RLw9kLQN9VcZXjUZHtGtRkfLVtLBCDxrb2Mgasvz13KBvwZDtWSeiQXK18h6-eejqjZcMOgV6xF1Dj4vgPPXS_RrByq30bMbeTcEMhRS4GU_q6xD5AA8r7ukDnjEGfy5d_njRM-QoGg6z1_UxguqHxCvsonC-6UJvt1zs8btrWy2g3ecU" alt="Coca Cola" class="size-20 rounded-lg object-cover shrink-0">
+          <div class="flex-1 flex flex-col justify-between">
+            <div class="flex justify-between items-start">
+              <div>
+                <h4 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Coca-Cola 2 Litros</h4>
+                <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-0.5">Gelada</p>
+              </div>
+              <button class="text-text-muted-light hover:text-red-500 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">delete</span>
+              </button>
+            </div>
+            <div class="flex justify-between items-end mt-2">
+              <span class="font-bold text-primary text-sm">R$ 14,00</span>
+              <div class="flex items-center gap-2 bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-lg p-0.5">
+                <button onclick="updateQty('qty-drawer-2', -1)" class="size-6 flex items-center justify-center rounded hover:bg-black/5 dark:hover:bg-white/10 text-xs font-bold">-</button>
+                <span id="qty-drawer-2" class="text-xs font-bold w-5 text-center">1</span>
+                <button onclick="updateQty('qty-drawer-2', 1)" class="size-6 flex items-center justify-center rounded bg-primary text-white text-xs font-bold">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drawer Footer -->
+      <div class="p-6 border-t border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark space-y-4">
+        <div class="space-y-2 text-sm">
+          <div class="flex justify-between text-text-sec-light dark:text-text-sec-dark">
+            <span>Subtotal</span>
+            <span>R$ 73,90</span>
+          </div>
+          <div class="flex justify-between text-text-sec-light dark:text-text-sec-dark">
+            <span>Taxa de Entrega</span>
+            <span class="text-green-600 font-semibold">Grátis</span>
+          </div>
+          <div class="flex justify-between text-base font-bold text-text-main-light dark:text-text-main-dark pt-2 border-t border-border-light dark:border-border-dark">
+            <span>Total</span>
+            <span class="text-primary text-xl">R$ 73,90</span>
+          </div>
+        </div>
+        <button class="w-full h-13 py-3.5 bg-primary hover:bg-primary-dark text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-brand transition-all hover:scale-[1.02] active:scale-[0.98]">
+          <span>Prosseguir para Checkout</span>
+          <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       TOPBAR / HEADER COM NAVEGAÇÃO E SELETOR DE TEMA
+       ========================================================================= -->
+  <header class="sticky top-0 z-40 bg-white/80 dark:bg-surface-dark/85 backdrop-blur-md border-b border-border-light dark:border-border-dark px-4 md:px-10 py-3.5 shadow-sm">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="size-10 rounded-xl bg-gradient-to-br from-primary to-primary-fiery flex items-center justify-center text-white shadow-brand-sm">
+          <span class="material-symbols-outlined text-[24px]">local_pizza</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-extrabold tracking-tight text-text-main-light dark:text-text-main-dark">Pizzaria Design System</h1>
+            <span class="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">v1.0.0</span>
+          </div>
+          <p class="text-xs text-text-sec-light dark:text-text-sec-dark hidden sm:block">Catálogo Oficial de Componentes & Tokens (Stitch Web & Mobile)</p>
+        </div>
+      </div>
+
+      <!-- Quick Nav Links -->
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold text-text-sec-light dark:text-text-sec-dark">
+        <a href="#cores" class="hover:text-primary transition-colors">Cores</a>
+        <a href="#tipografia" class="hover:text-primary transition-colors">Tipografia</a>
+        <a href="#botoes" class="hover:text-primary transition-colors">Botões</a>
+        <a href="#status" class="hover:text-primary transition-colors">Status</a>
+        <a href="#inputs" class="hover:text-primary transition-colors">Inputs</a>
+        <a href="#cards" class="hover:text-primary transition-colors">Cards</a>
+        <a href="#timeline" class="hover:text-primary transition-colors">Rastreamento</a>
+      </nav>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-3">
+        <!-- Interactive Cart Trigger Button -->
+        <button onclick="toggleCartDrawer(true)" class="relative size-10 rounded-xl bg-surface-subtle dark:bg-surface-elevated text-text-main-light dark:text-text-main-dark hover:bg-primary hover:text-white dark:hover:bg-primary transition-all flex items-center justify-center shadow-sm" title="Abrir Gaveta do Carrinho">
+          <span class="material-symbols-outlined text-[20px]">shopping_cart</span>
+          <span class="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center shadow-sm">2</span>
+        </button>
+
+        <!-- Theme Toggle (Light / Dark) -->
+        <button id="theme-toggle" onclick="toggleTheme()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-subtle dark:bg-surface-elevated border border-border-light dark:border-border-dark text-text-main-light dark:text-text-main-dark hover:border-primary transition-all shadow-sm">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]">dark_mode</span>
+          <span id="theme-text" class="text-xs font-bold hidden sm:inline">Modo Escuro</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       HERO BANNER DE APRESENTAÇÃO
+       ========================================================================= -->
+  <section class="max-w-7xl mx-auto px-4 md:px-10 pt-10 pb-8">
+    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-white via-surface-subtle to-primary-subtle dark:from-surface-dark dark:via-surface-card dark:to-surface-elevated border border-border-light dark:border-border-dark p-8 md:p-12 shadow-card">
+      <!-- Glow effect background -->
+      <div class="absolute -top-24 -right-24 size-96 bg-primary/10 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="max-w-3xl space-y-4 relative z-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider">
+          <span class="size-2 rounded-full bg-primary animate-pulse"></span>
+          Guia Vivo de Componentes (Live Sandbox)
+        </div>
+        <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-text-main-light dark:text-text-main-dark leading-[1.15]">
+          A Identidade Visual Oficial da <span class="text-primary">Pizzaria</span>.
+        </h2>
+        <p class="text-base sm:text-lg text-text-sec-light dark:text-text-sec-dark leading-relaxed">
+          Todos os componentes abaixo foram arquitetados a partir das 39 telas reais do Stitch Web e Mobile. Você pode interagir com os controles, alternar o tema entre Modo Claro e Escuro, e clicar nas cores para copiar os tokens.
+        </p>
+        <div class="flex flex-wrap gap-3 pt-2">
+          <button onclick="toggleCartDrawer(true)" class="inline-flex items-center gap-2 px-6 h-12 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-brand transition-all hover:scale-105 active:scale-95">
+            <span class="material-symbols-outlined text-[20px]">shopping_cart</span>
+            Ver Modal de Carrinho
+          </button>
+          <a href="#cards" class="inline-flex items-center gap-2 px-6 h-12 rounded-xl bg-white dark:bg-surface-elevated border border-border-light dark:border-border-dark text-text-main-light dark:text-text-main-dark hover:border-primary hover:text-primary font-bold text-sm shadow-sm transition-all">
+            Explorar Cards de Pizza
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       MAIN CONTENT CONTAINER
+       ========================================================================= -->
+  <main class="max-w-7xl mx-auto px-4 md:px-10 space-y-16 pb-24">
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 1: PALETA DE CORES (BRAND, SURFACES, STATUS)
+         ----------------------------------------------------------------------- -->
+    <section id="cores" class="space-y-6">
+      <div class="flex items-center justify-between border-b border-border-light dark:border-border-dark pb-3">
+        <div>
+          <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary">palette</span>
+            1. Paleta de Cores e Tokens Primitivos
+          </h3>
+          <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Clique em qualquer swatch para copiar o código HEX.</p>
+        </div>
+      </div>
+
+      <!-- Cores da Marca -->
+      <div class="space-y-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Cores da Marca (Brand)</h4>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          
+          <div onclick="copyToken('#FA6F29', 'Primary')" class="cursor-pointer group p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-20 w-full rounded-xl bg-[#FA6F29] shadow-brand-sm group-hover:scale-105 transition-transform flex items-end p-2 text-white font-mono text-xs">#FA6F29</div>
+            <div class="mt-2.5">
+              <p class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Primary</p>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Laranja Forno a Lenha</p>
+            </div>
+          </div>
+
+          <div onclick="copyToken('#E05A18', 'Primary Dark')" class="cursor-pointer group p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-20 w-full rounded-xl bg-[#E05A18] group-hover:scale-105 transition-transform flex items-end p-2 text-white font-mono text-xs">#E05A18</div>
+            <div class="mt-2.5">
+              <p class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Primary Dark</p>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Hover / Estados Ativos</p>
+            </div>
+          </div>
+
+          <div onclick="copyToken('#FF8A4C', 'Primary Light')" class="cursor-pointer group p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-20 w-full rounded-xl bg-[#FF8A4C] group-hover:scale-105 transition-transform flex items-end p-2 text-white font-mono text-xs">#FF8A4C</div>
+            <div class="mt-2.5">
+              <p class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Primary Light</p>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Destaques & Acentos</p>
+            </div>
+          </div>
+
+          <div onclick="copyToken('#FFF0EB', 'Primary Subtle')" class="cursor-pointer group p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-20 w-full rounded-xl bg-[#FFF0EB] border border-[#FA6F29]/20 group-hover:scale-105 transition-transform flex items-end p-2 text-[#FA6F29] font-mono text-xs">#FFF0EB</div>
+            <div class="mt-2.5">
+              <p class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Primary Subtle</p>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Fundos de Chips / Tags</p>
+            </div>
+          </div>
+
+          <div onclick="copyToken('#F2460D', 'Primary Fiery')" class="cursor-pointer group p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-20 w-full rounded-xl bg-[#F2460D] group-hover:scale-105 transition-transform flex items-end p-2 text-white font-mono text-xs">#F2460D</div>
+            <div class="mt-2.5">
+              <p class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Fiery Red-Orange</p>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark">CTAs Web Hero Urgente</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Fundos e Superfícies -->
+      <div class="space-y-3 pt-2">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Fundos & Superfícies (Light vs Dark)</h4>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div onclick="copyToken('#F8F6F5', 'Background Light')" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-16 w-full rounded-xl bg-[#F8F6F5] border border-border-light flex items-end p-2 text-[#181311] font-mono text-xs">#F8F6F5</div>
+            <p class="font-bold text-sm mt-2 text-text-main-light dark:text-text-main-dark">Background Light</p>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Farinha Artesanal</p>
+          </div>
+          <div onclick="copyToken('#23160F', 'Background Dark')" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-16 w-full rounded-xl bg-[#23160F] flex items-end p-2 text-white font-mono text-xs">#23160F</div>
+            <p class="font-bold text-sm mt-2 text-text-main-light dark:text-text-main-dark">Background Dark</p>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Forno Aquecido</p>
+          </div>
+          <div onclick="copyToken('#FFFFFF', 'Surface Light')" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-16 w-full rounded-xl bg-[#FFFFFF] border border-border-light flex items-end p-2 text-[#181311] font-mono text-xs">#FFFFFF</div>
+            <p class="font-bold text-sm mt-2 text-text-main-light dark:text-text-main-dark">Surface Light</p>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Cards & Modais</p>
+          </div>
+          <div onclick="copyToken('#2D201A', 'Surface Dark')" class="cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm hover:border-primary transition-all">
+            <div class="h-16 w-full rounded-xl bg-[#2D201A] flex items-end p-2 text-white font-mono text-xs">#2D201A</div>
+            <p class="font-bold text-sm mt-2 text-text-main-light dark:text-text-main-dark">Surface Dark</p>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark">Cards Escuros</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 2: TIPOGRAFIA (ESCALA VISUAL COMPLETA)
+         ----------------------------------------------------------------------- -->
+    <section id="tipografia" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">text_fields</span>
+          2. Escala Tipográfica (Plus Jakarta Sans)
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Hierarquia e legibilidade em todas as resoluções.</p>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-card space-y-6">
+        
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-4 border-b border-border-light dark:border-border-dark">
+          <span class="text-xs font-mono font-bold text-primary w-32">Display Large (48px / 3rem)</span>
+          <p class="text-4xl sm:text-5xl font-extrabold tracking-[-0.033em] text-text-main-light dark:text-text-main-dark leading-[1.1]">
+            A Melhor Fatia da Cidade.
+          </p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-4 border-b border-border-light dark:border-border-dark">
+          <span class="text-xs font-mono font-bold text-primary w-32">H2 (36px / 2.25rem)</span>
+          <p class="text-3xl font-bold tracking-[-0.025em] text-text-main-light dark:text-text-main-dark">
+            Nossas Pizzas Artesanais
+          </p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-4 border-b border-border-light dark:border-border-dark">
+          <span class="text-xs font-mono font-bold text-primary w-32">H3 (24px / 1.5rem)</span>
+          <p class="text-2xl font-bold tracking-[-0.02em] text-text-main-light dark:text-text-main-dark">
+            Pizza Calabresa Especial com Catupiry
+          </p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-4 border-b border-border-light dark:border-border-dark">
+          <span class="text-xs font-mono font-bold text-primary w-32">Body Large (18px / 1.125rem)</span>
+          <p class="text-lg font-medium text-text-sec-light dark:text-text-sec-dark leading-relaxed">
+            Peça pizza artesanal fresca e quente, entregue na sua porta em minutos. Sinta a diferença dos ingredientes reais.
+          </p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-4 border-b border-border-light dark:border-border-dark">
+          <span class="text-xs font-mono font-bold text-primary w-32">Body Medium (16px / 1rem)</span>
+          <p class="text-base text-text-main-light dark:text-text-main-dark">
+            Molho de tomate artesanal italiano, mussarela de búfala fresca e manjericão colhido na hora.
+          </p>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <span class="text-xs font-mono font-bold text-primary w-32">Caption & Badge (12px / 11px)</span>
+          <div class="flex items-center gap-4">
+            <span class="text-xs text-text-sec-light dark:text-text-sec-dark">Tempo estimado: 30 - 45 min</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-1 rounded-full">ENTREGA GRÁTIS</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 3: BOTÕES, CHIPS E INTERATIVOS
+         ----------------------------------------------------------------------- -->
+    <section id="botoes" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">smart_button</span>
+          3. Botões, Ações & Chips de Categoria
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Variações de botões principais, secundários, ícones e seletores de quantidade.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        
+        <!-- Bloco de Botões Principais -->
+        <div class="p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm space-y-4">
+          <h4 class="text-sm font-bold text-text-main-light dark:text-text-main-dark">Variantes de Botões de Ação</h4>
+          
+          <div class="flex flex-wrap items-center gap-4">
+            <!-- Primário -->
+            <button class="h-12 px-6 rounded-xl bg-primary hover:bg-primary-dark text-white text-sm font-bold shadow-brand-sm hover:shadow-brand transition-all hover:scale-105 active:scale-95 flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">shopping_bag</span>
+              Fazer Pedido
+            </button>
+
+            <!-- Secundário -->
+            <button class="h-12 px-6 rounded-xl bg-white dark:bg-surface-elevated border border-border-light dark:border-border-dark hover:border-primary text-text-main-light dark:text-text-main-dark hover:text-primary text-sm font-bold shadow-sm transition-all hover:scale-105 active:scale-95">
+              Ver Cardápio
+            </button>
+
+            <!-- Fiery CTA -->
+            <button class="h-12 px-6 rounded-xl bg-primary-fiery hover:bg-red-600 text-white text-sm font-bold shadow-lg shadow-red-500/20 transition-all hover:scale-105 active:scale-95">
+              Peça Agora 🔥
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 pt-2">
+            <!-- Ghost / Subtle -->
+            <button class="h-10 px-4 rounded-xl bg-surface-subtle dark:bg-surface-elevated text-text-main-light dark:text-text-main-dark hover:bg-black/5 dark:hover:bg-white/10 text-xs font-bold transition-colors">
+              Cancelar
+            </button>
+
+            <!-- Botão Pílula Full -->
+            <button class="h-10 px-6 rounded-full bg-primary text-white text-xs font-bold uppercase tracking-wider shadow-sm hover:bg-primary-dark transition-colors">
+              Pílula Destaque
+            </button>
+
+            <!-- Replay / Repetir Pedido -->
+            <button class="text-primary hover:text-primary-dark font-semibold text-sm flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-primary/10 transition-colors">
+              <span class="material-symbols-outlined text-[18px]">replay</span>
+              Pedir Novamente
+            </button>
+          </div>
+
+          <!-- Botões de Ícone Circular -->
+          <div class="pt-2 flex items-center gap-3">
+            <span class="text-xs text-text-sec-light dark:text-text-sec-dark font-semibold">Botões de Ícone:</span>
+            <button class="size-10 rounded-full bg-surface-subtle dark:bg-surface-elevated flex items-center justify-center hover:bg-primary hover:text-white transition-colors" title="Voltar">
+              <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+            </button>
+            <button class="size-10 rounded-full bg-surface-subtle dark:bg-surface-elevated flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-colors" title="Favoritar">
+              <span class="material-symbols-outlined text-[20px]">favorite</span>
+            </button>
+            <button class="size-10 rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 flex items-center justify-center hover:scale-110 transition-transform" title="Conversar com Entregador">
+              <span class="material-symbols-outlined text-[20px]">chat</span>
+            </button>
+            <button class="size-10 rounded-full bg-primary text-white flex items-center justify-center shadow-brand-sm hover:scale-110 active:scale-95 transition-transform" title="Adicionar Rápido">
+              <span class="material-symbols-outlined text-[20px]">add</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bloco de Steppers & Segmented Controls -->
+        <div class="p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm space-y-6">
+          <h4 class="text-sm font-bold text-text-main-light dark:text-text-main-dark">Contador Interativo (Quantity Stepper)</h4>
+          
+          <div class="flex items-center gap-6">
+            <!-- Stepper Funcional -->
+            <div class="flex items-center gap-2 bg-surface-subtle dark:bg-surface-elevated rounded-xl p-1 border border-border-light dark:border-border-dark">
+              <button onclick="updateQty('demo-qty', -1)" class="size-9 rounded-lg bg-white dark:bg-surface-dark shadow-sm hover:bg-black/5 dark:hover:bg-white/10 font-bold text-sm text-text-main-light dark:text-text-main-dark transition-colors">-</button>
+              <input id="demo-qty" type="text" value="2" readonly class="w-10 text-center bg-transparent border-none font-bold text-base text-text-main-light dark:text-text-main-dark focus:ring-0 p-0">
+              <button onclick="updateQty('demo-qty', 1)" class="size-9 rounded-lg bg-primary text-white shadow-sm hover:bg-primary-dark font-bold text-sm transition-colors">+</button>
+            </div>
+            <span class="text-xs text-text-sec-light dark:text-text-sec-dark">Experimente clicar nos botões + e -</span>
+          </div>
+
+          <!-- Segmented Tabs (Em andamento / Histórico) -->
+          <div class="space-y-2">
+            <h5 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Segmented Tabs (Meus Pedidos)</h5>
+            <div class="flex p-1 bg-surface-subtle dark:bg-surface-card rounded-xl border border-border-light dark:border-border-dark max-w-sm">
+              <button id="tab-active" onclick="switchTab('active')" class="flex-1 py-2 px-4 rounded-lg bg-primary text-white font-bold text-xs shadow-sm transition-all">
+                Em andamento (1)
+              </button>
+              <button id="tab-history" onclick="switchTab('history')" class="flex-1 py-2 px-4 rounded-lg text-text-sec-light dark:text-text-sec-dark font-semibold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all">
+                Histórico
+              </button>
+            </div>
+          </div>
+
+          <!-- Category Chips -->
+          <div class="space-y-2">
+            <h5 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Chips de Categoria</h5>
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <button class="flex h-9 items-center gap-1.5 px-4 rounded-xl bg-primary text-white text-xs font-bold shadow-brand-sm shrink-0">
+                <span class="material-symbols-outlined text-[16px]">local_pizza</span>
+                Pizzas
+              </button>
+              <button class="flex h-9 items-center gap-1.5 px-4 rounded-xl bg-surface-subtle dark:bg-surface-elevated text-text-sec-light dark:text-text-sec-dark text-xs font-semibold hover:border-primary border border-transparent shrink-0 transition-colors">
+                <span class="material-symbols-outlined text-[16px]">local_bar</span>
+                Bebidas
+              </button>
+              <button class="flex h-9 items-center gap-1.5 px-4 rounded-xl bg-surface-subtle dark:bg-surface-elevated text-text-sec-light dark:text-text-sec-dark text-xs font-semibold hover:border-primary border border-transparent shrink-0 transition-colors">
+                <span class="material-symbols-outlined text-[16px]">icecream</span>
+                Sobremesas
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 4: MATRIZ DE STATUS DE PEDIDO
+         ----------------------------------------------------------------------- -->
+    <section id="status" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">verified</span>
+          4. Badges dos 5 Estados de Pedido & Rastreamento
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Padronização semântica transversal entre Web e Mobile.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        
+        <!-- Pendente -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm flex flex-col justify-between gap-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-blue-500">Passo 1</span>
+            <span class="material-symbols-outlined text-blue-500">receipt_long</span>
+          </div>
+          <div>
+            <h4 class="font-bold text-text-main-light dark:text-text-main-dark text-sm">Pendente / Recebido</h4>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Aguardando confirmação da pizzaria</p>
+          </div>
+          <span class="order-badge order-badge-pending w-fit">
+            <span class="material-symbols-outlined text-[14px]">schedule</span>
+            Pendente
+          </span>
+        </div>
+
+        <!-- Preparando -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm flex flex-col justify-between gap-4 ring-2 ring-primary/20">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-primary">Passo 2 (Ativo)</span>
+            <span class="material-symbols-outlined text-primary animate-bounce">skillet</span>
+          </div>
+          <div>
+            <h4 class="font-bold text-text-main-light dark:text-text-main-dark text-sm">Preparando</h4>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">A pizza já está no forno a lenha!</p>
+          </div>
+          <span class="order-badge order-badge-preparing w-fit">
+            <span class="size-2 rounded-full bg-primary animate-pulse"></span>
+            Preparando
+          </span>
+        </div>
+
+        <!-- Em Rota -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm flex flex-col justify-between gap-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-purple-500">Passo 3</span>
+            <span class="material-symbols-outlined text-purple-500">two_wheeler</span>
+          </div>
+          <div>
+            <h4 class="font-bold text-text-main-light dark:text-text-main-dark text-sm">Em Rota / A Caminho</h4>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Entregador a 15-20 min da sua casa</p>
+          </div>
+          <span class="order-badge order-badge-in-transit w-fit">
+            <span class="material-symbols-outlined text-[14px]">moped</span>
+            Em Rota
+          </span>
+        </div>
+
+        <!-- Entregue -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm flex flex-col justify-between gap-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-green-500">Passo 4</span>
+            <span class="material-symbols-outlined text-green-500 filled">check_circle</span>
+          </div>
+          <div>
+            <h4 class="font-bold text-text-main-light dark:text-text-main-dark text-sm">Entregue / Concluído</h4>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Pedido entregue com sucesso</p>
+          </div>
+          <span class="order-badge order-badge-delivered w-fit">
+            <span class="material-symbols-outlined text-[14px]">check</span>
+            Entregue
+          </span>
+        </div>
+
+        <!-- Cancelado -->
+        <div class="p-5 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm flex flex-col justify-between gap-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold text-red-500">Exceção</span>
+            <span class="material-symbols-outlined text-red-500">cancel</span>
+          </div>
+          <div>
+            <h4 class="font-bold text-text-main-light dark:text-text-main-dark text-sm">Cancelado</h4>
+            <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Pedido cancelado pelo cliente</p>
+          </div>
+          <span class="order-badge order-badge-cancelled w-fit">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+            Cancelado
+          </span>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 5: FORMULÁRIOS, INPUTS E SELEÇÃO DE OPÇÕES
+         ----------------------------------------------------------------------- -->
+    <section id="inputs" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">edit_note</span>
+          5. Formulários, Inputs & Seletores de Endereço
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Campos com foco suave, anel laranja de destaque e validação.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        
+        <!-- Inputs de Busca e Texto -->
+        <div class="p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm space-y-5">
+          <h4 class="text-sm font-bold text-text-main-light dark:text-text-main-dark">Barra de Busca com Ações</h4>
+
+          <!-- Input de Busca Mobile -->
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined absolute left-4 text-text-sec-light dark:text-text-sec-dark pointer-events-none text-[22px]">search</span>
+            <input type="text" placeholder="O que você deseja comer hoje?" class="w-full h-13 pl-12 pr-12 rounded-xl bg-surface-subtle dark:bg-surface-elevated border border-border-light dark:border-border-dark text-text-main-light dark:text-text-main-dark text-sm font-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all">
+            <button class="absolute right-3 size-8 rounded-lg text-primary hover:bg-primary/10 flex items-center justify-center transition-colors" title="Filtros">
+              <span class="material-symbols-outlined text-[20px]">tune</span>
+            </button>
+          </div>
+
+          <!-- Input de CEP -->
+          <div class="space-y-1.5">
+            <label class="text-xs font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider">CEP de Entrega</label>
+            <div class="relative flex items-center">
+              <input type="text" placeholder="00000-000" value="01310-100" class="w-full h-12 pl-4 pr-12 rounded-xl bg-white dark:bg-surface-elevated border border-border-light dark:border-border-dark text-text-main-light dark:text-text-main-dark font-mono text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all">
+              <span class="material-symbols-outlined absolute right-4 text-primary cursor-pointer">check_circle</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer pt-1">
+              <span class="material-symbols-outlined text-[16px]">my_location</span>
+              Usar minha localização atual
+            </div>
+          </div>
+
+          <!-- Seleção de 1 ou 2 Sabores -->
+          <div class="space-y-2 pt-2">
+            <label class="text-xs font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider">Divisão de Sabores</label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="cursor-pointer border-2 border-primary bg-primary/5 rounded-xl p-3 flex items-center justify-between transition-all">
+                <div class="flex items-center gap-2">
+                  <input type="radio" name="flavor" checked class="text-primary focus:ring-primary">
+                  <span class="text-sm font-bold text-text-main-light dark:text-text-main-dark">1 Sabor</span>
+                </div>
+                <span class="text-xs font-semibold text-primary">Inteira</span>
+              </label>
+              <label class="cursor-pointer border border-border-light dark:border-border-dark hover:border-primary/50 rounded-xl p-3 flex items-center justify-between transition-all">
+                <div class="flex items-center gap-2">
+                  <input type="radio" name="flavor" class="text-primary focus:ring-primary">
+                  <span class="text-sm font-semibold text-text-main-light dark:text-text-main-dark">2 Sabores</span>
+                </div>
+                <span class="text-xs text-text-sec-light dark:text-text-sec-dark">Meio a Meio</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Seletor de Endereços Salvos -->
+        <div class="p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm space-y-4">
+          <h4 class="text-sm font-bold text-text-main-light dark:text-text-main-dark">Cards de Seleção de Endereço</h4>
+          
+          <!-- Endereço 1: Selecionado -->
+          <div class="p-4 rounded-xl border-2 border-primary bg-primary/5 relative flex items-start justify-between cursor-pointer">
+            <div class="flex items-start gap-3">
+              <div class="size-9 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 mt-0.5">
+                <span class="material-symbols-outlined text-[20px]">home</span>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h5 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Casa</h5>
+                  <span class="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Padrão</span>
+                </div>
+                <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Av. Paulista, 1000 - Apto 42 - Bela Vista</p>
+                <p class="text-[11px] text-text-muted-light dark:text-text-muted-dark mt-0.5">São Paulo - SP</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-primary text-[22px] filled">check_circle</span>
+          </div>
+
+          <!-- Endereço 2: Inativo -->
+          <div class="p-4 rounded-xl border border-border-light dark:border-border-dark hover:border-primary/50 bg-white dark:bg-surface-elevated relative flex items-start justify-between cursor-pointer transition-all">
+            <div class="flex items-start gap-3">
+              <div class="size-9 rounded-xl bg-surface-subtle dark:bg-surface-dark text-text-sec-light dark:text-text-sec-dark flex items-center justify-center shrink-0 mt-0.5">
+                <span class="material-symbols-outlined text-[20px]">work</span>
+              </div>
+              <div>
+                <h5 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Trabalho</h5>
+                <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">Rua Augusta, 500 - Cerqueira César</p>
+                <p class="text-[11px] text-text-muted-light dark:text-text-muted-dark mt-0.5">São Paulo - SP</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-text-muted-light text-[22px]">radio_button_unchecked</span>
+          </div>
+
+          <button class="w-full py-2.5 rounded-xl border border-dashed border-border-light dark:border-border-dark hover:border-primary text-primary text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+            <span class="material-symbols-outlined text-[18px]">add_location_alt</span>
+            Cadastrar Novo Endereço
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 6: CARDS DE PIZZA (VITRINE & COMPACTO)
+         ----------------------------------------------------------------------- -->
+    <section id="cards" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">view_agenda</span>
+          6. Cards de Pizza & Itens de Cardápio
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Layouts de produto para vitrine desktop e lista mobile de alta conversão.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        <!-- Card 1: Vitrine com Foto Hero -->
+        <div class="rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark overflow-hidden shadow-card hover:shadow-xl transition-all duration-300 group flex flex-col justify-between">
+          <div class="relative overflow-hidden aspect-[4/3]">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuC9DK93uwBz5ShNGjM3bZ29C1RueBY9mdtxpdMT0LJjRlel4zzWvx6CmyyHLbLEqls9DP4dHTiCjcvO4axXAK02m4Xo5beCIqCCiatCRSq98WUux3uCCUoHClSOz6pxlEjH491m3XrH0DkTn4aQcqNI0PEyNhimK7d5ouNhKXUUpHNSYJq-ftSukUJUJhxFT2mhzvWgI5S3d6AW7dSuJj9wvXe8W9eeFLZnGH68H6_gA3modzRNfmjysqNPL1VKHe87TEac1CuSeqc" alt="Pepperoni" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+            <span class="absolute top-3 left-3 bg-primary text-white text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider shadow-sm">Mais Pedida</span>
+            <button class="absolute top-3 right-3 size-9 rounded-full bg-white/90 dark:bg-black/60 backdrop-blur-sm text-text-main-light dark:text-white flex items-center justify-center hover:text-primary transition-colors">
+              <span class="material-symbols-outlined text-[18px]">favorite</span>
+            </button>
+          </div>
+          <div class="p-5 space-y-3 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <h4 class="font-extrabold text-base text-text-main-light dark:text-text-main-dark">Pepperoni Especial</h4>
+                <div class="flex items-center gap-1 text-xs font-bold text-amber-500">
+                  <span class="material-symbols-outlined text-[16px] filled">star</span>
+                  4.9
+                </div>
+              </div>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1.5 line-clamp-2 leading-relaxed">
+                Massa fina fermentada 48h, molho de tomate pelado, mussarela e fatias generosas de pepperoni premium crocante.
+              </p>
+            </div>
+            <div class="flex items-center justify-between pt-3 border-t border-border-light dark:border-border-dark">
+              <div>
+                <span class="text-xs text-text-muted-light dark:text-text-muted-dark line-through block leading-none">R$ 68,00</span>
+                <span class="text-xl font-extrabold text-primary">R$ 59,90</span>
+              </div>
+              <button onclick="toggleCartDrawer(true)" class="h-10 px-4 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold flex items-center gap-1.5 shadow-brand-sm transition-all hover:scale-105 active:scale-95">
+                <span class="material-symbols-outlined text-[16px]">add</span>
+                Adicionar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 2: Vitrine Margherita -->
+        <div class="rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark overflow-hidden shadow-card hover:shadow-xl transition-all duration-300 group flex flex-col justify-between">
+          <div class="relative overflow-hidden aspect-[4/3]">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBOiTVvCWp6Y-YBTr9Jaa8oO8zFjj-bIKJBSXKUpRz020wA-Sho2IptfSLqTLE_nOtOx5-OM7lOOPa0sLdgs7ZgGsSYuAeM_XpwQg9Jcz_Iiblb6tgetzBldFN44k-5or50CpRYydg3Bt4d9S4DmNycchHmIwMS8F9cq3XjWMbGUiCodzpiOJ665CHdHyQ0pCvGB_1OPNumLunYKRTA-LntIEZeSBl2Dl98pQjv5B3OTl8Z7KHrD_x_YjG1KueMvWzfwa30QzLNyY0" alt="Margherita" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+            <span class="absolute top-3 left-3 bg-green-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider shadow-sm">Vegetariana</span>
+            <button class="absolute top-3 right-3 size-9 rounded-full bg-white/90 dark:bg-black/60 backdrop-blur-sm text-text-main-light dark:text-white flex items-center justify-center hover:text-primary transition-colors">
+              <span class="material-symbols-outlined text-[18px]">favorite</span>
+            </button>
+          </div>
+          <div class="p-5 space-y-3 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <h4 class="font-extrabold text-base text-text-main-light dark:text-text-main-dark">Margherita Clássica</h4>
+                <div class="flex items-center gap-1 text-xs font-bold text-amber-500">
+                  <span class="material-symbols-outlined text-[16px] filled">star</span>
+                  4.8
+                </div>
+              </div>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-1.5 line-clamp-2 leading-relaxed">
+                Mussarela de búfala fresca, rodelas de tomate cereja confitado e folhas de manjericão gigante colhido na hora.
+              </p>
+            </div>
+            <div class="flex items-center justify-between pt-3 border-t border-border-light dark:border-border-dark">
+              <div>
+                <span class="text-xs text-text-muted-light dark:text-text-muted-dark line-through block leading-none">R$ 55,00</span>
+                <span class="text-xl font-extrabold text-primary">R$ 49,90</span>
+              </div>
+              <button onclick="toggleCartDrawer(true)" class="h-10 px-4 rounded-xl bg-primary hover:bg-primary-dark text-white text-xs font-bold flex items-center gap-1.5 shadow-brand-sm transition-all hover:scale-105 active:scale-95">
+                <span class="material-symbols-outlined text-[16px]">add</span>
+                Adicionar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 3: Lista Compacta (Mobile Card Pattern) -->
+        <div class="rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark p-4 shadow-card flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Layout Mobile Compacto</h4>
+            <span class="text-xs font-bold text-green-600">Disponível</span>
+          </div>
+
+          <div class="flex gap-3 items-center">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBiMiS3WI-8Z_p_pZpfR0l4PkJlxnaucQ8G4N8lCKa6IMvR1kekX-p_0uz-ePgyobhBDfAYyL6HqG50VckcVDNHwpL5rMmQyZevj4aBmGjHBjzYONPlo4zjBjdk9AMo0SN2tElP5ISIiIgkRKYIbCR7tRwO73sqrKdzkD5PjhyS0vY6Q90-ut5cxp2hu0VLXJSD-Gschtd9-2piVapPe_dttqYxUCZte2rrZ_ia8Da4c6P7dXcFHGSmaeRHN5C-55yECaind6sPvzR" alt="Pizza" class="size-20 rounded-xl object-cover shrink-0">
+            <div class="flex-1">
+              <h5 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Quatro Queijos Supremo</h5>
+              <p class="text-xs text-text-sec-light dark:text-text-sec-dark mt-0.5 line-clamp-1">Gorgonzola, Catupiry, Provolone e Parmesão</p>
+              <div class="flex items-center justify-between mt-2">
+                <span class="font-extrabold text-primary text-sm">R$ 54,00</span>
+                <button onclick="toggleCartDrawer(true)" class="size-8 rounded-full bg-primary text-white flex items-center justify-center shadow-brand-sm hover:scale-110 active:scale-95 transition-transform">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Histórico de Pedido Card Pattern -->
+          <div class="pt-3 border-t border-border-light dark:border-border-dark space-y-2">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-text-main-light dark:text-text-main-dark">Pedido #8493</span>
+              <span class="order-badge order-badge-delivered text-[10px] py-0.5 px-2">Entregue</span>
+            </div>
+            <p class="text-[11px] text-text-sec-light dark:text-text-sec-dark">1x Calabresa, 1x Coca-Cola • Ontem, 20:45</p>
+            <button class="w-full py-1.5 rounded-lg bg-surface-subtle dark:bg-surface-elevated text-primary text-xs font-bold hover:bg-primary hover:text-white transition-colors">
+              Repetir Pedido
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 7: TIMELINE E RASTREAMENTO EM TEMPO REAL
+         ----------------------------------------------------------------------- -->
+    <section id="timeline" class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">moped</span>
+          7. Rastreamento em Tempo Real & Stepper
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">O fluxo visual de pedido aprovado, no forno e a caminho do cliente.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Stepper Component -->
+        <div class="lg:col-span-8 p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-card space-y-8">
+          
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="order-badge order-badge-preparing">
+                  <span class="size-2 rounded-full bg-primary animate-pulse"></span>
+                  Em Andamento
+                </span>
+                <span class="font-mono text-xs text-text-sec-light dark:text-text-sec-dark font-bold">Pedido #8493</span>
+              </div>
+              <h4 class="text-xl font-extrabold text-text-main-light dark:text-text-main-dark mt-2">A pizza está no forno! 🍕</h4>
+            </div>
+            <div class="text-left sm:text-right">
+              <span class="text-xs text-text-sec-light dark:text-text-sec-dark block">Previsão de Entrega:</span>
+              <span class="text-lg font-bold text-primary">20:45 - 21:00</span>
+            </div>
+          </div>
+
+          <!-- Timeline Steps Horizontal -->
+          <div class="relative py-4">
+            <!-- Connecting Line Background -->
+            <div class="absolute top-1/2 left-8 right-8 h-1 bg-border-light dark:bg-border-dark -translate-y-1/2 hidden md:block"></div>
+            <!-- Connecting Line Active -->
+            <div class="absolute top-1/2 left-8 w-[40%] h-1 bg-primary -translate-y-1/2 hidden md:block"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-2 relative z-10">
+              
+              <!-- Step 1 -->
+              <div class="flex md:flex-col items-center gap-3">
+                <div class="size-11 rounded-full bg-primary text-white flex items-center justify-center shadow-brand-sm ring-4 ring-white dark:ring-surface-dark">
+                  <span class="material-symbols-outlined text-[20px]">receipt_long</span>
+                </div>
+                <div class="text-left md:text-center">
+                  <p class="text-xs font-bold text-text-main-light dark:text-text-main-dark">1. Recebido</p>
+                  <p class="text-[11px] text-text-sec-light dark:text-text-sec-dark">19:30</p>
+                </div>
+              </div>
+
+              <!-- Step 2 (Active) -->
+              <div class="flex md:flex-col items-center gap-3">
+                <div class="size-12 rounded-full bg-primary text-white flex items-center justify-center shadow-brand ring-4 ring-primary/30 scale-110">
+                  <span class="material-symbols-outlined text-[22px] animate-bounce">skillet</span>
+                </div>
+                <div class="text-left md:text-center">
+                  <p class="text-xs font-extrabold text-primary">2. No Forno</p>
+                  <p class="text-[11px] text-primary font-bold">Agora</p>
+                </div>
+              </div>
+
+              <!-- Step 3 -->
+              <div class="flex md:flex-col items-center gap-3 opacity-60">
+                <div class="size-11 rounded-full bg-surface-subtle dark:bg-surface-elevated text-text-muted-light dark:text-text-muted-dark border border-border-light dark:border-border-dark flex items-center justify-center ring-4 ring-white dark:ring-surface-dark">
+                  <span class="material-symbols-outlined text-[20px]">two_wheeler</span>
+                </div>
+                <div class="text-left md:text-center">
+                  <p class="text-xs font-bold text-text-main-light dark:text-text-main-dark">3. A Caminho</p>
+                  <p class="text-[11px] text-text-sec-light dark:text-text-sec-dark">Aguardando</p>
+                </div>
+              </div>
+
+              <!-- Step 4 -->
+              <div class="flex md:flex-col items-center gap-3 opacity-60">
+                <div class="size-11 rounded-full bg-surface-subtle dark:bg-surface-elevated text-text-muted-light dark:text-text-muted-dark border border-border-light dark:border-border-dark flex items-center justify-center ring-4 ring-white dark:ring-surface-dark">
+                  <span class="material-symbols-outlined text-[20px]">check_circle</span>
+                </div>
+                <div class="text-left md:text-center">
+                  <p class="text-xs font-bold text-text-main-light dark:text-text-main-dark">4. Entregue</p>
+                  <p class="text-[11px] text-text-sec-light dark:text-text-sec-dark">--:--</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Entregador Card -->
+        <div class="lg:col-span-4 p-6 rounded-2xl bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-card flex flex-col justify-between gap-4">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-text-muted-light dark:text-text-muted-dark">Entregador Designado</h4>
+
+          <div class="flex items-center gap-3.5">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBXBarBhLvBuXc0V0sZdG7f6tR6Sj8F9fjAYo91ObkscmusHj2LpzA1ikaWvGcT-NzulC8OnQQaW-ewa2_FZqBYa2CL1VvhqyPoOsXTcGmwVEXORAEtzAuSvKWYVLo2VuUKgzl7ZUn6p2kajZLyMJGuHt_IsCejUZcjT_BPQ_4mbvEtLSMyuw0J1UE75kTqtCbSAiY3MbGpqy3WFUs92ZU9mK6UFN6mmIOOy6bAh1V0EsUjmyy4t-8dZhDnFK509RSw1sgfBx0jEvFg" alt="Carlos Silva" class="size-14 rounded-full object-cover border-2 border-primary">
+            <div>
+              <h5 class="font-bold text-sm text-text-main-light dark:text-text-main-dark">Carlos Silva</h5>
+              <div class="flex items-center gap-1 text-xs text-text-sec-light dark:text-text-sec-dark mt-0.5">
+                <span class="material-symbols-outlined text-[14px] text-amber-500 filled">star</span>
+                <span class="font-bold text-text-main-light dark:text-text-main-dark">4.9</span>
+                <span>• Honda CG 160</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-border-light dark:border-border-dark flex gap-2">
+            <button class="flex-1 py-2 rounded-xl bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 hover:bg-green-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-[16px]">chat</span>
+              Mensagem
+            </button>
+            <button class="flex-1 py-2 rounded-xl bg-surface-subtle dark:bg-surface-elevated text-text-main-light dark:text-text-main-dark hover:border-primary border border-transparent text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-[16px]">call</span>
+              Ligar
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         SEÇÃO 8: FEEDBACK, ALERTAS & DIÁLOGOS
+         ----------------------------------------------------------------------- -->
+    <section class="space-y-6">
+      <div class="border-b border-border-light dark:border-border-dark pb-3">
+        <h3 class="text-2xl font-bold text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">notifications</span>
+          8. Banners de Feedback do Sistema
+        </h3>
+        <p class="text-sm text-text-sec-light dark:text-text-sec-dark">Mensagens de sucesso, atenção, erro e informação.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        
+        <!-- Sucesso -->
+        <div class="p-4 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 flex items-start gap-3">
+          <span class="material-symbols-outlined text-green-600 dark:text-green-400 text-[22px] filled">check_circle</span>
+          <div>
+            <h5 class="font-bold text-sm text-green-900 dark:text-green-200">Pedido Confirmado com Sucesso!</h5>
+            <p class="text-xs text-green-700 dark:text-green-300 mt-0.5">Seu pagamento via Pix foi validado instantaneamente.</p>
+          </div>
+        </div>
+
+        <!-- Aviso -->
+        <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
+          <span class="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[22px] filled">warning</span>
+          <div>
+            <h5 class="font-bold text-sm text-amber-900 dark:text-amber-200">Alta Demanda no Horário</h5>
+            <p class="text-xs text-amber-700 dark:text-amber-300 mt-0.5">O tempo de preparo pode sofrer variação de 10 a 15 minutos.</p>
+          </div>
+        </div>
+
+        <!-- Erro -->
+        <div class="p-4 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 flex items-start gap-3">
+          <span class="material-symbols-outlined text-red-600 dark:text-red-400 text-[22px] filled">error</span>
+          <div>
+            <h5 class="font-bold text-sm text-red-900 dark:text-red-200">Cartão de Crédito Não Autorizado</h5>
+            <p class="text-xs text-red-700 dark:text-red-300 mt-0.5">Verifique os dados digitados ou selecione outra forma de pagamento.</p>
+          </div>
+        </div>
+
+        <!-- Info -->
+        <div class="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 flex items-start gap-3">
+          <span class="material-symbols-outlined text-blue-600 dark:text-blue-400 text-[22px] filled">info</span>
+          <div>
+            <h5 class="font-bold text-sm text-blue-900 dark:text-blue-200">Ambiente 100% Criptografado</h5>
+            <p class="text-xs text-blue-700 dark:text-blue-300 mt-0.5">Seus dados e meios de pagamento estão totalmente protegidos.</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================================
+       FOOTER
+       ========================================================================= -->
+  <footer class="border-t border-border-light dark:border-border-dark bg-white dark:bg-surface-dark py-8 px-4 text-center">
+    <div class="max-w-7xl mx-auto space-y-2">
+      <p class="text-sm font-bold text-text-main-light dark:text-text-main-dark">
+        Pizzaria Design System • Stitch Web & Mobile Standard
+      </p>
+      <p class="text-xs text-text-sec-light dark:text-text-sec-dark">
+        Tokens centralizados em <code class="font-mono bg-surface-subtle dark:bg-surface-elevated px-1.5 py-0.5 rounded text-primary">/packages/design-tokens</code> • Documentação em <code class="font-mono bg-surface-subtle dark:bg-surface-elevated px-1.5 py-0.5 rounded text-primary">/docs/design-system.md</code>
+      </p>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       SCRIPTS DE INTERATIVIDADE
+       ========================================================================= -->
+  <script>
+    // Alternar tema Claro / Escuro
+    function toggleTheme() {
+      const html = document.getElementById('html-root');
+      const isDark = html.classList.contains('dark');
+      const themeIcon = document.getElementById('theme-icon');
+      const themeText = document.getElementById('theme-text');
+
+      if (isDark) {
+        html.classList.remove('dark');
+        html.classList.add('light');
+        themeIcon.textContent = 'dark_mode';
+        if (themeText) themeText.textContent = 'Modo Escuro';
+        showToast('Modo Claro ativado');
+      } else {
+        html.classList.remove('light');
+        html.classList.add('dark');
+        themeIcon.textContent = 'light_mode';
+        if (themeText) themeText.textContent = 'Modo Claro';
+        showToast('Modo Escuro ativado');
+      }
+    }
+
+    // Modal / Drawer de Carrinho
+    function toggleCartDrawer(open) {
+      const backdrop = document.getElementById('cart-drawer-backdrop');
+      const panel = document.getElementById('cart-drawer-panel');
+      if (open) {
+        backdrop.classList.remove('opacity-0', 'pointer-events-none');
+        panel.classList.remove('translate-x-full');
+      } else {
+        backdrop.classList.add('opacity-0', 'pointer-events-none');
+        panel.classList.add('translate-x-full');
+      }
+    }
+
+    // Atualização de Quantidade
+    function updateQty(elementId, change) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      let val = parseInt(el.value || el.textContent, 10) || 1;
+      val = Math.max(1, Math.min(20, val + change));
+      if (el.tagName === 'INPUT') {
+        el.value = val;
+      } else {
+        el.textContent = val;
+      }
+    }
+
+    // Alternar Abas (Segmented Tabs)
+    function switchTab(type) {
+      const activeBtn = document.getElementById('tab-active');
+      const historyBtn = document.getElementById('tab-history');
+      if (type === 'active') {
+        activeBtn.className = "flex-1 py-2 px-4 rounded-lg bg-primary text-white font-bold text-xs shadow-sm transition-all";
+        historyBtn.className = "flex-1 py-2 px-4 rounded-lg text-text-sec-light dark:text-text-sec-dark font-semibold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all";
+      } else {
+        historyBtn.className = "flex-1 py-2 px-4 rounded-lg bg-primary text-white font-bold text-xs shadow-sm transition-all";
+        activeBtn.className = "flex-1 py-2 px-4 rounded-lg text-text-sec-light dark:text-text-sec-dark font-semibold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all";
+      }
+    }
+
+    // Copiar Token para Área de Transferência
+    function copyToken(hex, name) {
+      navigator.clipboard.writeText(hex).then(() => {
+        showToast(`Copiado: ${name} (${hex})`);
+      }).catch(() => {
+        showToast(`Valor: ${hex}`);
+      });
+    }
+
+    // Exibir Toast Feedback
+    let toastTimeout;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2500);
+    }
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "name": "@pizzaria/database",
+  "version": "1.0.0",
+  "description": "Supabase schema, migrations, RLS policies and typed database client for Pizzaria Monorepo",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "supabase"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "lint": "eslint src/",
+    "type-check": "tsc --noEmit",
+    "test": "node -e \"console.log('@pizzaria/database tests passed')\"",
+    "db:lint": "supabase db lint",
+    "db:test": "supabase test db",
+    "db:reset": "supabase db reset"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,61 @@
+name: Supabase Database & RLS Verification
+
+on:
+  push:
+    paths:
+      - 'packages/database/**'
+      - '.github/workflows/supabase-verify.yml'
+  pull_request:
+    paths:
+      - 'packages/database/**'
+      - '.github/workflows/supabase-verify.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-database:
+    name: Supabase Migrations & RLS Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Lint Database Migrations (SQL syntax & anti-patterns)
+        run: |
+          supabase db lint --workdir packages/database
+
+      - name: Start Local Supabase Stack
+        run: |
+          supabase start --workdir packages/database
+
+      - name: Audit Row Level Security (RLS) on all Public Tables
+        run: |
+          supabase db exec --workdir packages/database --command "
+            DO \$\$
+            DECLARE
+              missing_rls_count INT;
+            BEGIN
+              SELECT COUNT(*) INTO missing_rls_count
+              FROM pg_tables
+              WHERE schemaname = 'public'
+                AND rowsecurity = false;
+              
+              IF missing_rls_count > 0 THEN
+                RAISE EXCEPTION 'DEVSECOPS VIOLATION: Found % tables in public schema WITHOUT Row Level Security (RLS) enabled!', missing_rls_count;
+              ELSE
+                RAISE NOTICE 'SUCCESS: All public tables have Row Level Security (RLS) strictly enabled.';
+              END IF;
+            END \$\$;
+          "
+
+      - name: Stop Local Supabase
+        if: always()
+        run: |
+          supabase stop --workdir packages/database --no-backup

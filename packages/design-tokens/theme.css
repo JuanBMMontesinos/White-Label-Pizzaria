@@ -1,0 +1,359 @@
+/* ==========================================================================
+   @pizzaria/design-tokens - theme.css
+   Variáveis CSS customizadas (:root e Dark Mode) para o ecossistema Pizzaria
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+
+:root {
+  /* --- Cores da Marca --- */
+  --pizzaria-color-primary: #fa6f29;
+  --pizzaria-color-primary-dark: #e05a18;
+  --pizzaria-color-primary-light: #ff8a4c;
+  --pizzaria-color-primary-subtle: #fff0eb;
+  --pizzaria-color-primary-fiery: #f2460d;
+  --pizzaria-color-primary-rgb: 250, 111, 41;
+
+  /* --- Fundos (Light Mode) --- */
+  --pizzaria-color-bg: #f8f6f5;
+  --pizzaria-color-bg-alt: #ffffff;
+  --pizzaria-color-surface: #ffffff;
+  --pizzaria-color-surface-subtle: #f5f1f0;
+  --pizzaria-color-surface-elevated: #ffffff;
+
+  /* --- Textos (Light Mode) --- */
+  --pizzaria-color-text-main: #181311;
+  --pizzaria-color-text-secondary: #8c6e5f;
+  --pizzaria-color-text-muted: #8a6b60;
+  --pizzaria-color-text-inverse: #ffffff;
+
+  /* --- Bordas e Linhas (Light Mode) --- */
+  --pizzaria-color-border: #e6dedb;
+  --pizzaria-color-border-subtle: #f5f1f0;
+  --pizzaria-color-divider: #e6e0de;
+
+  /* --- Estados de Pedido (Light Mode) --- */
+  /* Pendente (Pending) */
+  --pizzaria-status-pending-color: #3b82f6;
+  --pizzaria-status-pending-bg: #eff6ff;
+  --pizzaria-status-pending-border: #bfdbfe;
+  --pizzaria-status-pending-text: #1d4ed8;
+
+  /* Preparando (Preparing) */
+  --pizzaria-status-preparing-color: #fa6f29;
+  --pizzaria-status-preparing-bg: #fff0eb;
+  --pizzaria-status-preparing-border: #fed7aa;
+  --pizzaria-status-preparing-text: #c2410c;
+
+  /* Em Rota (In Transit) */
+  --pizzaria-status-in-transit-color: #8b5cf6;
+  --pizzaria-status-in-transit-bg: #f3e8ff;
+  --pizzaria-status-in-transit-border: #ddd6fe;
+  --pizzaria-status-in-transit-text: #7c3aed;
+
+  /* Entregue (Delivered) */
+  --pizzaria-status-delivered-color: #22c55e;
+  --pizzaria-status-delivered-bg: #dcfce7;
+  --pizzaria-status-delivered-border: #bbf7d0;
+  --pizzaria-status-delivered-text: #15803d;
+
+  /* Cancelado (Cancelled) */
+  --pizzaria-status-cancelled-color: #ef4444;
+  --pizzaria-status-cancelled-bg: #fee2e2;
+  --pizzaria-status-cancelled-border: #fecaca;
+  --pizzaria-status-cancelled-text: #b91c1c;
+
+  /* --- Cores de Feedback --- */
+  --pizzaria-feedback-success: #22c55e;
+  --pizzaria-feedback-warning: #f59e0b;
+  --pizzaria-feedback-error: #ef4444;
+  --pizzaria-feedback-info: #3b82f6;
+
+  /* --- Tipografia --- */
+  --pizzaria-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --pizzaria-font-body:
+    'Plus Jakarta Sans', 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --pizzaria-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --pizzaria-font-size-xs: 0.75rem; /* 12px */
+  --pizzaria-font-size-sm: 0.875rem; /* 14px */
+  --pizzaria-font-size-base: 1rem; /* 16px */
+  --pizzaria-font-size-lg: 1.125rem; /* 18px */
+  --pizzaria-font-size-xl: 1.25rem; /* 20px */
+  --pizzaria-font-size-2xl: 1.5rem; /* 24px */
+  --pizzaria-font-size-3xl: 1.875rem; /* 30px */
+  --pizzaria-font-size-4xl: 2.25rem; /* 36px */
+  --pizzaria-font-size-5xl: 3rem; /* 48px */
+  --pizzaria-font-size-6xl: 3.75rem; /* 60px */
+
+  --pizzaria-font-weight-regular: 400;
+  --pizzaria-font-weight-medium: 500;
+  --pizzaria-font-weight-semibold: 600;
+  --pizzaria-font-weight-bold: 700;
+  --pizzaria-font-weight-extrabold: 800;
+
+  /* --- Raios de Borda (Border Radius) --- */
+  --pizzaria-radius-xs: 0.25rem; /* 4px */
+  --pizzaria-radius-sm: 0.375rem; /* 6px */
+  --pizzaria-radius-md: 0.5rem; /* 8px */
+  --pizzaria-radius-lg: 0.75rem; /* 12px */
+  --pizzaria-radius-xl: 1rem; /* 16px */
+  --pizzaria-radius-2xl: 1.25rem; /* 20px */
+  --pizzaria-radius-3xl: 1.5rem; /* 24px */
+  --pizzaria-radius-4xl: 2rem; /* 32px */
+  --pizzaria-radius-full: 9999px;
+
+  /* --- Sombras (Shadows) --- */
+  --pizzaria-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --pizzaria-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --pizzaria-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+  --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.08);
+  --pizzaria-shadow-brand: 0 8px 20px -4px rgba(250, 111, 41, 0.3);
+  --pizzaria-shadow-brand-sm: 0 4px 12px 0 rgba(250, 111, 41, 0.22);
+  --pizzaria-shadow-bottom-sheet: 0 -4px 20px rgba(0, 0, 0, 0.08);
+
+  /* --- Transições --- */
+  --pizzaria-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --pizzaria-transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --pizzaria-transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ==========================================================================
+   Dark Mode Sobrescrita
+   ========================================================================== */
+/* 1. Ativação explícita via classe (.dark) ou atributo data-theme */
+.dark,
+[data-theme='dark'] {
+  /* Fundos */
+  --pizzaria-color-bg: #23160f;
+  --pizzaria-color-bg-alt: #181311;
+  --pizzaria-color-surface: #2d201a;
+  --pizzaria-color-surface-subtle: #2f221c;
+  --pizzaria-color-surface-elevated: #3a2d29;
+
+  /* Textos */
+  --pizzaria-color-text-main: #ffffff;
+  --pizzaria-color-text-secondary: #dccac3;
+  --pizzaria-color-text-muted: #a08c82;
+  --pizzaria-color-text-inverse: #181311;
+
+  /* Bordas e Linhas */
+  --pizzaria-color-border: #4a3b32;
+  --pizzaria-color-border-subtle: #3a2d29;
+  --pizzaria-color-divider: rgba(255, 255, 255, 0.08);
+
+  /* Estados de Pedido no Dark Mode */
+  --pizzaria-status-pending-bg: #1e293b;
+  --pizzaria-status-pending-border: #334155;
+  --pizzaria-status-pending-text: #93c5fd;
+
+  --pizzaria-status-preparing-bg: #431407;
+  --pizzaria-status-preparing-border: #7c2d12;
+  --pizzaria-status-preparing-text: #fdba74;
+
+  --pizzaria-status-in-transit-bg: #2e1065;
+  --pizzaria-status-in-transit-border: #4c1d95;
+  --pizzaria-status-in-transit-text: #c4b5fd;
+
+  --pizzaria-status-delivered-bg: #052e16;
+  --pizzaria-status-delivered-border: #14532d;
+  --pizzaria-status-delivered-text: #86efac;
+
+  --pizzaria-status-cancelled-bg: #450a0a;
+  --pizzaria-status-cancelled-border: #7f1d1d;
+  --pizzaria-status-cancelled-text: #fca5a5;
+
+  /* Sombras Dark Mode */
+  --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+  --pizzaria-shadow-brand: 0 8px 25px -4px rgba(250, 111, 41, 0.4);
+  --pizzaria-shadow-bottom-sheet: 0 -4px 25px rgba(0, 0, 0, 0.5);
+}
+
+/* 2. Ativação automática via preferência do sistema operacional */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme='light']) {
+    /* Fundos */
+    --pizzaria-color-bg: #23160f;
+    --pizzaria-color-bg-alt: #181311;
+    --pizzaria-color-surface: #2d201a;
+    --pizzaria-color-surface-subtle: #2f221c;
+    --pizzaria-color-surface-elevated: #3a2d29;
+
+    /* Textos */
+    --pizzaria-color-text-main: #ffffff;
+    --pizzaria-color-text-secondary: #dccac3;
+    --pizzaria-color-text-muted: #a08c82;
+    --pizzaria-color-text-inverse: #181311;
+
+    /* Bordas e Linhas */
+    --pizzaria-color-border: #4a3b32;
+    --pizzaria-color-border-subtle: #3a2d29;
+    --pizzaria-color-divider: rgba(255, 255, 255, 0.08);
+
+    /* Estados de Pedido no Dark Mode */
+    --pizzaria-status-pending-bg: #1e293b;
+    --pizzaria-status-pending-border: #334155;
+    --pizzaria-status-pending-text: #93c5fd;
+
+    --pizzaria-status-preparing-bg: #431407;
+    --pizzaria-status-preparing-border: #7c2d12;
+    --pizzaria-status-preparing-text: #fdba74;
+
+    --pizzaria-status-in-transit-bg: #2e1065;
+    --pizzaria-status-in-transit-border: #4c1d95;
+    --pizzaria-status-in-transit-text: #c4b5fd;
+
+    --pizzaria-status-delivered-bg: #052e16;
+    --pizzaria-status-delivered-border: #14532d;
+    --pizzaria-status-delivered-text: #86efac;
+
+    --pizzaria-status-cancelled-bg: #450a0a;
+    --pizzaria-status-cancelled-border: #7f1d1d;
+    --pizzaria-status-cancelled-text: #fca5a5;
+
+    /* Sombras Dark Mode */
+    --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
+    --pizzaria-shadow-brand: 0 8px 25px -4px rgba(250, 111, 41, 0.4);
+    --pizzaria-shadow-bottom-sheet: 0 -4px 25px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* ==========================================================================
+   Classes Utilitárias e Componentes de Base
+   ========================================================================== */
+
+/* Badges de Status de Pedido */
+.order-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--pizzaria-radius-full);
+  font-family: var(--pizzaria-font-display);
+  font-size: var(--pizzaria-font-size-xs);
+  font-weight: var(--pizzaria-font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-width: 1px;
+  border-style: solid;
+}
+
+.order-badge-pending {
+  background-color: var(--pizzaria-status-pending-bg);
+  border-color: var(--pizzaria-status-pending-border);
+  color: var(--pizzaria-status-pending-text);
+}
+
+.order-badge-preparing {
+  background-color: var(--pizzaria-status-preparing-bg);
+  border-color: var(--pizzaria-status-preparing-border);
+  color: var(--pizzaria-status-preparing-text);
+}
+
+.order-badge-in-transit {
+  background-color: var(--pizzaria-status-in-transit-bg);
+  border-color: var(--pizzaria-status-in-transit-border);
+  color: var(--pizzaria-status-in-transit-text);
+}
+
+.order-badge-delivered {
+  background-color: var(--pizzaria-status-delivered-bg);
+  border-color: var(--pizzaria-status-delivered-border);
+  color: var(--pizzaria-status-delivered-text);
+}
+
+.order-badge-cancelled {
+  background-color: var(--pizzaria-status-cancelled-bg);
+  border-color: var(--pizzaria-status-cancelled-border);
+  color: var(--pizzaria-status-cancelled-text);
+}
+
+/* Botões do Design System */
+.pizzaria-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 3rem;
+  padding: 0 1.5rem;
+  background-color: var(--pizzaria-color-primary);
+  color: #ffffff;
+  font-family: var(--pizzaria-font-display);
+  font-size: var(--pizzaria-font-size-sm);
+  font-weight: var(--pizzaria-font-weight-bold);
+  border-radius: var(--pizzaria-radius-lg);
+  border: none;
+  box-shadow: var(--pizzaria-shadow-brand-sm);
+  cursor: pointer;
+  transition: all var(--pizzaria-transition-fast);
+}
+
+.pizzaria-btn-primary:hover {
+  background-color: var(--pizzaria-color-primary-dark);
+  box-shadow: var(--pizzaria-shadow-brand);
+  transform: translateY(-1px);
+}
+
+.pizzaria-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 3rem;
+  padding: 0 1.5rem;
+  background-color: var(--pizzaria-color-surface);
+  color: var(--pizzaria-color-text-main);
+  border: 1px solid var(--pizzaria-color-border);
+  font-family: var(--pizzaria-font-display);
+  font-size: var(--pizzaria-font-size-sm);
+  font-weight: var(--pizzaria-font-weight-bold);
+  border-radius: var(--pizzaria-radius-lg);
+  cursor: pointer;
+  transition: all var(--pizzaria-transition-fast);
+}
+
+.pizzaria-btn-secondary:hover {
+  background-color: var(--pizzaria-color-surface-subtle);
+  border-color: var(--pizzaria-color-primary);
+  color: var(--pizzaria-color-primary);
+}
+
+/* Card de Pizza */
+.pizzaria-card {
+  background-color: var(--pizzaria-color-surface);
+  border: 1px solid var(--pizzaria-color-border-subtle);
+  border-radius: var(--pizzaria-radius-xl);
+  padding: 1rem;
+  box-shadow: var(--pizzaria-shadow-card);
+  transition:
+    transform var(--pizzaria-transition-normal),
+    box-shadow var(--pizzaria-transition-normal);
+}
+
+.pizzaria-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--pizzaria-shadow-lg);
+}
+
+/* Inputs */
+.pizzaria-input {
+  width: 100%;
+  height: 3rem;
+  padding: 0 1rem;
+  background-color: var(--pizzaria-color-surface);
+  border: 1px solid var(--pizzaria-color-border);
+  border-radius: var(--pizzaria-radius-lg);
+  color: var(--pizzaria-color-text-main);
+  font-family: var(--pizzaria-font-body);
+  font-size: var(--pizzaria-font-size-base);
+  transition:
+    border-color var(--pizzaria-transition-fast),
+    box-shadow var(--pizzaria-transition-fast);
+}
+
+.pizzaria-input:focus {
+  outline: none;
+  border-color: var(--pizzaria-color-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pizzaria-color-primary-rgb), 0.2);
+}

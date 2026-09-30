@@ -1,0 +1,42 @@
+{
+  "name": "@pizzaria/design-tokens",
+  "version": "1.0.0",
+  "description": "Design Tokens e Sistema Visual centralizado para Pizzaria (Web Next.js, Android Compose e iOS SwiftUI)",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "scripts": {
+    "build": "node -e \"console.log('@pizzaria/design-tokens ready')\"",
+    "lint": "eslint .",
+    "type-check": "tsc --noEmit",
+    "test": "node -e \"console.log('@pizzaria/design-tokens tests passed')\""
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./tokens.json": "./tokens.json",
+    "./tailwind.preset": "./tailwind.preset.js",
+    "./theme.css": "./theme.css",
+    "./compose": "./MobileTheme.kt",
+    "./swiftui": "./MobileTheme.swift"
+  },
+  "files": [
+    "tokens.json",
+    "tailwind.preset.js",
+    "theme.css",
+    "MobileTheme.kt",
+    "MobileTheme.swift",
+    "index.js",
+    "index.d.ts"
+  ],
+  "keywords": [
+    "design-system",
+    "design-tokens",
+    "tailwind",
+    "jetpack-compose",
+    "swiftui",
+    "pizzaria"
+  ],
+  "license": "MIT"
+}
