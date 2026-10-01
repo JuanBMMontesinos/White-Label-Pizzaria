@@ -1,0 +1,509 @@
+# Dicionário de Dados e Arquitetura de Segurança Supabase/PostgreSQL
+
+## Sistema White-Label Multi-Tenant — Pizzaria Platform
+
+Este documento é a especificação técnica oficial do esquema de banco de dados, matriz de controle de acesso (Row Level Security - RLS), modelo de isolamento multi-inquilino e conformidade com a LGPD (Lei Geral de Proteção de Dados, Lei nº 13.709/2018) da plataforma Pizzaria.
+
+---
+
+## 1. Visão Geral da Arquitetura Multi-Tenant
+
+A plataforma opera sob um modelo de **Single-Database, Shared-Schema Multi-Tenancy** (Banco único com esquema compartilhado e isolamento lógico rígido):
+
+- **Isolamento de Tenant**: Todo registro operacional pertence obrigatoriamente a uma organização (`tenants`), referenciada pela coluna de chave estrangeira:
+  ```sql
+  tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE
+  ```
+- **Zero Trust & RLS Mandatório**: Nenhuma consulta na camada de aplicação confia exclusivamente em filtros `WHERE tenant_id = ?`. O PostgreSQL impõe o isolamento no nível do kernel através de **Row Level Security (RLS)** ativo em 100% das tabelas.
+- **Hierarquia de Papéis (RBAC)**: O acesso é concedido de acordo com a função do usuário autenticado (`user_role`), restringindo a visão da Cozinha (KDS), Entregadores, Atendentes, Gestores e Clientes.
+
+---
+
+## 2. Diagrama de Entidade-Relacionamento (ERD)
+
+```mermaid
+erDiagram
+    auth_users ||--|| profiles : "id = id"
+    tenants ||--o| tenant_settings : "1:1 configurações"
+    tenants ||--o{ profiles : "1:N usuários"
+    tenants ||--o{ categories : "1:N categorias"
+    tenants ||--o{ products : "1:N cardápio"
+    tenants ||--o{ pizza_sizes : "1:N tamanhos"
+    tenants ||--o{ pizza_flavors : "1:N sabores"
+    tenants ||--o{ orders : "1:N pedidos"
+    tenants ||--o{ order_items : "1:N itens"
+    tenants ||--o{ order_status_history : "1:N histórico"
+    tenants ||--o{ audit_logs : "1:N auditoria LGPD"
+
+    categories ||--o{ products : "contém"
+    products ||--o| pizza_flavors : "define sabor adicional"
+
+    profiles ||--o{ orders : "realiza pedidos"
+    orders ||--o{ order_items : "contém"
+    orders ||--o{ order_status_history : "rastreia ciclo de vida"
+
+    products ||--o{ order_items : "referência"
+    pizza_sizes ||--o{ order_items : "especifica dimensão"
+
+    tenants {
+        uuid id PK
+        text slug UK "Subdomínio / URL"
+        text business_name "Razão Social"
+        text cnpj_hash "Hash SHA-256 do CNPJ"
+        boolean active "Status operacional"
+        text plan "Plano contratado"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    tenant_settings {
+        uuid tenant_id PK,FK
+        text primary_color "Branding primário"
+        text secondary_color "Branding secundário"
+        text logo_url "URL do logotipo"
+        numeric delivery_fee_base "Taxa base de entrega"
+        jsonb open_hours_json "Grade semanal de horários"
+        timestamptz updated_at
+    }
+
+    profiles {
+        uuid id PK,FK "auth.users"
+        uuid tenant_id FK "Nullable apenas p/ superadmin"
+        text full_name "Nome do usuário"
+        text phone_hash "Hash SHA-256 (LGPD)"
+        user_role role "Papel no tenant"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    categories {
+        uuid id PK
+        uuid tenant_id FK
+        text name "Nome da categoria"
+        int sort_order "Ordem de exibição"
+        boolean active
+    }
+
+    products {
+        uuid id PK
+        uuid tenant_id FK
+        uuid category_id FK
+        text name "Nome do produto"
+        text description "Ingredientes / Detalhes"
+        text image_url
+        boolean is_pizza "Identifica item customizável"
+        boolean active
+    }
+
+    pizza_sizes {
+        uuid id PK
+        uuid tenant_id FK
+        text name "Broto, Média, Grande, Gigante"
+        int slices "Número de fatias"
+        int max_flavors "Qtd máxima de sabores"
+        numeric base_price "Preço base do tamanho"
+        boolean active
+    }
+
+    pizza_flavors {
+        uuid id PK
+        uuid tenant_id FK
+        uuid product_id FK,UK
+        numeric additional_price "Adicional por sabor nobre"
+        boolean active
+    }
+
+    orders {
+        uuid id PK
+        uuid tenant_id FK
+        uuid customer_profile_id FK
+        order_status status "received, preparing, in_transit..."
+        numeric total_amount "Valor final do pedido"
+        numeric delivery_fee "Taxa cobrada"
+        payment_method payment_method "credit_card, pix..."
+        payment_status payment_status "pending, paid..."
+        jsonb delivery_address_json "Endereço estruturado e sanitizado"
+        timestamptz created_at
+    }
+
+    order_items {
+        uuid id PK
+        uuid order_id FK
+        uuid tenant_id FK
+        uuid product_id FK
+        uuid size_id FK "Opcional (apenas para pizzas)"
+        jsonb flavors_json "Composição de sabores selecionados"
+        int quantity
+        numeric unit_price
+        numeric subtotal
+    }
+
+    order_status_history {
+        uuid id PK
+        uuid order_id FK
+        uuid tenant_id FK
+        order_status from_status
+        order_status to_status
+        uuid changed_by FK
+        timestamptz created_at
+    }
+
+    audit_logs {
+        uuid id PK
+        uuid tenant_id FK "Nullable p/ ações globais"
+        uuid actor_id FK "Usuário autor"
+        text action "Ação realizada"
+        text resource "Recurso auditado"
+        jsonb details_json "Payload sanitizado"
+        text ip_address "IP de origem"
+        timestamptz timestamp "Imutável"
+    }
+```
+
+---
+
+## 3. Tipos Customizados (Enums PostgreSQL)
+
+### 3.1 `user_role`
+
+Define os níveis de privilégio e responsabilidade dentro do sistema:
+
+- `superadmin`: Administrador global da plataforma (SaaS provider). Acesso para faturamento, billing e auditoria global.
+- `tenant_admin`: Administrador/Dono da pizzaria contratante. Gestão total do tenant (cardápio, equipe, configurações, relatórios).
+- `kitchen`: Equipe de produção / Sistema de Cozinha (KDS). Visualiza pedidos nos estados de fila e preparação.
+- `attendant`: Atendentes de balcão e telefone. Recepção e atualização de pedidos do tenant.
+- `courier`: Entregador / Motoboy. Acesso aos pedidos despachados e em rota.
+- `customer`: Consumidor final. Acesso público ao cardápio e privado aos seus próprios pedidos.
+
+### 3.2 `order_status`
+
+Máquina de estados finita do ciclo de vida de um pedido:
+
+- `received`: Pedido recebido e aguardando confirmação/início do preparo.
+- `preparing`: Pedido no forno/bancada de montagem.
+- `in_transit`: Pedido despachado com entregador em rota.
+- `completed`: Pedido entregue ao cliente e finalizado com sucesso.
+- `canceled`: Pedido cancelado (por cliente, loja ou recusa de pagamento).
+
+### 3.3 `payment_method`
+
+- `credit_card`: Cartão de crédito (online ou máquina móvel).
+- `debit_card`: Cartão de débito na entrega.
+- `pix`: Pagamento instantâneo via chave/QR Code Pix.
+- `cash`: Pagamento em dinheiro vivo com ou sem troco.
+
+### 3.4 `payment_status`
+
+- `pending`: Aguardando confirmação do gateway ou acerto na entrega.
+- `authorized`: Limite retido na operadora de cartão.
+- `paid`: Pagamento liquidado com sucesso.
+- `failed`: Pagamento recusado ou cancelado pelo gateway.
+- `refunded`: Estorno integral do valor pago.
+
+---
+
+## 4. Dicionário de Dados das Tabelas
+
+### 4.1 Tabela `public.tenants`
+
+Armazena os inquilinos (pizzarias) que contratam a plataforma white-label.
+
+| Coluna          | Tipo          | Nulo | Padrão                   | Restrições / Chaves | Descrição                                                        | Classificação LGPD  |
+| :-------------- | :------------ | :--: | :----------------------- | :------------------ | :--------------------------------------------------------------- | :------------------ |
+| `id`            | `UUID`        | Não  | `gen_random_uuid()`      | PK                  | Identificador único universal do tenant.                         | Dados Operacionais  |
+| `slug`          | `TEXT`        | Não  | —                        | UNIQUE, NOT NULL    | Identificador de URL e subdomínio (ex: `bella-napoli`).          | Dados Públicos      |
+| `business_name` | `TEXT`        | Não  | —                        | NOT NULL            | Razão social ou nome fantasia da pizzaria.                       | Dados Cadastrais    |
+| `cnpj_hash`     | `TEXT`        | Não  | —                        | NOT NULL            | Hash criptográfico SHA-256 do CNPJ para indexação e integridade. | Dado Pseudonimizado |
+| `active`        | `BOOLEAN`     | Não  | `true`                   | NOT NULL            | Indica se a pizzaria está ativa no ecossistema SaaS.             | Operacional         |
+| `plan`          | `TEXT`        | Não  | `'standard'`             | NOT NULL            | Plano de assinatura contratado (ex: `standard`, `premium`).      | Comercial           |
+| `created_at`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL            | Registro de criação.                                             | Auditoria           |
+| `updated_at`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL            | Atualizado via trigger `handle_updated_at()`.                    | Auditoria           |
+
+---
+
+### 4.2 Tabela `public.tenant_settings`
+
+Configurações visuais, taxas de frete e horários de operação específicas de cada tenant.
+
+| Coluna              | Tipo            | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                                  | Classificação LGPD |
+| :------------------ | :-------------- | :--: | :----------------------- | :---------------------------------------- | :--------------------------------------------------------- | :----------------- |
+| `tenant_id`         | `UUID`          | Não  | —                        | PK, FK -> `tenants(id)` ON DELETE CASCADE | Vínculo 1:1 com a organização dona.                        | Operacional        |
+| `primary_color`     | `TEXT`          | Não  | `'#E63946'`              | NOT NULL                                  | Cor primária para theming da loja web do cliente.          | Dados de Estilo    |
+| `secondary_color`   | `TEXT`          | Não  | `'#1D3557'`              | NOT NULL                                  | Cor secundária / contraste da interface.                   | Dados de Estilo    |
+| `logo_url`          | `TEXT`          | Sim  | `NULL`                   | —                                         | URL da imagem do logotipo da loja.                         | Conteúdo Público   |
+| `delivery_fee_base` | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`delivery_fee_base >= 0`)          | Taxa base de entrega cobrada pelo restaurante.             | Comercial          |
+| `open_hours_json`   | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                  | Configuração semanal de horários de abertura e fechamento. | Operacional        |
+| `created_at`        | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                       | Auditoria          |
+| `updated_at`        | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger `handle_updated_at()`.              | Auditoria          |
+
+---
+
+### 4.3 Tabela `public.profiles`
+
+Extensão de perfil dos usuários do sistema, sincronizada com o provedor de autenticação (`auth.users`).
+
+| Coluna       | Tipo          | Nulo | Padrão                   | Restrições / Chaves                          | Descrição                                                         | Classificação LGPD      |
+| :----------- | :------------ | :--: | :----------------------- | :------------------------------------------- | :---------------------------------------------------------------- | :---------------------- |
+| `id`         | `UUID`        | Não  | —                        | PK, FK -> `auth.users(id)` ON DELETE CASCADE | ID do usuário autenticado.                                        | Identificador Auth      |
+| `tenant_id`  | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE CASCADE        | Tenant ao qual o usuário pertence (nulo apenas para superadmin).  | Isolamento Multi-Tenant |
+| `full_name`  | `TEXT`        | Não  | —                        | NOT NULL                                     | Nome completo cadastrado.                                         | Dado Pessoal (PII)      |
+| `phone_hash` | `TEXT`        | Sim  | `NULL`                   | —                                            | Hash SHA-256 do telefone para verificação sem exposição em claro. | Pseudonimizado (LGPD)   |
+| `role`       | `user_role`   | Não  | `'customer'`             | NOT NULL                                     | Papel funcional do usuário no tenant.                             | Controle de Acesso      |
+| `created_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Registro de criação.                                              | Auditoria               |
+| `updated_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Atualizado via trigger `handle_updated_at()`.                     | Auditoria               |
+
+> **Constraint de Segurança**:
+> `CONSTRAINT chk_profile_tenant CHECK (role = 'superadmin' OR tenant_id IS NOT NULL)`
+> Impede inconsistências onde usuários operacionais ou clientes fiquem sem tenant associado.
+
+---
+
+### 4.4 Tabela `public.categories`
+
+Categorização de produtos do cardápio (ex: Pizzas Salgadas, Doces, Bebidas, Calzones).
+
+| Coluna       | Tipo          | Nulo | Padrão                   | Restrições / Chaves                   | Descrição                               |
+| :----------- | :------------ | :--: | :----------------------- | :------------------------------------ | :-------------------------------------- |
+| `id`         | `UUID`        | Não  | `gen_random_uuid()`      | PK                                    | Identificador da categoria.             |
+| `tenant_id`  | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE | Tenant proprietário da categoria.       |
+| `name`       | `TEXT`        | Não  | —                        | NOT NULL                              | Nome da categoria no cardápio.          |
+| `sort_order` | `INT`         | Não  | `0`                      | NOT NULL                              | Posição ordinal de apresentação visual. |
+| `active`     | `BOOLEAN`     | Não  | `true`                   | NOT NULL                              | Status de exibição no cardápio público. |
+| `created_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                              | Registro de criação.                    |
+| `updated_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                              | Atualizado via trigger.                 |
+
+> **Constraint**: `CONSTRAINT uq_categories_tenant_name UNIQUE (tenant_id, name)`
+
+---
+
+### 4.5 Tabela `public.products`
+
+Produtos disponíveis no cardápio (pizzas, bebidas, sobremesas).
+
+| Coluna        | Tipo          | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                             |
+| :------------ | :------------ | :--: | :----------------------- | :---------------------------------------- | :---------------------------------------------------- |
+| `id`          | `UUID`        | Não  | `gen_random_uuid()`      | PK                                        | Identificador único do produto.                       |
+| `tenant_id`   | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE     | Tenant proprietário.                                  |
+| `category_id` | `UUID`        | Não  | —                        | FK -> `categories(id)` ON DELETE RESTRICT | Categoria associada.                                  |
+| `name`        | `TEXT`        | Não  | —                        | NOT NULL                                  | Nome comercial do produto.                            |
+| `description` | `TEXT`        | Sim  | `NULL`                   | —                                         | Descrição de ingredientes e modo de preparo.          |
+| `image_url`   | `TEXT`        | Sim  | `NULL`                   | —                                         | Fotografia em alta resolução do produto.              |
+| `is_pizza`    | `BOOLEAN`     | Não  | `false`                  | NOT NULL                                  | Define se segue regras de montagem (tamanho/sabores). |
+| `active`      | `BOOLEAN`     | Não  | `true`                   | NOT NULL                                  | Se o item está ativo para vendas.                     |
+| `created_at`  | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                  |
+| `updated_at`  | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger.                               |
+
+> **Constraint**: `CONSTRAINT uq_products_tenant_name UNIQUE (tenant_id, name)`
+
+---
+
+### 4.6 Tabela `public.pizza_sizes`
+
+Definição dos tamanhos disponíveis e regras de fatiamento e sabores suportados.
+
+| Coluna        | Tipo            | Nulo | Padrão                   | Restrições / Chaves                   | Descrição                                          |
+| :------------ | :-------------- | :--: | :----------------------- | :------------------------------------ | :------------------------------------------------- |
+| `id`          | `UUID`          | Não  | `gen_random_uuid()`      | PK                                    | Identificador do tamanho.                          |
+| `tenant_id`   | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE | Tenant proprietário.                               |
+| `name`        | `TEXT`          | Não  | —                        | NOT NULL                              | Ex: `Broto`, `Média`, `Grande`, `Gigante`.         |
+| `slices`      | `INT`           | Não  | —                        | CHECK (`slices > 0`)                  | Quantidade de pedaços/fatias.                      |
+| `max_flavors` | `INT`           | Não  | —                        | CHECK (`max_flavors > 0`)             | Limite de sabores simultâneos (ex: até 4 sabores). |
+| `base_price`  | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`base_price >= 0`)             | Preço base cobrado para a massa/tamanho.           |
+| `active`      | `BOOLEAN`       | Não  | `true`                   | NOT NULL                              | Disponibilidade para pedidos.                      |
+| `created_at`  | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                              | Registro de criação.                               |
+| `updated_at`  | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                              | Atualizado via trigger.                            |
+
+> **Constraint**: `CONSTRAINT uq_pizza_sizes_tenant_name UNIQUE (tenant_id, name)`
+
+---
+
+### 4.7 Tabela `public.pizza_flavors`
+
+Vínculo entre o produto pizza e suas regras de precificação por sabor (adicionais).
+
+| Coluna             | Tipo            | Nulo | Padrão                   | Restrições / Chaves                    | Descrição                                    |
+| :----------------- | :-------------- | :--: | :----------------------- | :------------------------------------- | :------------------------------------------- |
+| `id`               | `UUID`          | Não  | `gen_random_uuid()`      | PK                                     | Identificador do sabor.                      |
+| `tenant_id`        | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE  | Tenant proprietário.                         |
+| `product_id`       | `UUID`          | Não  | —                        | FK -> `products(id)` ON DELETE CASCADE | Produto associado que representa o sabor.    |
+| `additional_price` | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`additional_price >= 0`)        | Valor adicional para sabores nobres/gourmet. |
+| `active`           | `BOOLEAN`       | Não  | `true`                   | NOT NULL                               | Disponibilidade do sabor na cozinha.         |
+| `created_at`       | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                               | Registro de criação.                         |
+| `updated_at`       | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                               | Atualizado via trigger.                      |
+
+> **Constraint**: `CONSTRAINT uq_pizza_flavors_tenant_product UNIQUE (tenant_id, product_id)`
+
+---
+
+### 4.8 Tabela `public.orders`
+
+Cabeçalho do pedido contendo informações de faturamento, entrega, pagamento e status.
+
+| Coluna                  | Tipo             | Nulo | Padrão                   | Restrições / Chaves                     | Descrição                            | Classificação LGPD  |
+| :---------------------- | :--------------- | :--: | :----------------------- | :-------------------------------------- | :----------------------------------- | :------------------ |
+| `id`                    | `UUID`           | Não  | `gen_random_uuid()`      | PK                                      | Código único universal do pedido.    | Operacional         |
+| `tenant_id`             | `UUID`           | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE   | Tenant destinatário do pedido.       | Isolamento          |
+| `customer_profile_id`   | `UUID`           | Não  | —                        | FK -> `profiles(id)` ON DELETE RESTRICT | Cliente comprador.                   | PII / LGPD          |
+| `status`                | `order_status`   | Não  | `'received'`             | NOT NULL                                | Estado no fluxo operacional.         | Operacional         |
+| `total_amount`          | `NUMERIC(10,2)`  | Não  | `0.00`                   | CHECK (`total_amount >= 0`)             | Valor total líquido (itens + frete). | Financeiro          |
+| `delivery_fee`          | `NUMERIC(10,2)`  | Não  | `0.00`                   | CHECK (`delivery_fee >= 0`)             | Custo da entrega computado.          | Financeiro          |
+| `payment_method`        | `payment_method` | Não  | —                        | NOT NULL                                | Forma escolhida pelo cliente.        | Financeiro          |
+| `payment_status`        | `payment_status` | Não  | `'pending'`              | NOT NULL                                | Status perante adquirente/caixa.     | Financeiro          |
+| `delivery_address_json` | `JSONB`          | Não  | `'{}'::jsonb`            | NOT NULL                                | Endereço higienizado e estruturado.  | Dado Pessoal (LGPD) |
+| `created_at`            | `TIMESTAMPTZ`    | Não  | `timezone('utc', now())` | NOT NULL                                | Momento em que o pedido foi feito.   | Auditoria           |
+| `updated_at`            | `TIMESTAMPTZ`    | Não  | `timezone('utc', now())` | NOT NULL                                | Atualizado via trigger.              | Auditoria           |
+
+---
+
+### 4.9 Tabela `public.order_items`
+
+Itens individuais de um pedido, permitindo registro de pizzas com múltiplos sabores ou produtos prontos.
+
+| Coluna         | Tipo            | Nulo | Padrão                   | Restrições / Chaves                        | Descrição                                   |
+| :------------- | :-------------- | :--: | :----------------------- | :----------------------------------------- | :------------------------------------------ |
+| `id`           | `UUID`          | Não  | `gen_random_uuid()`      | PK                                         | Identificador do item.                      |
+| `order_id`     | `UUID`          | Não  | —                        | FK -> `orders(id)` ON DELETE CASCADE       | Pedido pai.                                 |
+| `tenant_id`    | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE      | Tenant isolado.                             |
+| `product_id`   | `UUID`          | Não  | —                        | FK -> `products(id)` ON DELETE RESTRICT    | Produto base.                               |
+| `size_id`      | `UUID`          | Sim  | `NULL`                   | FK -> `pizza_sizes(id)` ON DELETE SET NULL | Tamanho (se pizza).                         |
+| `flavors_json` | `JSONB`         | Sim  | `NULL`                   | —                                          | Array com sabores fracionados e adicionais. |
+| `quantity`     | `INT`           | Não  | —                        | CHECK (`quantity > 0`)                     | Quantidade de unidades do item.             |
+| `unit_price`   | `NUMERIC(10,2)` | Não  | —                        | CHECK (`unit_price >= 0`)                  | Preço unitário final apurado.               |
+| `subtotal`     | `NUMERIC(10,2)` | Não  | —                        | CHECK (`subtotal >= 0`)                    | `quantity * unit_price`.                    |
+| `created_at`   | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                   | Timestamp de criação.                       |
+
+---
+
+### 4.10 Tabela `public.order_status_history`
+
+Trilha de auditoria cronológica das alterações de estado do pedido (preenchida automaticamente via trigger).
+
+| Coluna        | Tipo           | Nulo | Padrão                   | Restrições / Chaves                     | Descrição                            |
+| :------------ | :------------- | :--: | :----------------------- | :-------------------------------------- | :----------------------------------- |
+| `id`          | `UUID`         | Não  | `gen_random_uuid()`      | PK                                      | Identificador do registro histórico. |
+| `order_id`    | `UUID`         | Não  | —                        | FK -> `orders(id)` ON DELETE CASCADE    | Pedido auditado.                     |
+| `tenant_id`   | `UUID`         | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE   | Tenant proprietário.                 |
+| `from_status` | `order_status` | Sim  | `NULL`                   | —                                       | Status anterior (`NULL` na criação). |
+| `to_status`   | `order_status` | Não  | —                        | NOT NULL                                | Novo status assumido.                |
+| `changed_by`  | `UUID`         | Sim  | `NULL`                   | FK -> `profiles(id)` ON DELETE SET NULL | Usuário que realizou a alteração.    |
+| `created_at`  | `TIMESTAMPTZ`  | Não  | `timezone('utc', now())` | NOT NULL                                | Carimbo de data/hora do evento.      |
+
+---
+
+### 4.11 Tabela `public.audit_logs` (Conformidade LGPD)
+
+Tabela para registro de logs de segurança, acesso e operações sensíveis.
+
+| Coluna         | Tipo          | Nulo | Padrão                   | Restrições / Chaves                     | Descrição                                   | Classificação LGPD  |
+| :------------- | :------------ | :--: | :----------------------- | :-------------------------------------- | :------------------------------------------ | :------------------ |
+| `id`           | `UUID`        | Não  | `gen_random_uuid()`      | PK                                      | Identificador do log.                       | Segurança           |
+| `tenant_id`    | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE SET NULL  | Tenant associado (nulo para evento global). | Isolamento          |
+| `actor_id`     | `UUID`        | Sim  | `NULL`                   | FK -> `profiles(id)` ON DELETE SET NULL | Usuário que executou a ação.                | Rastreabilidade     |
+| `action`       | `TEXT`        | Não  | —                        | NOT NULL                                | Ex: `LOGIN`, `UPDATE_SETTINGS`, `DISPATCH`. | Trilha de Auditoria |
+| `resource`     | `TEXT`        | Não  | —                        | NOT NULL                                | Entidade afetada (`orders`, `profiles`).    | Trilha de Auditoria |
+| `details_json` | `JSONB`       | Não  | `'{}'::jsonb`            | NOT NULL                                | Payload sanitizado sem senhas/cartões.      | Evidência Forense   |
+| `ip_address`   | `TEXT`        | Sim  | `NULL`                   | —                                       | Endereço IP do requisitante.                | Dado de Segurança   |
+| `timestamp`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                | Data e hora exata do evento.                | Registro Temporal   |
+
+> **Regra de Ouro da LGPD (Imutabilidade Física)**:
+> Esta tabela **não possui políticas nem permissão de UPDATE ou DELETE**. Qualquer tentativa é interceptada e abortada pelo trigger `trg_audit_logs_immutable`, garantindo que os logs sejam imutáveis contra fraudes ou adulterações.
+
+---
+
+## 5. Matriz de Políticas RLS (Row Level Security)
+
+Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` com `SET search_path = public`):
+
+- `public.current_user_tenant_id()`: Extrai com segurança o `tenant_id` do perfil do usuário autenticado no banco.
+- `public.current_user_role()`: Retorna o enum `user_role` associado à sessão atual.
+- `public.is_superadmin()`: Valida se o usuário autenticado possui role de superadministrador.
+
+### 5.1 Matriz de Acesso por Entidade e Papel
+
+| Tabela                 |        Público / Anônimo         |                   Customer (Cliente)                   |                             Kitchen (Cozinha)                              |                                     Courier (Entregador)                                     |               Attendant & Tenant Admin               |                      Superadmin                       |
+| :--------------------- | :------------------------------: | :----------------------------------------------------: | :------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: | :--------------------------------------------------: | :---------------------------------------------------: |
+| `tenants`              | SELECT (apenas se `active=true`) |               SELECT (ativo ou próprio)                |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |           SELECT + UPDATE (próprio tenant)           |      SELECT + INSERT + UPDATE + DELETE (Global)       |
+| `tenant_settings`      |    SELECT (de tenants ativos)    |               SELECT (de tenants ativos)               |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
+| `profiles`             |            Bloqueado             |            SELECT + UPDATE (próprio perfil)            |                          SELECT (próprio perfil)                           |                                   SELECT (próprio perfil)                                    |           ALL (membros do próprio tenant)            |                     ALL (Global)                      |
+| `categories`           | SELECT (ativas de lojas ativas)  |            SELECT (ativas de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
+| `products`             | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
+| `pizza_sizes`          | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
+| `pizza_flavors`        | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
+| `orders`               |            Bloqueado             | SELECT (próprios pedidos)<br>INSERT (próprios pedidos) | SELECT + UPDATE (apenas status `received` e `preparing` do próprio tenant) | SELECT (`in_transit`, `preparing`)<br>UPDATE (`in_transit` -> `completed`) do próprio tenant | SELECT + UPDATE (todos os pedidos do próprio tenant) |   SELECT (Leitura irrestrita p/ billing/auditoria)    |
+| `order_items`          |            Bloqueado             |    SELECT + INSERT (itens de seus próprios pedidos)    |                   SELECT (itens dos pedidos da cozinha)                    |                             SELECT (itens do pedido em entrega)                              |       ALL (itens de pedidos do próprio tenant)       |                     ALL (Global)                      |
+| `order_status_history` |            Bloqueado             |           SELECT (histórico de seus pedidos)           |                        SELECT (histórico do tenant)                        |                                 SELECT (histórico do tenant)                                 |        SELECT + INSERT (histórico do tenant)         |                     ALL (Global)                      |
+| `audit_logs`           |            Bloqueado             |                       Bloqueado                        |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (apenas logs do próprio tenant)        | SELECT + INSERT (Auditoria Global, sem UPDATE/DELETE) |
+
+---
+
+## 6. Funções e Triggers Automatizados
+
+### 6.1 `handle_new_user()`
+
+Disparado pelo evento `AFTER INSERT ON auth.users`:
+
+- Mapeia automaticamente os metadados do Supabase Auth (`raw_user_meta_data`).
+- Converte o papel enviado ou adota o padrão `customer`.
+- Associa o `tenant_id` apropriado.
+- Se informado telefone, gera automaticamente o `phone_hash` via `digest(..., 'sha256')`.
+- Insere ou atualiza o perfil correspondente na tabela `public.profiles`.
+
+### 6.2 `handle_updated_at()`
+
+Disparado pelo evento `BEFORE UPDATE`:
+
+- Atualiza a coluna `updated_at` para `timezone('utc', now())` em todas as tabelas operacionais.
+
+### 6.3 `handle_order_status_change()`
+
+Disparado pelo evento `AFTER INSERT OR UPDATE OF status ON public.orders`:
+
+- Ao criar um pedido (`INSERT`), registra o status inicial (`from_status: NULL`, `to_status: NEW.status`).
+- Ao atualizar o status (`UPDATE`), registra a transição exata com o ID do ator autenticado (`changed_by: auth.uid()`).
+
+### 6.4 `prevent_audit_log_modification()`
+
+Disparado pelo evento `BEFORE UPDATE OR DELETE ON public.audit_logs`:
+
+- Emite exceção explícita (`RAISE EXCEPTION`), impedindo que registros de auditoria sejam adulterados ou excluídos, atendendo às exigências de conformidade forense e regulatória.
+
+---
+
+## 7. Conformidade com a LGPD (Lei Geral de Proteção de Dados)
+
+1. **Princípio da Necessidade e Minimização**:
+   - Dados de cartão de crédito **nunca** são armazenados no banco de dados da aplicação; a integração é feita via tokenização direta com o gateway (PCI-DSS compliant).
+   - O campo `phone_hash` permite busca e validação de duplicidade ou autenticação de dois fatores sem expor o número telefônico em texto puro em índices abertos.
+2. **Pseudonimização de Dados Sensíveis**:
+   - O CNPJ das pizzarias é gravado em hash criptográfico SHA-256 (`cnpj_hash`), impedindo vazamento em relatórios desprotegidos.
+3. **Proteção do Endereço de Entrega**:
+   - O campo `delivery_address_json` armazena exclusivamente os dados mínimos necessários para a rota de entrega. Acesso restrito via RLS ao cliente titular, ao despachante e ao entregador durante o trânsito do pedido.
+4. **Imutabilidade e Rastreabilidade**:
+   - Todos os acessos administrativos e alterações críticas são consolidados em `audit_logs`. A garantia técnica de imutabilidade bloqueia qualquer tentativa de eliminação retroativa de evidências.
+5. **Direito à Anonimização e ao Esquecimento**:
+   - A exclusão de um cliente em `auth.users` propaga `ON DELETE CASCADE` para o `profiles`, enquanto chaves em `orders` utilizam `ON DELETE RESTRICT` (para preservação contábil/fiscal legal de 5 anos segundo o Código Tributário Nacional), podendo ter os dados nominais anonimizados sob demanda.
+
+---
+
+## 8. Guia de Manutenção e Comandos Supabase
+
+### 8.1 Aplicar Migrações e Resetar Banco Local
+
+```bash
+# Executa todas as migrações em ordem e aplica o seed.sql automaticamente
+supabase db reset
+```
+
+### 8.2 Verificar Validade e Sintaxe das Políticas RLS
+
+```bash
+# Linter de segurança de schema do Supabase
+supabase db lint
+```
+
+### 8.3 Gerar Tipos TypeScript Atualizados
+
+```bash
+# Gerar definições atualizadas diretamente do banco local
+supabase gen types typescript --local > packages/database/src/types.ts
+```

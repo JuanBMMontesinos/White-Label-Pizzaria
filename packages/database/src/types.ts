@@ -1,204 +1,271 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
-export type UserRole = 'CUSTOMER' | 'RESTAURANT_ADMIN' | 'RIDER' | 'SUPER_ADMIN';
-export type OrderStatus = 'PENDING' | 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
-export type PaymentMethod = 'CREDIT_CARD' | 'DEBIT_CARD' | 'PIX' | 'CASH_ON_DELIVERY';
-export type PaymentStatus = 'PENDING' | 'AUTHORIZED' | 'PAID' | 'FAILED' | 'REFUNDED';
+export type UserRole =
+  'superadmin' | 'tenant_admin' | 'kitchen' | 'attendant' | 'courier' | 'customer';
+
+export type OrderStatus = 'received' | 'preparing' | 'in_transit' | 'completed' | 'canceled';
+
+export type PaymentMethod = 'credit_card' | 'debit_card' | 'pix' | 'cash';
+
+export type PaymentStatus = 'pending' | 'authorized' | 'paid' | 'failed' | 'refunded';
 
 export interface Database {
   public: {
     Tables: {
+      tenants: {
+        Row: {
+          id: string;
+          slug: string;
+          business_name: string;
+          cnpj_hash: string;
+          active: boolean;
+          plan: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          business_name: string;
+          cnpj_hash: string;
+          active?: boolean;
+          plan?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          slug?: string;
+          business_name?: string;
+          cnpj_hash?: string;
+          active?: boolean;
+          plan?: string;
+          updated_at?: string;
+        };
+      };
+      tenant_settings: {
+        Row: {
+          tenant_id: string;
+          primary_color: string;
+          secondary_color: string;
+          logo_url: string | null;
+          delivery_fee_base: number;
+          open_hours_json: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          primary_color?: string;
+          secondary_color?: string;
+          logo_url?: string | null;
+          delivery_fee_base?: number;
+          open_hours_json?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          tenant_id?: string;
+          primary_color?: string;
+          secondary_color?: string;
+          logo_url?: string | null;
+          delivery_fee_base?: number;
+          open_hours_json?: Json;
+          updated_at?: string;
+        };
+      };
       profiles: {
         Row: {
           id: string;
+          tenant_id: string | null;
+          full_name: string;
+          phone_hash: string | null;
           role: UserRole;
-          full_name: string;
-          phone: string | null;
-          avatar_url: string | null;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id: string;
-          role?: UserRole;
+          tenant_id?: string | null;
           full_name: string;
-          phone?: string | null;
-          avatar_url?: string | null;
+          phone_hash?: string | null;
+          role?: UserRole;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
-          role?: UserRole;
+          tenant_id?: string | null;
           full_name?: string;
-          phone?: string | null;
-          avatar_url?: string | null;
+          phone_hash?: string | null;
+          role?: UserRole;
           updated_at?: string;
         };
       };
-      restaurants: {
+      categories: {
         Row: {
           id: string;
+          tenant_id: string;
           name: string;
-          slug: string;
-          phone: string;
-          address: Json;
-          is_active: boolean;
-          opening_hours: Json | null;
+          sort_order: number;
+          active: boolean;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
+          tenant_id: string;
           name: string;
-          slug: string;
-          phone: string;
-          address: Json;
-          is_active?: boolean;
-          opening_hours?: Json | null;
+          sort_order?: number;
+          active?: boolean;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
+          tenant_id?: string;
           name?: string;
-          slug?: string;
-          phone?: string;
-          address?: Json;
-          is_active?: boolean;
-          opening_hours?: Json | null;
+          sort_order?: number;
+          active?: boolean;
           updated_at?: string;
         };
       };
-      menu_categories: {
+      products: {
         Row: {
           id: string;
-          restaurant_id: string;
+          tenant_id: string;
+          category_id: string;
           name: string;
-          slug: string;
           description: string | null;
-          display_order: number;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          restaurant_id: string;
-          name: string;
-          slug: string;
-          description?: string | null;
-          display_order?: number;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          restaurant_id?: string;
-          name?: string;
-          slug?: string;
-          description?: string | null;
-          display_order?: number;
-        };
-      };
-      menu_products: {
-        Row: {
-          id: string;
-          restaurant_id: string;
-          category_id: string;
-          name: string;
-          slug: string;
-          description: string;
-          base_price: number;
           image_url: string | null;
-          is_available: boolean;
-          available_sizes: string[];
-          available_crusts: string[];
+          is_pizza: boolean;
+          active: boolean;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
-          restaurant_id: string;
+          tenant_id: string;
           category_id: string;
           name: string;
-          slug: string;
-          description: string;
-          base_price: number;
+          description?: string | null;
           image_url?: string | null;
-          is_available?: boolean;
-          available_sizes?: string[];
-          available_crusts?: string[];
+          is_pizza?: boolean;
+          active?: boolean;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
-          restaurant_id?: string;
+          tenant_id?: string;
           category_id?: string;
           name?: string;
-          slug?: string;
-          description?: string;
-          base_price?: number;
+          description?: string | null;
           image_url?: string | null;
-          is_available?: boolean;
-          available_sizes?: string[];
-          available_crusts?: string[];
+          is_pizza?: boolean;
+          active?: boolean;
+          updated_at?: string;
+        };
+      };
+      pizza_sizes: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          name: string;
+          slices: number;
+          max_flavors: number;
+          base_price: number;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          name: string;
+          slices: number;
+          max_flavors: number;
+          base_price?: number;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          name?: string;
+          slices?: number;
+          max_flavors?: number;
+          base_price?: number;
+          active?: boolean;
+          updated_at?: string;
+        };
+      };
+      pizza_flavors: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          product_id: string;
+          additional_price: number;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          product_id: string;
+          additional_price?: number;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          product_id?: string;
+          additional_price?: number;
+          active?: boolean;
           updated_at?: string;
         };
       };
       orders: {
         Row: {
           id: string;
-          code: string;
-          customer_id: string;
-          restaurant_id: string;
-          rider_id: string | null;
+          tenant_id: string;
+          customer_profile_id: string;
           status: OrderStatus;
+          total_amount: number;
+          delivery_fee: number;
           payment_method: PaymentMethod;
           payment_status: PaymentStatus;
-          delivery_address: Json;
-          subtotal_amount: number;
-          discount_amount: number;
-          delivery_fee: number;
-          total_amount: number;
-          notes: string | null;
-          estimated_delivery_minutes: number;
+          delivery_address_json: Json;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
-          code: string;
-          customer_id: string;
-          restaurant_id: string;
-          rider_id?: string | null;
+          tenant_id: string;
+          customer_profile_id: string;
           status?: OrderStatus;
+          total_amount?: number;
+          delivery_fee?: number;
           payment_method: PaymentMethod;
           payment_status?: PaymentStatus;
-          delivery_address: Json;
-          subtotal_amount: number;
-          discount_amount?: number;
-          delivery_fee?: number;
-          total_amount: number;
-          notes?: string | null;
-          estimated_delivery_minutes?: number;
+          delivery_address_json?: Json;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
-          code?: string;
-          customer_id?: string;
-          restaurant_id?: string;
-          rider_id?: string | null;
+          tenant_id?: string;
+          customer_profile_id?: string;
           status?: OrderStatus;
+          total_amount?: number;
+          delivery_fee?: number;
           payment_method?: PaymentMethod;
           payment_status?: PaymentStatus;
-          delivery_address?: Json;
-          subtotal_amount?: number;
-          discount_amount?: number;
-          delivery_fee?: number;
-          total_amount?: number;
-          notes?: string | null;
-          estimated_delivery_minutes?: number;
+          delivery_address_json?: Json;
           updated_at?: string;
         };
       };
@@ -206,42 +273,122 @@ export interface Database {
         Row: {
           id: string;
           order_id: string;
+          tenant_id: string;
           product_id: string;
-          product_name: string;
-          size: string;
-          crust: string;
-          unit_price: number;
+          size_id: string | null;
+          flavors_json: Json | null;
           quantity: number;
+          unit_price: number;
           subtotal: number;
-          customization: Json | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           order_id: string;
+          tenant_id: string;
           product_id: string;
-          product_name: string;
-          size: string;
-          crust: string;
-          unit_price: number;
-          quantity: number;
-          subtotal: number;
-          customization?: Json | null;
+          size_id?: string | null;
+          flavors_json?: Json | null;
+          quantity?: number;
+          unit_price?: number;
+          subtotal?: number;
           created_at?: string;
         };
         Update: {
           id?: string;
           order_id?: string;
+          tenant_id?: string;
           product_id?: string;
-          product_name?: string;
-          size?: string;
-          crust?: string;
-          unit_price?: number;
+          size_id?: string | null;
+          flavors_json?: Json | null;
           quantity?: number;
+          unit_price?: number;
           subtotal?: number;
-          customization?: Json | null;
         };
       };
+      order_status_history: {
+        Row: {
+          id: string;
+          order_id: string;
+          tenant_id: string;
+          from_status: OrderStatus | null;
+          to_status: OrderStatus;
+          changed_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          tenant_id: string;
+          from_status?: OrderStatus | null;
+          to_status: OrderStatus;
+          changed_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          tenant_id?: string;
+          from_status?: OrderStatus | null;
+          to_status?: OrderStatus;
+          changed_by?: string | null;
+        };
+      };
+      audit_logs: {
+        Row: {
+          id: string;
+          tenant_id: string | null;
+          actor_id: string | null;
+          action: string;
+          resource: string;
+          details_json: Json;
+          ip_address: string | null;
+          timestamp: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id?: string | null;
+          actor_id?: string | null;
+          action: string;
+          resource: string;
+          details_json?: Json;
+          ip_address?: string | null;
+          timestamp?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string | null;
+          actor_id?: string | null;
+          action?: string;
+          resource?: string;
+          details_json?: Json;
+          ip_address?: string | null;
+          timestamp?: string;
+        };
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      current_user_tenant_id: {
+        Args: Record<PropertyKey, never>;
+        Returns: string | null;
+      };
+      current_user_role: {
+        Args: Record<PropertyKey, never>;
+        Returns: UserRole | null;
+      };
+      is_superadmin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+    };
+    Enums: {
+      user_role: UserRole;
+      order_status: OrderStatus;
+      payment_method: PaymentMethod;
+      payment_status: PaymentStatus;
     };
   };
 }
