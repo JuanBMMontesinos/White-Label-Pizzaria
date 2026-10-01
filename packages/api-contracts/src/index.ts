@@ -1,4 +1,2 @@
-export * from './enums';
-export * from './menu';
-export * from './order';
-export * from './auth';
+export * from './schemas/index.js';
+export * from './types/index.js';

@@ -2,6 +2,7 @@
   "name": "@pizzaria/api-contracts",
   "version": "1.0.0",
   "description": "Shared API schemas, DTOs and Zod validation contracts for Pizzaria Monorepo",
+  "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +11,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./schemas": {
+      "types": "./dist/schemas/index.d.ts",
+      "import": "./dist/schemas/index.js",
+      "default": "./dist/schemas/index.js"
+    },
+    "./types": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/types/index.js",
+      "default": "./dist/types/index.js"
     }
   },
   "files": [
@@ -20,7 +31,7 @@
     "dev": "tsc --watch",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "node -e \"console.log('@pizzaria/api-contracts tests passed')\""
+    "test": "node --test test/**/*.test.mjs"
   },
   "dependencies": {
     "zod": "^3.24.2"

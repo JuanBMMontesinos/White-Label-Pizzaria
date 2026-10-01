@@ -1,0 +1,2151 @@
+openapi: 3.1.0
+info:
+  title: Pizzaria White-Label Multi-Tenant API
+  version: 1.0.0
+  description: |
+    Especificação oficial da API RESTful da plataforma Pizzaria White-Label.
+    Projetada com contratos estritos para comunicação unificada entre Web Client,
+    Aplicativo Mobile, Sistema de Cozinha (KDS / Caixa) e Backoffice Administrativo SaaS.
+
+    ### Segurança & Multi-Tenancy:
+    - Autenticação baseada em JWT do Supabase (`Bearer <token>`).
+    - Isolamento de dados multi-inquilino através do cabeçalho `X-Tenant-Slug` ou subdomínio do host.
+    - Idempotência obrigatória em mutações críticas (`X-Idempotency-Key` UUID v4).
+    - Tratamento de erro padronizado conforme a RFC 7807 (Problem Details for HTTP APIs).
+  contact:
+    name: Arquitetura & Engenharia de APIs
+    email: api-team@pizzaria.com
+servers:
+  - url: https://api.pizzaria.com/v1
+    description: Servidor de Produção (Multi-Tenant Global)
+  - url: https://staging-api.pizzaria.com/v1
+    description: Ambiente de Homologação / Staging
+  - url: http://localhost:3000/api/v1
+    description: Servidor Local de Desenvolvimento
+
+tags:
+  - name: Auth & Session
+    description: Autenticação via Supabase JWT, sessões, troca de perfil e recuperação de credenciais.
+  - name: Menu (Public)
+    description: Catálogo público do cardápio (categorias, pizzas, tamanhos e adicionais) para Web e Mobile.
+  - name: Orders (Customer)
+    description: Jornada de compra do cliente (cálculo de frete, simulação de carrinho, submissão idempotente e rastreamento).
+  - name: KDS & Store Operations
+    description: Gestão operacional da pizzaria, fila de produção da cozinha (KDS), despacho e controle de disponibilidade.
+  - name: Backoffice SaaS
+    description: Administração do ecossistema SaaS, onboarding de tenants white-label, bloqueio por inadimplência e analytics.
+
+paths:
+  # ============================================================================
+  # 1. AUTH & SESSION
+  # ============================================================================
+  /auth/login:
+    post:
+      tags:
+        - Auth & Session
+      summary: Autenticação de usuário com Supabase JWT
+      description: Valida credenciais (e-mail e senha) e retorna tokens de acesso JWT e perfil do usuário.
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login efetuado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  /auth/refresh:
+    post:
+      tags:
+        - Auth & Session
+      summary: Renovação de sessão via Refresh Token
+      description: Emite um novo Access Token JWT usando o refresh token válido.
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Novo par de tokens emitido com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
+  /auth/forgot-password:
+    post:
+      tags:
+        - Auth & Session
+      summary: Solicitação de recuperação de senha
+      description: Envia e-mail com link/código de recuperação de senha pelo Supabase Auth.
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '200':
+          description: Solicitação aceita com sucesso (resposta silenciosa para segurança).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Se o e-mail estiver cadastrado, as instruções serão enviadas em breve.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /auth/reset-password:
+    post:
+      tags:
+        - Auth & Session
+      summary: Redefinição de senha com token
+      description: Redefine a senha do usuário utilizando o token de recuperação verificado.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Senha redefinida com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Senha alterada com sucesso. Você já pode efetuar login.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  /auth/me:
+    get:
+      tags:
+        - Auth & Session
+      summary: Dados do perfil autenticado
+      description: Retorna os dados cadastrais, cargo (RBAC) e associação de tenant do usuário logado.
+      operationId: getCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Perfil do usuário autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
+  /auth/profile:
+    patch:
+      tags:
+        - Auth & Session
+      summary: Atualização do perfil do usuário
+      description: Permite alterar nome completo, telefone ou avatar do usuário autenticado.
+      operationId: updateProfile
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Perfil atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
+  /auth/switch-tenant:
+    post:
+      tags:
+        - Auth & Session
+      summary: Alternar contexto de loja (Multi-Tenant)
+      description: Para usuários operadores ou superadmins com acesso a múltiplos estabelecimentos.
+      operationId: switchTenantContext
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchTenantRequest'
+      responses:
+        '200':
+          description: Contexto alternado e novo token de tenant emitido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  # ============================================================================
+  # 2. CARDÁPIO PÚBLICO (WEB CLIENT & MOBILE)
+  # ============================================================================
+  /menu:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Cardápio consolidado completo do Tenant
+      description: Retorna informações do tenant, horário de funcionamento, categorias, pizzas, tamanhos e sabores em uma única requisição.
+      operationId: getPublicMenu
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: tenant_slug
+          in: query
+          description: Slug da pizzaria (alternativo ao cabeçalho)
+          required: false
+          schema:
+            type: string
+            example: pizzaria-fornalha
+      responses:
+        '200':
+          description: Cardápio do tenant recuperado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicMenuResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/categories:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Listar categorias do cardápio
+      description: Lista as categorias ativas do tenant ordenadas pela ordem de exibição.
+      operationId: listMenuCategories
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Lista de categorias.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryResponse'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/products:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Listar produtos do cardápio
+      description: Lista produtos ativos com opções de filtro por categoria e tipo (pizza / outros).
+      operationId: listMenuProducts
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: categoryId
+          in: query
+          description: Filtrar por ID de categoria
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: isPizza
+          in: query
+          description: Filtrar somente itens de pizza ou somente avulsos
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Lista de produtos encontrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/products/{id}:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Obter detalhes do produto
+      description: Recupera os dados completos de um produto específico.
+      operationId: getProductDetails
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: ID do produto (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalhes do produto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/sizes:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Listar tamanhos de pizza disponíveis
+      description: Retorna dimensões, quantidade de fatias, limite de sabores e preços base.
+      operationId: listPizzaSizes
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Tamanhos de pizza cadastrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PizzaSizeResponse'
+
+  /menu/flavors:
+    get:
+      tags:
+        - Menu (Public)
+      summary: Listar sabores e adicionais nobres de pizza
+      description: Lista os sabores ativos e seus valores adicionais por fatia/composição.
+      operationId: listPizzaFlavors
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Sabores disponíveis.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PizzaFlavorResponse'
+
+  # ============================================================================
+  # 3. FLUXO DE PEDIDOS DO CLIENTE
+  # ============================================================================
+  /orders/calculate-freight:
+    post:
+      tags:
+        - Orders (Customer)
+      summary: Calcular taxa de entrega e estimativa de tempo
+      description: Calcula a taxa de entrega e tempo estimado baseado no CEP do cliente e nas regras de raio/distância do tenant.
+      operationId: calculateFreight
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateFreightRequest'
+      responses:
+        '200':
+          description: Frete e estimativa calculados com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateFreightResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  /orders/simulate:
+    post:
+      tags:
+        - Orders (Customer)
+      summary: Simulação e preview do pedido (Carrinho)
+      description: Valida produtos, tamanhos, adicionais e cupons de desconto, retornando o subtotal e o total oficial antes da submissão.
+      operationId: simulateOrder
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulateOrderRequest'
+      responses:
+        '200':
+          description: Resumo detalhado dos cálculos do carrinho.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulateOrderResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  /orders:
+    post:
+      tags:
+        - Orders (Customer)
+      summary: Submeter novo pedido com chave de idempotência
+      description: Cria um pedido definitivo no banco com Row Level Security. O cabeçalho `X-Idempotency-Key` é mandatório para evitar duplicações por retentativas de rede.
+      operationId: createOrder
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - $ref: '#/components/parameters/XIdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: 'Pedido criado com sucesso. Retorna detalhes e dados de cobrança (ex: Pix QR Code).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateOrderResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '409':
+          description: Conflito de Idempotência. Uma requisição com esta chave já foi processada ou está em andamento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  /orders/{id}:
+    get:
+      tags:
+        - Orders (Customer)
+      summary: Obter detalhes do pedido
+      description: Retorna os dados completos do pedido, itens e histórico para o cliente autor ou funcionários do tenant.
+      operationId: getOrderById
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pedido localizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /orders/{id}/status:
+    get:
+      tags:
+        - Orders (Customer)
+      summary: Consulta de status em tempo real
+      description: Rastreia a evolução do pedido (`received` -> `preparing` -> `in_transit` -> `completed`).
+      operationId: getOrderStatusRealtime
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Status atual do pedido e histórico de transições.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderRealtimeStatusResponse'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  # ============================================================================
+  # 4. GESTÃO DA PIZZARIA (KDS / CAIXA / ATENDENTE)
+  # ============================================================================
+  /kds/orders:
+    get:
+      tags:
+        - KDS & Store Operations
+      summary: Listar fila de produção (KDS) e pedidos do estabelecimento
+      description: Consulta pedidos da loja para exibição na tela da cozinha ou frente de caixa. Requer permissão `kitchen`, `attendant` ou `tenant_admin`.
+      operationId: listKdsOrders
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filtrar por status (`received`, `preparing`, `in_transit`, etc.)
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Fila de pedidos da pizzaria.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderResponse'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /kds/orders/{id}/status:
+    patch:
+      tags:
+        - KDS & Store Operations
+      summary: Atualizar status do pedido no ciclo operacional
+      description: Avança o estado de produção (`received` para `preparing`, `in_transit`, `completed` ou `canceled`). Registra trilha de auditoria em `order_status_history`.
+      operationId: updateOrderStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUID)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrderStatusRequest'
+      responses:
+        '200':
+          description: Status atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateOrderStatusResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/products/{id}/availability:
+    patch:
+      tags:
+        - KDS & Store Operations
+      summary: Alternar disponibilidade de produto (Pausar / Retomar venda)
+      description: Permite à cozinha ou ao caixa desativar temporariamente um produto por falta de ingrediente.
+      operationId: toggleProductAvailability
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do produto
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductAvailabilityRequest'
+      responses:
+        '200':
+          description: Disponibilidade alterada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /menu/flavors/{id}/availability:
+    patch:
+      tags:
+        - KDS & Store Operations
+      summary: Alternar disponibilidade de sabor de pizza
+      description: Pausa ou reativa um sabor de pizza em tempo real para o cardápio público.
+      operationId: toggleFlavorAvailability
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do sabor
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlavorAvailabilityRequest'
+      responses:
+        '200':
+          description: Disponibilidade do sabor atualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PizzaFlavorResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  # ============================================================================
+  # 5. BACKOFFICE SAAS (SUPERADMIN & GESTÃO DA PLATAFORMA)
+  # ============================================================================
+  /saas/tenants:
+    get:
+      tags:
+        - Backoffice SaaS
+      summary: Listar todos os tenants contratantes
+      description: Requer perfil `superadmin`. Lista organizações contratantes, planos e status operacional.
+      operationId: listSaasTenants
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Buscar por nome, slug ou CNPJ
+          schema:
+            type: string
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista paginada de tenants cadastrados.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TenantResponse'
+                  meta:
+                    $ref: '#/components/schemas/PaginatedMeta'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+    post:
+      tags:
+        - Backoffice SaaS
+      summary: Onboarding e provisionamento de novo Tenant White-Label
+      description: Cadastra uma nova pizzaria parceira, configura o domínio/slug, provisiona o primeiro usuário administrador e gera as configurações visuais base.
+      operationId: createTenant
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantRegistrationRequest'
+      responses:
+        '201':
+          description: Tenant provisionado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantRegistrationResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '409':
+          description: Conflito. Slug ou CNPJ já cadastrado na plataforma.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /saas/tenants/{id}/status:
+    patch:
+      tags:
+        - Backoffice SaaS
+      summary: Bloqueio ou Desbloqueio de Tenant por Inadimplência / Manutenção
+      description: 'Altera o estado operacional do tenant (`active: true/false`). Quando inativo, todas as operações públicas de cardápio e pedido são bloqueadas imediatamente pelo RLS.'
+      operationId: updateTenantOperationalStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do tenant (UUID)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantStatusUpdateRequest'
+      responses:
+        '200':
+          description: Status alterado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantStatusUpdateResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /saas/tenants/{id}/config:
+    put:
+      tags:
+        - Backoffice SaaS
+      summary: Atualizar configurações de branding e operação do Tenant
+      description: Atualiza cores de identidade visual, logotipo, taxa base de entrega e horários de funcionamento.
+      operationId: updateTenantConfig
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do tenant (UUID)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantConfig'
+      responses:
+        '200':
+          description: Configurações salvas com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantConfig'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /saas/metrics:
+    get:
+      tags:
+        - Backoffice SaaS
+      summary: Métricas globais de performance do SaaS
+      description: Retorna volume transacionado total (GMV), total de pedidos, número de lojas ativas e indicadores financeiros.
+      operationId: getSaasGlobalMetrics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [today, last_7_days, last_30_days, this_month, all_time]
+            default: last_30_days
+      responses:
+        '200':
+          description: Indicadores analíticos da plataforma.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasMetricsResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /saas/tenants/{id}/stats:
+    get:
+      tags:
+        - Backoffice SaaS
+      summary: Estatísticas de vendas e ticket médio de um tenant
+      description: Relatório analítico de pedidos, faturamento e sabores mais vendidos de um parceiro.
+      operationId: getTenantSalesStats
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do tenant (UUID)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Estatísticas consolidadas do tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantStatsResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+# ==============================================================================
+# COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA
+# ==============================================================================
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de autenticação JWT emitido pelo Supabase Auth.
+    TenantSlugAuth:
+      type: apiKey
+      in: header
+      name: X-Tenant-Slug
+      description: Identificador exclusivo do subdomínio ou slug da pizzaria contratante.
+
+  parameters:
+    XTenantSlugHeader:
+      name: X-Tenant-Slug
+      in: header
+      required: false
+      description: 'Slug da pizzaria para resolução multi-tenant (ex: pizzaria-fornalha).'
+      schema:
+        type: string
+        example: pizzaria-fornalha
+    XIdempotencyKeyHeader:
+      name: X-Idempotency-Key
+      in: header
+      required: true
+      description: Chave única UUID v4 para garantir idempotência em submissões de pedidos e pagamentos.
+      schema:
+        type: string
+        format: uuid
+        example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+
+  responses:
+    400BadRequest:
+      description: Requisição inválida ou malformada.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    401Unauthorized:
+      description: Credenciais ausentes, expiradas ou token JWT inválido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    403Forbidden:
+      description: Acesso negado. Usuário não possui privilégios de RBAC para esta operação.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    404NotFound:
+      description: Recurso solicitado não foi encontrado no tenant.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    422UnprocessableEntity:
+      description: Violação de validação de regras de negócio ou parâmetros de entrada.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    500InternalServerError:
+      description: Falha inesperada no servidor.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    # --------------------------------------------------------------------------
+    # RFC 7807 Problem Details
+    # --------------------------------------------------------------------------
+    ProblemDetails:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
+        - code
+        - timestamp
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI de documentação que identifica a categoria do erro (RFC 7807).
+          example: https://api.pizzaria.com/errors/invalid-parameter
+        title:
+          type: string
+          description: Título legível e resumido da falha.
+          example: Parâmetro Inválido
+        status:
+          type: integer
+          description: Código HTTP correspondente.
+          example: 422
+        detail:
+          type: string
+          description: Explicação minuciosa humana da ocorrência do erro.
+          example: Um ou mais campos informados não atendem aos critérios de validação.
+        instance:
+          type: string
+          description: URI do endpoint onde o erro ocorreu.
+          example: /api/v1/orders
+        code:
+          type: string
+          description: Código de máquina unívoco para tratamento no frontend/mobile.
+          example: ORDER_VALIDATION_FAILED
+        invalidParams:
+          type: array
+          description: Lista de violações específicas campo a campo.
+          items:
+            $ref: '#/components/schemas/InvalidParam'
+        timestamp:
+          type: string
+          format: date-time
+          example: '2026-09-30T22:30:00Z'
+
+    InvalidParam:
+      type: object
+      required:
+        - name
+        - reason
+      properties:
+        name:
+          type: string
+          description: Nome do campo com erro.
+          example: deliveryAddress.zipCode
+        reason:
+          type: string
+          description: Mensagem de validação amigável em português.
+          example: CEP deve estar no formato 00000-000 ou 00000000
+
+    # --------------------------------------------------------------------------
+    # Enums
+    # --------------------------------------------------------------------------
+    UserRole:
+      type: string
+      enum: [superadmin, tenant_admin, kitchen, attendant, courier, customer]
+      description: Papel de acesso do usuário no sistema.
+
+    OrderStatus:
+      type: string
+      enum: [received, preparing, in_transit, completed, canceled]
+      description: Ciclo de vida do pedido.
+
+    PaymentMethod:
+      type: string
+      enum: [credit_card, debit_card, pix, cash]
+      description: Meio de pagamento selecionado.
+
+    PaymentStatus:
+      type: string
+      enum: [pending, authorized, paid, failed, refunded]
+      description: Estado atual da liquidação financeira.
+
+    # --------------------------------------------------------------------------
+    # Auth Schemas
+    # --------------------------------------------------------------------------
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: gerente@fornalha.com.br
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: SenhaForte#2026
+
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          example: dGhpcy1pcy1hLXJlZnJlc2gtdG9rZW4=
+
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          example: cliente@email.com
+
+    ResetPasswordRequest:
+      type: object
+      required:
+        - token
+        - password
+        - confirmPassword
+      properties:
+        token:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        confirmPassword:
+          type: string
+
+    UserProfile:
+      type: object
+      required:
+        - id
+        - email
+        - fullName
+        - role
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+          example: Ana Silva
+        phone:
+          type: string
+          nullable: true
+          example: '+5511987654321'
+        role:
+          $ref: '#/components/schemas/UserRole'
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 100
+        phone:
+          type: string
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+
+    SwitchTenantRequest:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        tenantSlug:
+          type: string
+
+    AuthTokenResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresIn
+        - user
+      properties:
+        accessToken:
+          type: string
+          description: Token JWT para autenticação Bearer nas requisições.
+        refreshToken:
+          type: string
+          description: Token opaco para renovar o access token sem login.
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          description: 'Duração em segundos da validade do token (ex: 3600 = 1 hora).'
+          example: 3600
+        user:
+          $ref: '#/components/schemas/UserProfile'
+
+    # --------------------------------------------------------------------------
+    # Menu & Catalog Schemas
+    # --------------------------------------------------------------------------
+    CategoryResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - name
+        - sortOrder
+        - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Pizzas Tradicionais
+        sortOrder:
+          type: integer
+          example: 1
+        active:
+          type: boolean
+          example: true
+
+    ProductResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - categoryId
+        - name
+        - isPizza
+        - active
+        - basePrice
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        categoryId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Pizza Calabresa Especial
+        description:
+          type: string
+          nullable: true
+          example: Molho de tomate artesanal, calabresa defumada em fatias finas e cebola roxa.
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+        isPizza:
+          type: boolean
+          example: true
+        active:
+          type: boolean
+          example: true
+        basePrice:
+          type: number
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+
+    PizzaSizeResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - name
+        - slices
+        - maxFlavors
+        - basePrice
+        - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Grande (8 fatias)
+        slices:
+          type: integer
+          example: 8
+        maxFlavors:
+          type: integer
+          example: 3
+        basePrice:
+          type: number
+          example: 64.9
+        active:
+          type: boolean
+          example: true
+
+    PizzaFlavorResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - productId
+        - additionalPrice
+        - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Camarão com Catupiry Original
+        additionalPrice:
+          type: number
+          example: 12.0
+        active:
+          type: boolean
+          example: true
+
+    PublicMenuResponse:
+      type: object
+      required:
+        - tenant
+        - categories
+        - pizzaSizes
+        - pizzaFlavors
+      properties:
+        tenant:
+          type: object
+          required:
+            - id
+            - slug
+            - businessName
+            - primaryColor
+            - secondaryColor
+            - deliveryFeeBase
+            - isOpen
+          properties:
+            id:
+              type: string
+              format: uuid
+            slug:
+              type: string
+              example: pizzaria-fornalha
+            businessName:
+              type: string
+              example: Fornalha Pizzas Artesanais
+            primaryColor:
+              type: string
+              example: '#E11D48'
+            secondaryColor:
+              type: string
+              example: '#0F172A'
+            logoUrl:
+              type: string
+              format: uri
+              nullable: true
+            deliveryFeeBase:
+              type: number
+              example: 7.5
+            isOpen:
+              type: boolean
+              example: true
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - sortOrder
+              - products
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              sortOrder:
+                type: integer
+              products:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+        pizzaSizes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PizzaSizeResponse'
+        pizzaFlavors:
+          type: array
+          items:
+            $ref: '#/components/schemas/PizzaFlavorResponse'
+
+    ProductAvailabilityRequest:
+      type: object
+      required:
+        - active
+      properties:
+        active:
+          type: boolean
+          description: Ativar (true) ou pausar temporariamente (false) o produto.
+
+    FlavorAvailabilityRequest:
+      type: object
+      required:
+        - active
+      properties:
+        active:
+          type: boolean
+          description: Ativar (true) ou pausar temporariamente (false) o sabor de pizza.
+
+    # --------------------------------------------------------------------------
+    # Order Flow Schemas
+    # --------------------------------------------------------------------------
+    OrderAddress:
+      type: object
+      required:
+        - street
+        - number
+        - neighborhood
+        - city
+        - state
+        - zipCode
+      properties:
+        street:
+          type: string
+          example: Alameda Santos
+        number:
+          type: string
+          example: '1200'
+        complement:
+          type: string
+          nullable: true
+          example: Ap 84
+        neighborhood:
+          type: string
+          example: Cerqueira César
+        city:
+          type: string
+          example: São Paulo
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: SP
+        zipCode:
+          type: string
+          description: CEP sem formatação ou formatado (00000-000).
+          example: 01418-100
+        referencePoint:
+          type: string
+          nullable: true
+          example: Próximo à estação Brigadeiro
+        coordinates:
+          type: object
+          properties:
+            latitude:
+              type: number
+              example: -23.5684
+            longitude:
+              type: number
+              example: -46.6492
+
+    OrderItemInput:
+      type: object
+      required:
+        - productId
+        - quantity
+      properties:
+        productId:
+          type: string
+          format: uuid
+        sizeId:
+          type: string
+          format: uuid
+          description: Obrigatório caso o item seja uma pizza.
+        flavorIds:
+          type: array
+          description: Sabores selecionados para a pizza (até o máximo permitido pelo tamanho).
+          items:
+            type: string
+            format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 50
+          example: 1
+        notes:
+          type: string
+          maxLength: 200
+          description: Observações do preparo (sanitizado contra HTML/XSS).
+          example: Sem cebola em uma das metades
+
+    CalculateFreightRequest:
+      type: object
+      required:
+        - zipCode
+      properties:
+        zipCode:
+          type: string
+          example: 01418-100
+        street:
+          type: string
+        number:
+          type: string
+        neighborhood:
+          type: string
+        city:
+          type: string
+        coordinates:
+          type: object
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
+
+    CalculateFreightResponse:
+      type: object
+      required:
+        - deliveryFee
+        - estimatedMinutes
+        - available
+      properties:
+        deliveryFee:
+          type: number
+          example: 8.5
+        estimatedMinutes:
+          type: integer
+          example: 45
+        available:
+          type: boolean
+          example: true
+        distanceKm:
+          type: number
+          example: 3.2
+        message:
+          type: string
+          example: Endereço atendido pela nossa unidade central.
+
+    SimulateOrderRequest:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemInput'
+        deliveryAddress:
+          $ref: '#/components/schemas/OrderAddress'
+        couponCode:
+          type: string
+          example: BEMVINDO10
+
+    SimulateOrderResponse:
+      type: object
+      required:
+        - items
+        - subtotalAmount
+        - discountAmount
+        - deliveryFee
+        - totalAmount
+        - estimatedDeliveryMinutes
+        - couponApplied
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - productId
+              - productName
+              - quantity
+              - unitPrice
+              - subtotal
+            properties:
+              productId:
+                type: string
+                format: uuid
+              productName:
+                type: string
+              sizeName:
+                type: string
+                nullable: true
+              selectedFlavors:
+                type: array
+                items:
+                  type: string
+              quantity:
+                type: integer
+              unitPrice:
+                type: number
+              subtotal:
+                type: number
+        subtotalAmount:
+          type: number
+          example: 89.9
+        discountAmount:
+          type: number
+          example: 8.99
+        deliveryFee:
+          type: number
+          example: 8.5
+        totalAmount:
+          type: number
+          example: 89.41
+        estimatedDeliveryMinutes:
+          type: integer
+          example: 45
+        couponApplied:
+          type: boolean
+          example: true
+        couponDiscountPercentage:
+          type: number
+          example: 10
+
+    CreateOrderRequest:
+      type: object
+      required:
+        - items
+        - deliveryAddress
+        - paymentMethod
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OrderItemInput'
+        deliveryAddress:
+          $ref: '#/components/schemas/OrderAddress'
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        changeFor:
+          type: number
+          description: Valor para troco quando pagamento for em dinheiro.
+          example: 100.0
+        couponCode:
+          type: string
+          example: PROMOFIMDESEMANA
+        customerNotes:
+          type: string
+          maxLength: 500
+          description: Observações de entrega (sanitizado contra HTML/XSS).
+          example: Tocar o interfone 84 no bloco B
+
+    CreateOrderResponse:
+      type: object
+      required:
+        - order
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderResponse'
+        paymentAction:
+          type: object
+          properties:
+            type:
+              type: string
+              enum: [pix_qrcode, redirect_url, manual_settlement]
+            pixQrCode:
+              type: string
+              description: Imagem base64 do QR Code Pix.
+            pixCopiaECola:
+              type: string
+              description: Código Pix copia-e-cola.
+            expiresAt:
+              type: string
+              format: date-time
+
+    OrderResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - customerProfileId
+        - status
+        - totalAmount
+        - deliveryFee
+        - paymentMethod
+        - paymentStatus
+        - deliveryAddress
+        - items
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        customerProfileId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        totalAmount:
+          type: number
+          example: 97.4
+        deliveryFee:
+          type: number
+          example: 8.5
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        deliveryAddress:
+          $ref: '#/components/schemas/OrderAddress'
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - productId
+              - productName
+              - quantity
+              - unitPrice
+              - subtotal
+            properties:
+              id:
+                type: string
+                format: uuid
+              productId:
+                type: string
+                format: uuid
+              productName:
+                type: string
+              sizeId:
+                type: string
+                format: uuid
+                nullable: true
+              sizeName:
+                type: string
+                nullable: true
+              flavorsJson:
+                type: object
+                nullable: true
+              quantity:
+                type: integer
+              unitPrice:
+                type: number
+              subtotal:
+                type: number
+        statusHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderStatusHistoryItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderStatusHistoryItem:
+      type: object
+      required:
+        - id
+        - orderId
+        - toStatus
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        fromStatus:
+          $ref: '#/components/schemas/OrderStatus'
+          nullable: true
+        toStatus:
+          $ref: '#/components/schemas/OrderStatus'
+        changedBy:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    OrderRealtimeStatusResponse:
+      type: object
+      required:
+        - id
+        - status
+        - lastUpdated
+        - statusHistory
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        estimatedDeliveryMinutes:
+          type: integer
+          example: 35
+        lastUpdated:
+          type: string
+          format: date-time
+        statusHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderStatusHistoryItem'
+
+    UpdateOrderStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        reason:
+          type: string
+          description: Justificativa (obrigatória para cancelamento).
+          example: Pedido cancelado pelo cliente via telefone.
+
+    UpdateOrderStatusResponse:
+      type: object
+      required:
+        - orderId
+        - newStatus
+        - updatedAt
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        previousStatus:
+          $ref: '#/components/schemas/OrderStatus'
+          nullable: true
+        newStatus:
+          $ref: '#/components/schemas/OrderStatus'
+        updatedAt:
+          type: string
+          format: date-time
+
+    # --------------------------------------------------------------------------
+    # SaaS Backoffice Schemas
+    # --------------------------------------------------------------------------
+    TenantConfig:
+      type: object
+      required:
+        - primaryColor
+        - secondaryColor
+        - deliveryFeeBase
+        - openHours
+      properties:
+        primaryColor:
+          type: string
+          pattern: '^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$'
+          example: '#E11D48'
+        secondaryColor:
+          type: string
+          pattern: '^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$'
+          example: '#0F172A'
+        logoUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: https://cdn.pizzaria.com/tenants/fornalha/logo.png
+        deliveryFeeBase:
+          type: number
+          minimum: 0
+          example: 7.5
+        openHours:
+          type: object
+          description: Grade semanal de horários de abertura e fechamento.
+
+    TenantRegistrationRequest:
+      type: object
+      required:
+        - businessName
+        - slug
+        - cnpj
+        - plan
+        - adminFullName
+        - adminEmail
+        - adminPassword
+        - adminPhone
+      properties:
+        businessName:
+          type: string
+          minLength: 3
+          maxLength: 120
+          example: Fornalha Pizzas Artesanais LTDA
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          example: pizzaria-fornalha
+        cnpj:
+          type: string
+          description: CNPJ formatado ou apenas 14 dígitos (validado pelo algoritmo Módulo 11).
+          example: 11.222.333/0001-81
+        plan:
+          type: string
+          enum: [starter, pro, enterprise]
+          default: starter
+        adminFullName:
+          type: string
+          example: Roberto Santos
+        adminEmail:
+          type: string
+          format: email
+          example: roberto@fornalha.com.br
+        adminPassword:
+          type: string
+          minLength: 8
+          example: AdminFornalha#2026
+        adminPhone:
+          type: string
+          example: '+5511987654321'
+        branding:
+          type: object
+          properties:
+            primaryColor:
+              type: string
+              example: '#E11D48'
+            secondaryColor:
+              type: string
+              example: '#1E293B'
+            logoUrl:
+              type: string
+              format: uri
+              nullable: true
+            deliveryFeeBase:
+              type: number
+              example: 5.0
+
+    TenantResponse:
+      type: object
+      required:
+        - id
+        - slug
+        - businessName
+        - cnpjHash
+        - active
+        - plan
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        businessName:
+          type: string
+        cnpjHash:
+          type: string
+          description: Hash seguro do CNPJ (LGPD).
+        active:
+          type: boolean
+        plan:
+          type: string
+        settings:
+          $ref: '#/components/schemas/TenantConfig'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TenantRegistrationResponse:
+      type: object
+      required:
+        - tenant
+        - adminUser
+        - setupStatus
+      properties:
+        tenant:
+          $ref: '#/components/schemas/TenantResponse'
+        adminUser:
+          type: object
+          required:
+            - id
+            - email
+            - fullName
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+            fullName:
+              type: string
+        setupStatus:
+          type: string
+          enum: [completed, pending_verification]
+
+    TenantStatusUpdateRequest:
+      type: object
+      required:
+        - active
+        - reason
+      properties:
+        active:
+          type: boolean
+          description: True para reativar/liberar; False para suspender por inadimplência ou manutenção.
+          example: false
+        reason:
+          type: string
+          description: Justificativa obrigatória para a alteração de status.
+          example: Suspensão por atraso na fatura da assinatura SaaS (30 dias).
+
+    TenantStatusUpdateResponse:
+      type: object
+      required:
+        - tenantId
+        - active
+        - reason
+        - updatedAt
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        active:
+          type: boolean
+        reason:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    SaasMetricsResponse:
+      type: object
+      required:
+        - period
+        - totalTenants
+        - activeTenants
+        - delinquentTenants
+        - totalOrders
+        - grossMerchandiseValue
+        - averageTicket
+        - platformRevenueEstimate
+      properties:
+        period:
+          type: string
+          example: last_30_days
+        totalTenants:
+          type: integer
+          example: 48
+        activeTenants:
+          type: integer
+          example: 45
+        delinquentTenants:
+          type: integer
+          example: 3
+        totalOrders:
+          type: integer
+          example: 18450
+        grossMerchandiseValue:
+          type: number
+          description: GMV em Reais (R$).
+          example: 1568250.0
+        averageTicket:
+          type: number
+          example: 85.0
+        platformRevenueEstimate:
+          type: number
+          example: 47047.5
+
+    TenantStatsResponse:
+      type: object
+      required:
+        - tenantId
+        - businessName
+        - totalOrdersCount
+        - completedOrdersCount
+        - canceledOrdersCount
+        - totalSalesVolume
+        - averageTicket
+        - topSellingProducts
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        businessName:
+          type: string
+        totalOrdersCount:
+          type: integer
+          example: 1250
+        completedOrdersCount:
+          type: integer
+          example: 1210
+        canceledOrdersCount:
+          type: integer
+          example: 40
+        totalSalesVolume:
+          type: number
+          example: 108900.0
+        averageTicket:
+          type: number
+          example: 87.12
+        topSellingProducts:
+          type: array
+          items:
+            type: object
+            required:
+              - productId
+              - productName
+              - ordersCount
+              - totalRevenue
+            properties:
+              productId:
+                type: string
+                format: uuid
+              productName:
+                type: string
+              ordersCount:
+                type: integer
+              totalRevenue:
+                type: number
+
+    PaginatedMeta:
+      type: object
+      required:
+        - page
+        - limit
+        - totalCount
+        - totalPages
+        - hasNextPage
+        - hasPrevPage
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        totalCount:
+          type: integer
+          example: 85
+        totalPages:
+          type: integer
+          example: 5
+        hasNextPage:
+          type: boolean
+          example: true
+        hasPrevPage:
+          type: boolean
+          example: false
