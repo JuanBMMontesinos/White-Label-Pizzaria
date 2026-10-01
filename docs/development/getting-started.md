@@ -1,0 +1,319 @@
+# 🚀 Guia de Inicialização do Desenvolvedor & Agentes de IA (Getting Started)
+
+> **Classificação**: Manual Operacional de Onboarding e Engenharia de Software  
+> **Sistema**: White-Label Multi-Tenant Pizzaria Platform  
+> **Orquestração**: Turborepo + pnpm Workspaces  
+> **Versão**: 1.0 (Fase 1 - Baseline de Produção)
+
+---
+
+## 📑 Sumário
+
+1. [Visão Geral do Ambiente](#1-visão-geral-do-ambiente)
+2. [Pré-requisitos de Sistema](#2-pré-requisitos-de-sistema)
+3. [Instalação e Configuração Passo a Passo](#3-instalação-e-configuração-passo-a-passo)
+   - 3.1 [Clonando o Repositório e Instalando Dependências](#31-clonando-o-repositório-e-instalando-dependências)
+   - 3.2 [Configuração das Variáveis de Ambiente](#32-configuração-das-variáveis-de-ambiente)
+4. [Provisionamento da Infraestrutura Local](#4-provisionamento-da-infraestrutura-local)
+   - 4.1 [Inicialização dos Serviços Docker (Redis 7 & Mailpit)](#41-inicialização-dos-serviços-docker-redis-7--mailpit)
+   - 4.2 [Inicialização do Supabase Local e Migrações](#42-inicialização-do-supabase-local-e-migrações)
+   - 4.3 [Geração de Tipos TypeScript Atualizados](#43-geração-de-tipos-typescript-atualizados)
+   - 4.4 [Deploy de Migrações em Ambiente Supabase Cloud](#44-deploy-de-migrações-em-ambiente-supabase-cloud)
+5. [Execução em Modo de Desenvolvimento](#5-execução-em-modo-de-desenvolvimento)
+   - 5.1 [Iniciando Todo o Ecossistema em Paralelo](#51-iniciando-todo-o-ecossistema-em-paralelo)
+   - 5.2 [Executando Aplicações Isoladas](#52-executando-aplicações-isoladas)
+   - 5.3 [Portas e URLs do Ambiente Local](#53-portas-e-urls-do-ambiente-local)
+   - 5.4 [Usuários de Teste e Credenciais Pré-configuradas (Seed)](#54-usuários-de-teste-e-credenciais-pré-configuradas-seed)
+6. [Scripts e Comandos do Monorepo](#6-scripts-e-comandos-do-monorepo)
+7. [Diretrizes Específicas para Agentes de IA](#7-diretrizes-específicas-para-agentes-de-ia)
+8. [Resolução de Problemas Comuns (Troubleshooting)](#8-resolução-de-problemas-comuns-troubleshooting)
+
+---
+
+## 1. Visão Geral do Ambiente
+
+O monorepo da **Pizzaria White-Label** organiza todo o ecossistema de software em um único repositório orquestrado com **Turborepo** e **pnpm Workspaces**:
+
+- **3 Aplicações Web Next.js 14+**:
+  - `apps/web-client` (Porta 3000): Storefront do consumidor final.
+  - `apps/web-pizzaria` (Porta 3001): Painel da pizzaria, KDS (Cozinha/Forno), Balcão e Expedição.
+  - `apps/backoffice-admin` (Porta 3002): Painel do Superadmin SaaS para onboarding de franquias e gestão global.
+- **4 Pacotes Compartilhados**:
+  - `packages/api-contracts`: Schemas Zod, DTOs tipados e validações RFC 7807.
+  - `packages/database`: Cliente Supabase tipado, migrações SQL e políticas RLS Zero-Trust.
+  - `packages/design-tokens`: Tokens de cores, espaçamentos e preset Tailwind (Web, Android e iOS).
+  - `packages/security`: Middleware Next.js com Strict CSP, Nonce dinâmico, Rate Limiting e Blind Indexing.
+
+---
+
+## 2. Pré-requisitos de Sistema
+
+Antes de iniciar, certifique-se de ter os seguintes binários instalados em seu ambiente:
+
+| Ferramenta           |     Versão Recomendada     | Finalidade                                        | Como Verificar           |
+| :------------------- | :------------------------: | :------------------------------------------------ | :----------------------- |
+| **Node.js**          |  `v20.x` ou `v22.x` (LTS)  | Runtime JavaScript/TypeScript                     | `node -v`                |
+| **pnpm**             |     `v9.x` ou `v12.x`      | Gerenciador de pacotes rápido e determinístico    | `pnpm -v`                |
+| **Docker & Compose** | `v24.x+` / Compose `v2.x+` | Contêineres de apoio (Redis 7, Mailpit, Supabase) | `docker compose version` |
+| **Supabase CLI**     |         `v1.140+`          | Gerenciador de migrações e banco PostgreSQL local | `npx supabase --version` |
+| **Git**              |          `v2.40+`          | Controle de versão e automação de hooks Husky     | `git --version`          |
+
+---
+
+## 3. Instalação e Configuração Passo a Passo
+
+### 3.1 Clonando o Repositório e Instalando Dependências
+
+Abra seu terminal no diretório de projetos e execute:
+
+```bash
+# 1. Clonar o repositório
+git clone https://github.com/JuanBMMontesinos/White-Label-Pizzaria.git
+cd White-Label-Pizzaria
+
+# 2. Instalar todas as dependências em todo o workspace
+pnpm install
+```
+
+> **Nota para Agentes e Desenvolvedores**: O pnpm fará o link automático de todos os pacotes internos (`@pizzaria/api-contracts`, `@pizzaria/database`, etc.) usando `workspace:*`.
+
+---
+
+### 3.2 Configuração das Variáveis de Ambiente
+
+O projeto adota uma matriz centralizada de variáveis com modelo em `.env.example`. Copie o template para a raiz e para cada uma das aplicações:
+
+```bash
+# Copiar na raiz do monorepo
+cp .env.example .env.local
+
+# Copiar para as aplicações Next.js
+cp .env.example apps/web-client/.env.local
+cp .env.example apps/web-pizzaria/.env.local
+cp .env.example apps/backoffice-admin/.env.local
+```
+
+#### Dicionário de Variáveis Críticas de Ambiente:
+
+| Variável                           | Valor Padrão Local                                        | Descrição / Finalidade                                                    |
+| :--------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------------------ |
+| `NODE_ENV`                         | `development`                                             | Ambiente de execução.                                                     |
+| `NEXT_PUBLIC_WEB_CLIENT_URL`       | `http://localhost:3000`                                   | URL base do portal do consumidor.                                         |
+| `NEXT_PUBLIC_WEB_PIZZARIA_URL`     | `http://localhost:3001`                                   | URL base do portal da cozinha/gestor.                                     |
+| `NEXT_PUBLIC_BACKOFFICE_ADMIN_URL` | `http://localhost:3002`                                   | URL base do painel superadmin.                                            |
+| `NEXT_PUBLIC_SUPABASE_URL`         | `http://127.0.0.1:54321`                                  | Endpoint da API Supabase Local.                                           |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`    | `eyJh... (chave pública)`                                 | Chave anônima segura para o navegador.                                    |
+| `SUPABASE_SERVICE_ROLE_KEY`        | `eyJh... (chave privada)`                                 | Chave com privilégio total (apenas para backend). **NUNCA expor na web!** |
+| `DATABASE_URL`                     | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | Conexão direta PostgreSQL para migrações.                                 |
+| `REDIS_URL`                        | `redis://127.0.0.1:6379`                                  | Cache, idempotência e rate-limiting.                                      |
+| `JWT_SECRET`                       | `super_secret_jwt_random_token_min_32_characters_long`    | Chave secreta de alta entropia para tokens e sessões.                     |
+| `PAYMENT_WEBHOOK_SECRET`           | `whsec_dummy_webhook_secret_key`                          | Chave HMAC-SHA256 para validar webhooks de pagamento.                     |
+
+---
+
+## 4. Provisionamento da Infraestrutura Local
+
+### 4.1 Inicialização dos Serviços Docker (Redis 7 & Mailpit)
+
+Inicie os contêineres de Redis e do servidor SMTP de desenvolvimento (Mailpit):
+
+```bash
+# Subir Redis 7 e Mailpit em background
+docker compose -f infrastructure/docker-compose.yml up -d
+
+# Verificar se os contêineres estão em execução
+docker compose -f infrastructure/docker-compose.yml ps
+```
+
+---
+
+### 4.2 Inicialização do Supabase Local e Migrações
+
+O ecossistema local do Supabase roda via contêineres Docker gerenciados pela CLI:
+
+```bash
+# 1. Iniciar o Supabase local (PostgreSQL, Auth GoTrue, Storage, Studio)
+npx supabase start
+
+# 2. Resetar o banco e aplicar todas as migrações e o seed de dados
+npx supabase db reset
+```
+
+O comando `npx supabase db reset` executa em ordem cronológica:
+
+1. `packages/database/supabase/migrations/00001_initial_schema.sql`: Cria todas as 11 tabelas, enums, triggers e 100% das políticas de segurança RLS.
+2. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, tamanhos, pedidos e contas de usuário de teste com senhas criptografadas.
+
+---
+
+### 4.3 Geração de Tipos TypeScript Atualizados
+
+Sempre que uma migração for criada ou modificada no schema SQL, regenere os tipos do TypeScript para manter tipagem ponta a ponta no cliente:
+
+```bash
+# Extrai o esquema tipado direto do banco local para o pacote database
+npx supabase gen types typescript --local > packages/database/src/types.ts
+
+# Compilar os pacotes compartilhados
+pnpm build
+```
+
+---
+
+### 4.4 Deploy de Migrações em Ambiente Supabase Cloud
+
+Para aplicar as migrações em um projeto hospedado no Supabase Cloud (Staging ou Produção):
+
+```bash
+# 1. Realizar login na CLI do Supabase (uma única vez)
+npx supabase login
+
+# 2. Vincular o repositório local ao projeto remoto na nuvem
+npx supabase link --project-ref <SEU_PROJECT_REF_ID>
+
+# 3. Aplicar as migrações pendentes em produção
+npx supabase db push
+
+# 4. Validar as regras de RLS e integridade de schema na nuvem
+npx supabase db lint
+```
+
+---
+
+## 5. Execução em Modo de Desenvolvimento
+
+### 5.1 Iniciando Todo o Ecossistema em Paralelo
+
+Com o Docker e o Supabase em execução, suba todas as aplicações com um único comando orquestrado via Turborepo:
+
+```bash
+pnpm dev
+```
+
+Este comando inicia em paralelo com hot-reload ativo:
+
+- `@pizzaria/web-client` na porta `3000`
+- `@pizzaria/web-pizzaria` na porta `3001`
+- `@pizzaria/backoffice-admin` na porta `3002`
+
+---
+
+### 5.2 Executando Aplicações Isoladas
+
+Se desejar trabalhar em apenas uma parte específica da plataforma:
+
+```bash
+# Executar apenas o Web Client do Consumidor
+pnpm --filter @pizzaria/web-client dev
+
+# Executar apenas o Painel da Cozinha / Loja
+pnpm --filter @pizzaria/web-pizzaria dev
+
+# Executar apenas o Backoffice Superadmin
+pnpm --filter @pizzaria/backoffice-admin dev
+```
+
+---
+
+### 5.3 Portas e URLs do Ambiente Local
+
+| Serviço                  | URL de Acesso                                    | Descrição                                         |
+| :----------------------- | :----------------------------------------------- | :------------------------------------------------ |
+| **Web Client**           | [http://localhost:3000](http://localhost:3000)   | Loja e cardápio do consumidor final.              |
+| **Web Pizzaria (KDS)**   | [http://localhost:3001](http://localhost:3001)   | Tela de Cozinha (Forno/Bancada), Caixa e Loja.    |
+| **Backoffice Admin**     | [http://localhost:3002](http://localhost:3002)   | Superadmin SaaS, franquias e relatórios.          |
+| **Supabase Studio**      | [http://localhost:54323](http://localhost:54323) | Painel visual para consultar tabelas, Auth e RLS. |
+| **Supabase API Gateway** | [http://localhost:54321](http://localhost:54321) | Endpoint REST PostgREST e Auth GoTrue.            |
+| **PostgreSQL Direto**    | `127.0.0.1:54322`                                | Acesso direto via DBeaver, psql ou DataGrip.      |
+| **Mailpit Web UI**       | [http://localhost:8025](http://localhost:8025)   | Visualização de e-mails transacionais enviados.   |
+| **Redis In-Memory**      | `127.0.0.1:6379`                                 | Cache e rate limiting.                            |
+
+---
+
+### 5.4 Usuários de Teste e Credenciais Pré-configuradas (Seed)
+
+O arquivo `seed.sql` pré-configura as seguintes credenciais operacionais:
+
+> 🔑 **Senha Padrão para TODOS os Usuários de Teste**: `Pizzaria@2026!`
+
+| E-mail                         | Papel (`role`) | Tenant Vinculado      | Acesso / Permissões                                           |
+| :----------------------------- | :------------- | :-------------------- | :------------------------------------------------------------ |
+| `admin@pizzaria.com.br`        | `superadmin`   | Global (`NULL`)       | Acesso irrestrito a todos os tenants e ao `backoffice-admin`. |
+| `gestor@bellanapoli.com.br`    | `tenant_admin` | Pizzaria Bella Napoli | Gestão do cardápio, horários e equipe da Bella Napoli.        |
+| `cozinha@bellanapoli.com.br`   | `kitchen`      | Pizzaria Bella Napoli | Acesso à tela de Cozinha (KDS) para mudar pedidos para forno. |
+| `motoboy@bellanapoli.com.br`   | `courier`      | Pizzaria Bella Napoli | Acesso aos pedidos despachados para rota de entrega.          |
+| `atendente@bellanapoli.com.br` | `attendant`    | Pizzaria Bella Napoli | Lançamento de pedidos balcão e gestão do caixa da loja.       |
+| `cliente@gmail.com`            | `customer`     | Pizzaria Bella Napoli | Consumidor com histórico de pedidos pré-carregados.           |
+
+---
+
+## 6. Scripts e Comandos do Monorepo
+
+| Comando               | Descrição                                                                               |
+| :-------------------- | :-------------------------------------------------------------------------------------- |
+| `pnpm dev`            | Inicia todos os apps em desenvolvimento com Turborepo.                                  |
+| `pnpm build`          | Gera bundles de produção de todos os pacotes e aplicações.                              |
+| `pnpm type-check`     | Executa validação estrita de tipos TypeScript (`tsc --noEmit`) em todo o monorepo.      |
+| `pnpm lint`           | Analisa todo o código com ESLint e regras de cibersegurança (`eslint-plugin-security`). |
+| `pnpm lint:fix`       | Corrige problemas automáticos de formatação e linting.                                  |
+| `pnpm test`           | Executa a suíte de testes unitários e de integração.                                    |
+| `pnpm format`         | Formata o código com Prettier em conformidade com o padrão do projeto.                  |
+| `pnpm format:check`   | Verifica se algum arquivo viola o padrão do Prettier.                                   |
+| `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`).                   |
+| `pnpm clean`          | Limpa diretórios `.next`, `dist` e caches temporários.                                  |
+
+---
+
+## 7. Diretrizes Específicas para Agentes de IA
+
+Ao atuar como desenvolvedor ou arquiteto autônomo neste repositório, você **DEVE** seguir rigorosamente as regras abaixo:
+
+1. **Uso dos Pacotes Internos**:
+   - Sempre importe contratos e schemas através de `@pizzaria/api-contracts`.
+   - Sempre utilize os utilitários de sanitização, headers e rate-limiting de `@pizzaria/security`.
+   - Nunca instale dependências redundantes dentro de `apps/*` que já existam nos pacotes compartilhados.
+2. **PostgreSQL RLS Zero-Trust é Sagrado**:
+   - Qualquer nova tabela criada DEVE conter `ALTER TABLE public.nova_tabela ENABLE ROW LEVEL SECURITY;`.
+   - Toda consulta no cliente do navegador DEVE passar por RLS.
+   - NUNCA utilize `createAdminClient` no frontend ou em rotas públicas. O cliente admin com `SUPABASE_SERVICE_ROLE_KEY` é de uso exclusivo de rotas de webhook e tarefas cron do backend.
+3. **Validação de Código Obrigatória**:
+   - Antes de concluir qualquer tarefa, execute `pnpm type-check` e `pnpm lint` para garantir que nenhuma regressão foi introduzida.
+4. **Idempotência em Operações Críticas**:
+   - Mutações que criam pedidos ou transações financeiras devem validar `X-Idempotency-Key` com o `IdempotencyValidator`.
+
+---
+
+## 8. Resolução de Problemas Comuns (Troubleshooting)
+
+### Problema 1: Portas já em uso (3000, 3001, 3002 ou 54321)
+
+- **Sintoma**: Erro `listen EADDRINUSE: address already in use :::3000`.
+- **Solução**: Localize o processo que está ocupando a porta e encerre-o:
+  - Windows PowerShell:
+    ```powershell
+    Get-Process -Id (Get-NetTCPConnection -LocalPort 3000).OwningProcess | Stop-Process -Force
+    ```
+  - Linux / macOS:
+    ```bash
+    kill -9 $(lsof -ti:3000)
+    ```
+
+### Problema 2: Consultas no Supabase retornando array vazio `[]`
+
+- **Sintoma**: O código executa `supabase.from('orders').select('*')` e não retorna nenhum registro, apesar de existirem dados no banco.
+- **Causa**: O **Row Level Security (RLS)** está bloqueando o acesso porque o usuário não está autenticado ou pertence a outro `tenant_id`.
+- **Solução**: Faça login como `cliente@gmail.com` ou `gestor@bellanapoli.com.br`, ou passe o token Bearer no cabeçalho `Authorization`.
+
+### Problema 3: Docker Daemon não está rodando
+
+- **Sintoma**: `npx supabase start` falha com `Cannot connect to the Docker daemon`.
+- **Solução**: Certifique-se de que o Docker Desktop ou o serviço `dockerd` está ativo no seu sistema operacional antes de rodar os comandos do Supabase.
+
+### Problema 4: Falha de compilação com erro de tipagem no `@pizzaria/database`
+
+- **Sintoma**: TypeScript reclama de propriedades inexistentes ao consultar o cliente Supabase.
+- **Solução**: Regenere os tipos a partir do schema atualizado:
+  ```bash
+  npx supabase gen types typescript --local > packages/database/src/types.ts
+  pnpm build
+  ```
