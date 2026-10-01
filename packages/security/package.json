@@ -1,7 +1,8 @@
 {
   "name": "@pizzaria/security",
   "version": "1.0.0",
-  "description": "Enterprise DevSecOps security utilities, sanitization, rate limiting, and cryptography",
+  "description": "Enterprise DevSecOps security utilities, sanitization, rate limiting, LGPD compliance, and cryptography",
+  "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +11,36 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./middleware": {
+      "types": "./dist/middleware.d.ts",
+      "import": "./dist/middleware.js",
+      "default": "./dist/middleware.js"
+    },
+    "./mask": {
+      "types": "./dist/mask.d.ts",
+      "import": "./dist/mask.js",
+      "default": "./dist/mask.js"
+    },
+    "./idempotency": {
+      "types": "./dist/idempotency.d.ts",
+      "import": "./dist/idempotency.js",
+      "default": "./dist/idempotency.js"
+    },
+    "./headers": {
+      "types": "./dist/headers.d.ts",
+      "import": "./dist/headers.js",
+      "default": "./dist/headers.js"
+    },
+    "./rate-limit": {
+      "types": "./dist/rate-limit.d.ts",
+      "import": "./dist/rate-limit.js",
+      "default": "./dist/rate-limit.js"
+    },
+    "./sanitize": {
+      "types": "./dist/sanitize.d.ts",
+      "import": "./dist/sanitize.js",
+      "default": "./dist/sanitize.js"
     }
   },
   "files": [
@@ -20,7 +51,7 @@
     "dev": "tsc --watch",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "node -e \"console.log('@pizzaria/security tests passed')\""
+    "test": "node --test test/**/*.test.mjs"
   },
   "dependencies": {},
   "devDependencies": {

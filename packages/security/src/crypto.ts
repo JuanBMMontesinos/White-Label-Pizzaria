@@ -1,4 +1,11 @@
-import { timingSafeEqual, createHmac, createHash, randomBytes } from 'crypto';
+import {
+  timingSafeEqual,
+  createHmac,
+  createHash,
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+} from 'crypto';
 
 /**
  * Constant-time string comparison to prevent timing attacks.
@@ -41,4 +48,57 @@ export function generateSecureToken(byteLength = 32): string {
  */
 export function sha256(input: string): string {
   return createHash('sha256').update(input, 'utf8').digest('hex');
+}
+
+export interface EncryptedPayload {
+  ciphertext: string;
+  iv: string;
+  tag: string;
+}
+
+/**
+ * Encrypts sensitive data using AES-256-GCM (Authenticated Encryption).
+ * Generates a unique 96-bit (12-byte) initialization vector (IV) per encryption.
+ * @param plaintext Data to encrypt
+ * @param secretKey 256-bit (32 bytes) hex string or utf8 key
+ */
+export function encryptAesGcm(plaintext: string, secretKey: string): EncryptedPayload {
+  const keyBuffer =
+    secretKey.length === 64
+      ? Buffer.from(secretKey, 'hex')
+      : createHash('sha256').update(secretKey).digest();
+  const iv = randomBytes(12); // Standard GCM IV size
+  const cipher = createCipheriv('aes-256-gcm', keyBuffer, iv);
+
+  let ciphertext = cipher.update(plaintext, 'utf8', 'hex');
+  ciphertext += cipher.final('hex');
+
+  const tag = cipher.getAuthTag().toString('hex');
+
+  return {
+    ciphertext,
+    iv: iv.toString('hex'),
+    tag,
+  };
+}
+
+/**
+ * Decrypts data encrypted with AES-256-GCM.
+ * Validates authentication tag to prevent tampering (ciphertext malleability).
+ */
+export function decryptAesGcm(encrypted: EncryptedPayload, secretKey: string): string {
+  const keyBuffer =
+    secretKey.length === 64
+      ? Buffer.from(secretKey, 'hex')
+      : createHash('sha256').update(secretKey).digest();
+  const iv = Buffer.from(encrypted.iv, 'hex');
+  const tag = Buffer.from(encrypted.tag, 'hex');
+  const decipher = createDecipheriv('aes-256-gcm', keyBuffer, iv);
+
+  decipher.setAuthTag(tag);
+
+  let plaintext = decipher.update(encrypted.ciphertext, 'hex', 'utf8');
+  plaintext += decipher.final('utf8');
+
+  return plaintext;
 }
