@@ -8,6 +8,16 @@
 -- Ensure extensions schema (pgcrypto, uuid-ossp) is in the search path
 SET search_path TO public, extensions;
 
+-- Ensure public schema permissions for Supabase roles
+GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role, supabase_auth_admin;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO postgres, anon, authenticated, service_role, supabase_auth_admin;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated, service_role;
+
 -- ------------------------------------------------------------------------------
 -- 1. TENANTS (White-Label Organizations - Must exist before user profiles)
 -- ------------------------------------------------------------------------------
@@ -101,8 +111,13 @@ INSERT INTO auth.users (
   email,
   encrypted_password,
   email_confirmed_at,
+  recovery_token,
+  confirmation_token,
+  email_change_token_new,
+  email_change,
   raw_app_meta_data,
   raw_user_meta_data,
+  is_super_admin,
   created_at,
   updated_at
 ) VALUES
@@ -115,8 +130,13 @@ INSERT INTO auth.users (
     'superadmin@pizzaria.platform',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Administrador Global", "role": "superadmin"}',
+    true,
     now(),
     now()
   ),
@@ -129,8 +149,13 @@ INSERT INTO auth.users (
     'admin@napoletana.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Giovanni Rossi", "role": "tenant_admin", "tenant_id": "11111111-1111-1111-1111-111111111111", "phone": "+5511988881111"}',
+    false,
     now(),
     now()
   ),
@@ -142,8 +167,13 @@ INSERT INTO auth.users (
     'cozinha@napoletana.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Chef Mario Batali", "role": "kitchen", "tenant_id": "11111111-1111-1111-1111-111111111111"}',
+    false,
     now(),
     now()
   ),
@@ -155,8 +185,13 @@ INSERT INTO auth.users (
     'atendimento@napoletana.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Lucia Santos", "role": "attendant", "tenant_id": "11111111-1111-1111-1111-111111111111"}',
+    false,
     now(),
     now()
   ),
@@ -168,8 +203,13 @@ INSERT INTO auth.users (
     'entregador@napoletana.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Carlos Motoboy", "role": "courier", "tenant_id": "11111111-1111-1111-1111-111111111111"}',
+    false,
     now(),
     now()
   ),
@@ -181,8 +221,13 @@ INSERT INTO auth.users (
     'cliente.lucas@gmail.com',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Lucas Silva", "role": "customer", "tenant_id": "11111111-1111-1111-1111-111111111111", "phone": "+5511977772222"}',
+    false,
     now(),
     now()
   ),
@@ -195,8 +240,13 @@ INSERT INTO auth.users (
     'admin@doncorleone.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Vito Corleone", "role": "tenant_admin", "tenant_id": "22222222-2222-2222-2222-222222222222", "phone": "+5521999993333"}',
+    false,
     now(),
     now()
   ),
@@ -208,8 +258,13 @@ INSERT INTO auth.users (
     'pizzaiolo@doncorleone.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Santino Corleone", "role": "kitchen", "tenant_id": "22222222-2222-2222-2222-222222222222"}',
+    false,
     now(),
     now()
   ),
@@ -221,8 +276,13 @@ INSERT INTO auth.users (
     'atendente@doncorleone.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Connie Corleone", "role": "attendant", "tenant_id": "22222222-2222-2222-2222-222222222222"}',
+    false,
     now(),
     now()
   ),
@@ -234,8 +294,13 @@ INSERT INTO auth.users (
     'entregador@doncorleone.com.br',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Luca Brasi", "role": "courier", "tenant_id": "22222222-2222-2222-2222-222222222222"}',
+    false,
     now(),
     now()
   ),
@@ -247,12 +312,56 @@ INSERT INTO auth.users (
     'cliente.mariana@gmail.com',
     crypt('PizzariaPass123!', gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
     '{"provider": "email", "providers": ["email"]}',
     '{"full_name": "Mariana Souza", "role": "customer", "tenant_id": "22222222-2222-2222-2222-222222222222", "phone": "+5521988884444"}',
+    false,
     now(),
     now()
   )
 ON CONFLICT (id) DO NOTHING;
+
+-- ------------------------------------------------------------------------------
+-- 3.1 AUTH IDENTITIES (Required for Supabase GoTrue email authentication)
+-- ------------------------------------------------------------------------------
+INSERT INTO auth.identities (
+  id,
+  user_id,
+  identity_data,
+  provider,
+  provider_id,
+  last_sign_in_at,
+  created_at,
+  updated_at
+)
+SELECT
+  id,
+  id,
+  jsonb_build_object('sub', id::text, 'email', email),
+  'email',
+  email,
+  now(),
+  now(),
+  now()
+FROM auth.users
+ON CONFLICT (provider, provider_id) DO UPDATE SET
+  identity_data = EXCLUDED.identity_data,
+  updated_at = now();
+
+UPDATE auth.users
+SET
+  confirmation_token = COALESCE(confirmation_token, ''),
+  recovery_token = COALESCE(recovery_token, ''),
+  email_change = COALESCE(email_change, ''),
+  email_change_token_new = COALESCE(email_change_token_new, '')
+WHERE
+  confirmation_token IS NULL
+  OR recovery_token IS NULL
+  OR email_change IS NULL
+  OR email_change_token_new IS NULL;
 
 -- ------------------------------------------------------------------------------
 -- 4. PROFILES (Ensuring all auth users have profiles in public schema)
