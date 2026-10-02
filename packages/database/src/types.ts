@@ -3,7 +3,16 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type UserRole =
   'superadmin' | 'tenant_admin' | 'kitchen' | 'attendant' | 'courier' | 'customer';
 
-export type OrderStatus = 'received' | 'preparing' | 'in_transit' | 'completed' | 'canceled';
+export type OrderStatus =
+  | 'pending_payment'
+  | 'received'
+  | 'confirmed'
+  | 'preparing'
+  | 'ready_for_pickup'
+  | 'in_transit'
+  | 'delivered'
+  | 'completed'
+  | 'canceled';
 
 export type PaymentMethod = 'credit_card' | 'debit_card' | 'pix' | 'cash';
 
@@ -51,6 +60,10 @@ export interface Database {
           secondary_color: string;
           logo_url: string | null;
           delivery_fee_base: number;
+          delivery_radius_km: number;
+          delivery_rules_json: Json;
+          store_lat: number | null;
+          store_lng: number | null;
           open_hours_json: Json;
           created_at: string;
           updated_at: string;
@@ -61,6 +74,10 @@ export interface Database {
           secondary_color?: string;
           logo_url?: string | null;
           delivery_fee_base?: number;
+          delivery_radius_km?: number;
+          delivery_rules_json?: Json;
+          store_lat?: number | null;
+          store_lng?: number | null;
           open_hours_json?: Json;
           created_at?: string;
           updated_at?: string;
@@ -71,6 +88,10 @@ export interface Database {
           secondary_color?: string;
           logo_url?: string | null;
           delivery_fee_base?: number;
+          delivery_radius_km?: number;
+          delivery_rules_json?: Json;
+          store_lat?: number | null;
+          store_lng?: number | null;
           open_hours_json?: Json;
           updated_at?: string;
         };
@@ -243,7 +264,11 @@ export interface Database {
         Row: {
           id: string;
           tenant_id: string;
-          customer_profile_id: string;
+          customer_profile_id: string | null;
+          customer_name: string | null;
+          customer_phone: string | null;
+          idempotency_key: string | null;
+          customer_notes: string | null;
           status: OrderStatus;
           total_amount: number;
           delivery_fee: number;
@@ -256,7 +281,11 @@ export interface Database {
         Insert: {
           id?: string;
           tenant_id: string;
-          customer_profile_id: string;
+          customer_profile_id?: string | null;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          idempotency_key?: string | null;
+          customer_notes?: string | null;
           status?: OrderStatus;
           total_amount?: number;
           delivery_fee?: number;
@@ -269,7 +298,11 @@ export interface Database {
         Update: {
           id?: string;
           tenant_id?: string;
-          customer_profile_id?: string;
+          customer_profile_id?: string | null;
+          customer_name?: string | null;
+          customer_phone?: string | null;
+          idempotency_key?: string | null;
+          customer_notes?: string | null;
           status?: OrderStatus;
           total_amount?: number;
           delivery_fee?: number;
@@ -326,6 +359,7 @@ export interface Database {
           from_status: OrderStatus | null;
           to_status: OrderStatus;
           changed_by: string | null;
+          reason: string | null;
           created_at: string;
         };
         Insert: {
@@ -335,6 +369,7 @@ export interface Database {
           from_status?: OrderStatus | null;
           to_status: OrderStatus;
           changed_by?: string | null;
+          reason?: string | null;
           created_at?: string;
         };
         Update: {
@@ -344,6 +379,7 @@ export interface Database {
           from_status?: OrderStatus | null;
           to_status?: OrderStatus;
           changed_by?: string | null;
+          reason?: string | null;
         };
         Relationships: [];
       };

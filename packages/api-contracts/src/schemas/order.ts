@@ -172,6 +172,8 @@ export const CreateOrderSchema = z
       max: 500,
       message: 'Observações gerais do pedido não podem exceder 500 caracteres',
     }).optional(),
+    customerName: sanitizedString({ min: 2, max: 100 }).optional(),
+    customerPhone: sanitizedString({ min: 8, max: 20 }).optional(),
   })
   .refine(
     (data) => {
@@ -229,18 +231,22 @@ export const OrderItemResponseSchema = z.object({
 });
 
 export const OrderStatusHistoryItemSchema = z.object({
-  id: UuidSchema,
+  id: UuidSchema.optional(),
   orderId: UuidSchema,
   fromStatus: OrderStatusSchema.nullable(),
   toStatus: OrderStatusSchema,
   changedBy: UuidSchema.nullable().optional(),
-  createdAt: z.string().datetime(),
+  reason: z.string().nullable().optional(),
+  createdAt: z.string(),
 });
 
 export const OrderResponseSchema = z.object({
   id: UuidSchema,
   tenantId: UuidSchema,
-  customerProfileId: UuidSchema,
+  customerProfileId: UuidSchema.nullable().optional(),
+  customerName: z.string().nullable().optional(),
+  customerPhone: z.string().nullable().optional(),
+  customerNotes: z.string().nullable().optional(),
   status: OrderStatusSchema,
   totalAmount: z.number(),
   deliveryFee: z.number(),
@@ -249,8 +255,8 @@ export const OrderResponseSchema = z.object({
   deliveryAddress: OrderAddressSchema,
   items: z.array(OrderItemResponseSchema),
   statusHistory: z.array(OrderStatusHistoryItemSchema).optional(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
 });
 
 export const OrderRealtimeStatusResponseSchema = z.object({

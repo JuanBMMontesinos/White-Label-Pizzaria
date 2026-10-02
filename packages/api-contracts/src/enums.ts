@@ -6,6 +6,15 @@ export const OrderStatusSchema = z.enum([
   'IN_TRANSIT',
   'DELIVERED',
   'CANCELLED',
+  'pending_payment',
+  'received',
+  'confirmed',
+  'preparing',
+  'ready_for_pickup',
+  'in_transit',
+  'delivered',
+  'completed',
+  'canceled',
 ]);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
 

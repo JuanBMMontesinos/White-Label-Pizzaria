@@ -18,11 +18,21 @@ export type UserRole = z.infer<typeof UserRoleSchema>;
  * Ciclo de vida do pedido - 100% alinhado com o PostgreSQL enum `order_status`
  */
 export const OrderStatusSchema = z.enum(
-  ['received', 'preparing', 'in_transit', 'completed', 'canceled'],
+  [
+    'pending_payment',
+    'received',
+    'confirmed',
+    'preparing',
+    'ready_for_pickup',
+    'in_transit',
+    'delivered',
+    'completed',
+    'canceled',
+  ],
   {
     errorMap: () => ({
       message:
-        'Status do pedido inválido. Deve ser: received, preparing, in_transit, completed ou canceled.',
+        'Status do pedido inválido. Deve ser: pending_payment, received, confirmed, preparing, ready_for_pickup, in_transit, delivered, completed ou canceled.',
     }),
   },
 );

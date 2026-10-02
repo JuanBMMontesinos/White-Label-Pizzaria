@@ -80,6 +80,14 @@ export async function createTestApp() {
       'valid_customer_token_tenant_bella',
       { userId: 'usr-bella-customer-1', email: 'cliente@gmail.com' },
     ],
+    [
+      'valid_attendant_token_tenant_bella',
+      { userId: 'usr-bella-attendant-1', email: 'atendente@bellanapoli.com.br' },
+    ],
+    [
+      'valid_courier_token_tenant_bella',
+      { userId: 'usr-bella-courier-1', email: 'motoboy@bellanapoli.com.br' },
+    ],
     ['valid_superadmin_token', { userId: 'usr-superadmin-9', email: 'super@pizzaria.com.br' }],
     [
       'valid_user_token_tenant_mamma',
@@ -110,6 +118,28 @@ export async function createTestApp() {
         full_name: 'Chef Mario',
         phone_hash: null,
         role: 'kitchen' as const,
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      };
+    }
+    if (userId === 'usr-bella-attendant-1') {
+      return {
+        id: userId,
+        tenant_id: MOCK_ACTIVE_TENANT.id,
+        full_name: 'Atendente Clara',
+        phone_hash: null,
+        role: 'attendant' as const,
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      };
+    }
+    if (userId === 'usr-bella-courier-1') {
+      return {
+        id: userId,
+        tenant_id: MOCK_ACTIVE_TENANT.id,
+        full_name: 'Entregador Beto',
+        phone_hash: null,
+        role: 'courier' as const,
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-01T00:00:00.000Z',
       };
