@@ -90,12 +90,14 @@ describe('Supabase Realtime - Cozinha (KDS) e Rastreio do Cliente', () => {
     assert.strictEqual(sanitized.simplifiedAddress?.number, '1000');
     assert.strictEqual(sanitized.simplifiedAddress?.neighborhood, 'Bela Vista');
     assert.strictEqual(sanitized.items.length, 1);
-    assert.strictEqual(sanitized.items[0].productName, 'Pizza Quatro Queijos');
-    assert.strictEqual(sanitized.items[0].quantity, 2);
+    const firstItem = sanitized.items[0];
+    assert.ok(firstItem, 'O primeiro item do pedido deve existir');
+    assert.strictEqual(firstItem.productName, 'Pizza Quatro Queijos');
+    assert.strictEqual(firstItem.quantity, 2);
 
     // Dados financeiros CONFIDENCIAIS NÃO DEVEM VAZAR
     const sanitizedRecord = sanitized as unknown as Record<string, unknown>;
-    const itemRecord = sanitized.items[0] as unknown as Record<string, unknown>;
+    const itemRecord = firstItem as unknown as Record<string, unknown>;
     assert.strictEqual(sanitizedRecord['total_amount'], undefined);
     assert.strictEqual(sanitizedRecord['totalAmount'], undefined);
     assert.strictEqual(sanitizedRecord['delivery_fee'], undefined);

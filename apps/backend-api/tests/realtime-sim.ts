@@ -24,8 +24,8 @@ import type {
   KdsOrderPayload,
   ClientTrackingPayload,
   CreateOrderRequest,
-  AuthUserContext,
 } from '@pizzaria/api-contracts';
+import type { AuthUserContext } from '../src/types/auth.js';
 import { getKdsChannelName, getTrackingChannelName } from '@pizzaria/api-contracts';
 
 const LATENCY_THRESHOLD_MS = 500;
@@ -269,7 +269,9 @@ export async function runRealtimeSimulation(): Promise<SimulationResult[]> {
   // --------------------------------------------------------------------------
   console.info('\n[Cenário 1] Cliente finaliza pedido em dinheiro no balcão/delivery...');
 
-  let receivedKdsEvent: { event: string; payload: KdsOrderPayload } | null = null;
+  const kdsCapture: { current: { event: string; payload: KdsOrderPayload } | null } = {
+    current: null,
+  };
   let receivedInitialTrackingEvent: { event: string; payload: ClientTrackingPayload } | null = null;
 
   let kdsReceivedTime = 0;
@@ -277,7 +279,7 @@ export async function runRealtimeSimulation(): Promise<SimulationResult[]> {
 
   const kdsUnsub = realtimeService.subscribeKds(TEST_TENANT_ID, (event, payload) => {
     kdsReceivedTime = performance.now();
-    receivedKdsEvent = { event, payload };
+    kdsCapture.current = { event, payload };
   });
 
   const orderPayload: CreateOrderRequest = {
@@ -327,6 +329,7 @@ export async function runRealtimeSimulation(): Promise<SimulationResult[]> {
   await new Promise((resolve) => setTimeout(resolve, 30));
 
   const kdsLatency = kdsReceivedTime > 0 ? kdsReceivedTime - startTime : 0;
+  const receivedKdsEvent = kdsCapture.current;
   assert.ok(receivedKdsEvent, 'O evento de cozinha não foi recebido!');
   assert.strictEqual(receivedKdsEvent.event, 'NEW_ORDER');
   assert.ok(
@@ -358,7 +361,7 @@ export async function runRealtimeSimulation(): Promise<SimulationResult[]> {
   assert.strictEqual(kdsPayload.customerNotes, orderPayload.customerNotes);
   assert.ok(kdsPayload.orderNumber.length >= 4);
   assert.strictEqual(kdsPayload.items.length, 1);
-  assert.strictEqual(kdsPayload.items[0].productName, 'Pizza Margherita Suprema');
+  assert.strictEqual(kdsPayload.items[0]?.productName, 'Pizza Margherita Suprema');
   assert.strictEqual(kdsPayload.simplifiedAddress?.street, 'Rua das Camélias');
   assert.strictEqual(kdsPayload.simplifiedAddress?.number, '420');
   assert.strictEqual(kdsPayload.simplifiedAddress?.neighborhood, 'Jardins');
