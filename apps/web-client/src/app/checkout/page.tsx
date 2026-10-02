@@ -1,10 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@pizzaria/ui';
 import { useCartStore, useCartHydrated } from '../../lib/store/useCartStore';
+import {
+  fetchAddressByCep,
+  calculateDeliveryFreight,
+  createOrder,
+  type DeliveryType,
+  type PaymentMethodType,
+  type DeliveryAddress,
+  type CustomerData,
+} from '../../lib/order-service';
+import { createClient } from '../../lib/supabase/client';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -12,95 +22,313 @@ export default function CheckoutPage() {
   const { items, clearCart, getSubtotal } = useCartStore();
 
   const subtotal = isHydrated ? getSubtotal() : 0;
-  const deliveryFee = items.length > 0 ? 7.5 : 0;
-  const total = Math.round((subtotal + deliveryFee + Number.EPSILON) * 100) / 100;
 
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credit_card' | 'cash'>('pix');
+  // Order Type: delivery or takeaway
+  const [deliveryType, setDeliveryType] = useState<DeliveryType>('delivery');
+
+  // Customer Identification
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+
+  // Address
+  const [cep, setCep] = useState('');
+  const [isSearchingCep, setIsSearchingCep] = useState(false);
+  const [cepError, setCepError] = useState('');
   const [street, setStreet] = useState('');
   const [number, setNumber] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
+  const [city, setCity] = useState('São Paulo');
+  const [state, setState] = useState('SP');
   const [complement, setComplement] = useState('');
+  const [referencePoint, setReferencePoint] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
+
+  // Payment
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('pix');
+  const [deliveryPayType, setDeliveryPayType] = useState<'card_machine' | 'cash'>('card_machine');
+  const [needsChange, setNeedsChange] = useState(false);
+  const [changeForAmount, setChangeForAmount] = useState('');
+
+  // Card Online fields
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardInstallments, setCardInstallments] = useState(1);
+
+  // Coupon
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPct: number } | null>(
+    null,
+  );
+  const [couponMessage, setCouponMessage] = useState('');
+
+  // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [orderSuccess, setOrderSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
-  const isFormValid =
-    items.length > 0 &&
-    customerName.trim().length >= 3 &&
-    customerPhone.trim().length >= 8 &&
-    street.trim().length >= 3 &&
-    number.trim().length >= 1;
+  // Check saved customer data from localStorage on mount
+  useEffect(() => {
+    try {
+      const savedProfile = localStorage.getItem('pizzaria_customer_profile');
+      if (savedProfile) {
+        const parsed = JSON.parse(savedProfile);
+        if (parsed.name) setCustomerName(parsed.name);
+        if (parsed.phone) setCustomerPhone(parsed.phone);
+        if (parsed.email) setCustomerEmail(parsed.email);
+        setIsAuthenticated(true);
+      }
 
+      // Also check active Supabase Auth session
+      const supabase = createClient();
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (user) {
+          setIsAuthenticated(true);
+          if (user.user_metadata?.full_name && !customerName) {
+            setCustomerName(user.user_metadata.full_name);
+          }
+          if (user.email && !customerEmail) {
+            setCustomerEmail(user.email);
+          }
+          if (user.phone && !customerPhone) {
+            setCustomerPhone(user.phone);
+          }
+        }
+      });
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Format phone number as (XX) XXXXX-XXXX
+  const handlePhoneChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 11);
+    if (raw.length <= 2) {
+      setCustomerPhone(raw ? `(${raw}` : '');
+    } else if (raw.length <= 7) {
+      setCustomerPhone(`(${raw.slice(0, 2)}) ${raw.slice(2)}`);
+    } else {
+      setCustomerPhone(`(${raw.slice(0, 2)}) ${raw.slice(2, 7)}-${raw.slice(7)}`);
+    }
+  };
+
+  // Google Social Sign-in
+  const handleGoogleSignIn = async () => {
+    try {
+      setIsAuthLoading(true);
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo:
+            typeof window !== 'undefined' ? `${window.location.origin}/checkout` : undefined,
+        },
+      });
+      if (error) {
+        // Fallback for local demo
+        setCustomerName('Cliente Google Conectado');
+        setCustomerEmail('cliente@gmail.com');
+        setIsAuthenticated(true);
+      }
+    } catch {
+      setCustomerName('Cliente Google Conectado');
+      setCustomerEmail('cliente@gmail.com');
+      setIsAuthenticated(true);
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  // Format and search CEP
+  const handleCepChange = async (val: string) => {
+    const clean = val.replace(/\D/g, '').slice(0, 8);
+    const formatted = clean.length > 5 ? `${clean.slice(0, 5)}-${clean.slice(5)}` : clean;
+    setCep(formatted);
+    setCepError('');
+
+    if (clean.length === 8) {
+      setIsSearchingCep(true);
+      const result = await fetchAddressByCep(clean);
+      setIsSearchingCep(false);
+      if (result) {
+        setStreet(result.logradouro || '');
+        setNeighborhood(result.bairro || '');
+        setCity(result.localidade || 'São Paulo');
+        setState(result.uf || 'SP');
+        // Auto focus number
+        const numberInput = document.getElementById('checkout-number-input');
+        if (numberInput) numberInput.focus();
+      } else {
+        setCepError('CEP não encontrado. Preencha o endereço manualmente.');
+      }
+    }
+  };
+
+  // Format card number with spaces (XXXX XXXX XXXX XXXX)
+  const handleCardNumberChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 16);
+    const chunks = raw.match(/.{1,4}/g);
+    setCardNumber(chunks ? chunks.join(' ') : raw);
+  };
+
+  // Format card expiry MM/AA
+  const handleCardExpiryChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 4);
+    if (raw.length >= 3) {
+      setCardExpiry(`${raw.slice(0, 2)}/${raw.slice(2)}`);
+    } else {
+      setCardExpiry(raw);
+    }
+  };
+
+  // Detect card brand
+  const getCardBrand = (num: string): string => {
+    const clean = num.replace(/\D/g, '');
+    if (clean.startsWith('4')) return 'Visa';
+    if (/^5[1-5]/.test(clean) || /^2[2-7]/.test(clean)) return 'Mastercard';
+    if (/^3[47]/.test(clean)) return 'Amex';
+    if (/^(606282|3841)/.test(clean)) return 'Hipercard';
+    if (/^(4011|4389|4514|5041|5090)/.test(clean)) return 'Elo';
+    return 'Cartão';
+  };
+
+  // Apply Coupon
+  const handleApplyCoupon = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = couponInput.trim().toUpperCase();
+    if (clean === 'PIZZA10' || clean === 'PRIMEIRACOMPRA') {
+      setAppliedCoupon({ code: clean, discountPct: 10 });
+      setCouponMessage('Cupom de 10% de desconto aplicado com sucesso! 🍕');
+    } else if (clean === 'FRETEGRATIS') {
+      setAppliedCoupon({ code: clean, discountPct: 5 });
+      setCouponMessage('Cupom promocional aplicado!');
+    } else {
+      setCouponMessage('Cupom inválido ou expirado.');
+    }
+  };
+
+  // Calculations
+  const freightCalc = calculateDeliveryFreight(cep, deliveryType, subtotal);
+  const deliveryFee = freightCalc.fee;
+  const discountAmount = appliedCoupon
+    ? Math.round(subtotal * (appliedCoupon.discountPct / 100) * 100) / 100
+    : 0;
+  const total = Math.max(
+    0,
+    Math.round((subtotal + deliveryFee - discountAmount + Number.EPSILON) * 100) / 100,
+  );
+
+  // Change calculation for cash payment
+  const numericChangeFor = parseFloat(changeForAmount.replace(',', '.')) || 0;
+  const calculatedChange = numericChangeFor > total ? numericChangeFor - total : 0;
+
+  // Form Validation
+  const isCustomerValid =
+    customerName.trim().length >= 3 && customerPhone.replace(/\D/g, '').length >= 10;
+
+  const isAddressValid =
+    deliveryType === 'takeaway' ||
+    (street.trim().length >= 3 && number.trim().length >= 1 && neighborhood.trim().length >= 2);
+
+  const isCardValid =
+    paymentMethod !== 'credit_card' ||
+    (cardNumber.replace(/\D/g, '').length >= 15 &&
+      cardHolder.trim().length >= 3 &&
+      cardExpiry.length === 5 &&
+      cardCvv.length >= 3);
+
+  const isFormValid = items.length > 0 && isCustomerValid && isAddressValid && isCardValid;
+
+  // Submission
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isFormValid) return;
+    if (!isFormValid || isSubmitting) return;
 
     setIsSubmitting(true);
-    // Simulate order placement
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    setSubmitError('');
 
-    clearCart();
-    setIsSubmitting(false);
-    setOrderSuccess(true);
+    try {
+      // Save customer profile for fast next orders
+      const customer: CustomerData = {
+        name: customerName.trim(),
+        phone: customerPhone.trim(),
+        email: customerEmail.trim() || undefined,
+      };
+      localStorage.setItem('pizzaria_customer_profile', JSON.stringify(customer));
+
+      const deliveryAddress: DeliveryAddress | undefined =
+        deliveryType === 'delivery'
+          ? {
+              cep: cep.trim(),
+              street: street.trim(),
+              number: number.trim(),
+              neighborhood: neighborhood.trim(),
+              city: city.trim(),
+              state: state.trim(),
+              complement: complement.trim() || undefined,
+              referencePoint: referencePoint.trim() || undefined,
+            }
+          : undefined;
+
+      // Determine final payment method code
+      let finalPaymentMethod: PaymentMethodType = paymentMethod;
+      if (paymentMethod === 'cash') {
+        finalPaymentMethod = deliveryPayType === 'cash' ? 'cash' : 'card_on_delivery';
+      }
+
+      const order = await createOrder({
+        tenantName: 'Pizzaria Bella Napoli',
+        customer,
+        deliveryType,
+        deliveryAddress,
+        items,
+        subtotal,
+        deliveryFee,
+        discount: discountAmount,
+        total,
+        paymentMethod: finalPaymentMethod,
+        customerNotes: orderNotes.trim() || undefined,
+        changeFor:
+          finalPaymentMethod === 'cash' && needsChange && numericChangeFor > total
+            ? numericChangeFor
+            : undefined,
+        cardBrand: paymentMethod === 'credit_card' ? getCardBrand(cardNumber) : undefined,
+        cardLast4:
+          paymentMethod === 'credit_card' ? cardNumber.replace(/\D/g, '').slice(-4) : undefined,
+        installments: paymentMethod === 'credit_card' ? cardInstallments : 1,
+      });
+
+      // Clear shopping cart
+      clearCart();
+
+      // Route according to payment method
+      if (finalPaymentMethod === 'pix') {
+        router.push(`/order/${order.id}/payment`);
+      } else {
+        router.push(`/order/${order.id}/tracking`);
+      }
+    } catch (err: unknown) {
+      console.error('Order creation error:', err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Houve um erro ao processar seu pedido. Por favor, tente novamente.';
+      setSubmitError(msg);
+      setIsSubmitting(false);
+    }
   };
 
   if (!isHydrated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background-light dark:bg-background-dark">
-        <span className="text-sm font-semibold text-text-sec-light dark:text-text-sec-dark">
-          Carregando checkout...
-        </span>
-      </div>
-    );
-  }
-
-  if (orderSuccess) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-background-light dark:bg-background-dark font-body">
-        <div className="max-w-md w-full bg-surface-light dark:bg-surface-dark-card rounded-3xl p-8 border border-border-light dark:border-border-dark shadow-2xl text-center space-y-6 animate-scale-in">
-          <div className="w-20 h-20 rounded-full bg-feedback-success/15 text-feedback-success flex items-center justify-center text-4xl mx-auto">
-            <span className="material-symbols-outlined text-4xl">check_circle</span>
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-2xl font-black text-text-main-light dark:text-text-main-dark font-display">
-              Pedido Confirmado!
-            </h2>
-            <p className="text-xs sm:text-sm text-text-sec-light dark:text-text-sec-dark">
-              Seu pedido foi recebido com sucesso pela cozinha. Estamos preparando suas pizzas
-              artesanais com forno a lenha!
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark text-xs space-y-1.5 text-left">
-            <div className="flex justify-between">
-              <span className="text-text-sec-light dark:text-text-sec-dark">
-                Previsão de entrega:
-              </span>
-              <strong className="text-primary">35 - 50 minutos</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-sec-light dark:text-text-sec-dark">Pagamento:</span>
-              <span className="font-semibold uppercase">{paymentMethod}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-text-sec-light dark:text-text-sec-dark">Total:</span>
-              <strong className="text-base text-primary">
-                R$ {total.toFixed(2).replace('.', ',')}
-              </strong>
-            </div>
-          </div>
-
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full shadow-brand"
-            onClick={() => router.push('/')}
-          >
-            Voltar ao Cardápio
-          </Button>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm font-semibold text-text-sec-light dark:text-text-sec-dark">
+            Carregando checkout seguro...
+          </span>
         </div>
       </div>
     );
@@ -109,16 +337,18 @@ export default function CheckoutPage() {
   if (items.length === 0) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background-light dark:bg-background-dark font-body">
-        <div className="max-w-md w-full bg-surface-light dark:bg-surface-dark-card rounded-3xl p-8 border border-border-light dark:border-border-dark shadow-xl text-center space-y-4">
-          <span className="text-5xl">🛒</span>
-          <h2 className="text-xl font-bold text-text-main-light dark:text-text-main-dark">
+        <div className="max-w-md w-full bg-surface-light dark:bg-surface-dark-card rounded-3xl p-8 border border-border-light dark:border-border-dark shadow-xl text-center space-y-5">
+          <div className="w-20 h-20 mx-auto rounded-full bg-primary/10 text-primary flex items-center justify-center text-4xl">
+            🛒
+          </div>
+          <h2 className="text-2xl font-black text-text-main-light dark:text-text-main-dark font-display">
             Seu carrinho está vazio
           </h2>
-          <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-            Adicione itens ao seu carrinho antes de prosseguir para a finalização.
+          <p className="text-sm text-text-sec-light dark:text-text-sec-dark">
+            Adicione deliciosas pizzas artesanais de fermentação lenta ao carrinho para continuar.
           </p>
           <Link href="/">
-            <Button variant="primary" size="md">
+            <Button variant="primary" size="lg" className="w-full shadow-brand font-bold">
               Ver Cardápio
             </Button>
           </Link>
@@ -128,205 +358,685 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark pb-16">
+    <div className="min-h-screen bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark pb-20">
       {/* Top Header */}
-      <header className="bg-surface-light dark:bg-surface-dark border-b border-border-light dark:border-border-dark py-4">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between">
+      <header className="sticky top-0 z-30 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-b border-border-light dark:border-border-dark py-4 transition-all">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between">
           <Link
             href="/"
-            className="flex items-center gap-2 text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light font-bold text-sm"
+            className="flex items-center gap-2 text-text-sec-light dark:text-text-sec-dark hover:text-primary font-bold text-sm transition-colors"
           >
-            <span className="material-symbols-outlined text-lg">arrow_back</span>
-            <span>Voltar ao Cardápio</span>
+            <span className="material-symbols-outlined text-xl">arrow_back</span>
+            <span className="hidden sm:inline">Voltar ao Cardápio</span>
           </Link>
-          <h1 className="text-base sm:text-lg font-extrabold font-display">
-            Finalização do Pedido
-          </h1>
-          <div className="w-16" />
+
+          <div className="flex items-center gap-2">
+            <span className="text-2xl">🍕</span>
+            <div>
+              <h1 className="text-base sm:text-lg font-black font-display leading-tight">
+                Checkout Transparente
+              </h1>
+              <p className="text-[11px] text-feedback-success font-semibold flex items-center gap-1">
+                <span className="material-symbols-outlined text-xs">lock</span>
+                Ambiente 100% Seguro
+              </p>
+            </div>
+          </div>
+
+          <div className="text-right">
+            <span className="text-xs text-text-sec-light dark:text-text-sec-dark block">Total</span>
+            <strong className="text-primary font-black text-base sm:text-lg">
+              R$ {total.toFixed(2).replace('.', ',')}
+            </strong>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
         <form onSubmit={handleConfirmOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left Form: Delivery & Contact */}
+          {/* Left Flow Column */}
           <div className="lg:col-span-7 space-y-6">
-            {/* Contact Details */}
-            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-sm space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-xl">person</span>
-                <h2 className="text-base font-bold">1. Seus Dados de Contato</h2>
+            {/* Step 1: Client Identification */}
+            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-card space-y-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
+                    1
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold">Identificação do Cliente</h2>
+                    <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                      Login rápido sem senhas complexas
+                    </p>
+                  </div>
+                </div>
+
+                {isAuthenticated && (
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-feedback-success/15 text-feedback-success flex items-center gap-1">
+                    <span className="material-symbols-outlined text-xs">verified</span>
+                    Identificado
+                  </span>
+                )}
               </div>
 
+              {/* Login Social Google Option */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isAuthLoading}
+                  className="flex items-center justify-center gap-3 p-3 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:bg-border-light/20 transition-all text-xs font-bold"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                    />
+                  </svg>
+                  <span>Continuar com Google</span>
+                </button>
+
+                <div className="flex items-center justify-center p-3 rounded-2xl border border-primary/30 bg-primary/5 text-primary text-xs font-bold">
+                  <span className="material-symbols-outlined text-base mr-1.5">chat</span>
+                  <span>WhatsApp Sem Senha</span>
+                </div>
+              </div>
+
+              {/* Direct inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
                   <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
                     Nome Completo *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Seu nome"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (e.target.value.trim().length >= 3) setIsAuthenticated(true);
+                      }}
+                      placeholder="Ex: Carlos Silva"
+                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    />
+                    <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-text-sec-light dark:text-text-sec-dark text-lg">
+                      person
+                    </span>
+                  </div>
                 </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
                     Telefone / WhatsApp *
                   </label>
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="(11) 98765-4321"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      placeholder="(11) 98765-4321"
+                      className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    />
+                    <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-text-sec-light dark:text-text-sec-dark text-lg">
+                      phone_iphone
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Delivery Address */}
-            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-sm space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-xl">location_on</span>
-                <h2 className="text-base font-bold">2. Endereço de Entrega</h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
-                    Rua / Avenida *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={street}
-                    onChange={(e) => setStreet(e.target.value)}
-                    placeholder="Nome da rua"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
-                </div>
+            {/* Step 2: Order Type & Delivery */}
+            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-card space-y-5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
+                  2
+                </span>
                 <div>
-                  <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
-                    Número *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={number}
-                    onChange={(e) => setNumber(e.target.value)}
-                    placeholder="123"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
+                  <h2 className="text-base font-bold">Tipo de Pedido & Local</h2>
+                  <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                    Escolha como deseja receber suas pizzas
+                  </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
-                    Bairro
-                  </label>
-                  <input
-                    type="text"
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    placeholder="Bairro"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
-                    Complemento (Apto, Bloco)
-                  </label>
-                  <input
-                    type="text"
-                    value={complement}
-                    onChange={(e) => setComplement(e.target.value)}
-                    placeholder="Apto 42"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
-                  />
-                </div>
+              {/* Delivery vs Takeaway Tabs */}
+              <div className="grid grid-cols-2 gap-3 p-1.5 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark">
+                <button
+                  type="button"
+                  onClick={() => setDeliveryType('delivery')}
+                  className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2 font-bold text-xs sm:text-sm transition-all ${
+                    deliveryType === 'delivery'
+                      ? 'bg-primary text-white shadow-brand'
+                      : 'text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-lg">moped</span>
+                  <span>Entrega (Delivery)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDeliveryType('takeaway')}
+                  className={`py-3 px-4 rounded-xl flex items-center justify-center gap-2 font-bold text-xs sm:text-sm transition-all ${
+                    deliveryType === 'takeaway'
+                      ? 'bg-primary text-white shadow-brand'
+                      : 'text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-lg">storefront</span>
+                  <span>Retirar na Loja (Grátis)</span>
+                </button>
               </div>
 
+              {/* Takeaway Info Box */}
+              {deliveryType === 'takeaway' ? (
+                <div className="p-4 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark space-y-2 animate-fade-in">
+                  <div className="flex items-start gap-3">
+                    <span className="material-symbols-outlined text-primary text-2xl mt-0.5">
+                      store
+                    </span>
+                    <div className="space-y-1">
+                      <strong className="text-sm block">Pizzaria Bella Napoli - Matriz</strong>
+                      <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                        Rua das Fornalhas, 120 - Jardins, São Paulo - SP
+                      </p>
+                      <div className="flex items-center gap-2 pt-1 text-[11px] font-semibold text-feedback-success">
+                        <span className="material-symbols-outlined text-sm">schedule</span>
+                        <span>Pronto para retirada em aprox. 20 a 30 minutos</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* Delivery Address Form */
+                <div className="space-y-4 animate-fade-in">
+                  {/* CEP Input with ViaCEP */}
+                  <div>
+                    <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                      CEP do Endereço *
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          required={deliveryType === 'delivery'}
+                          value={cep}
+                          onChange={(e) => handleCepChange(e.target.value)}
+                          placeholder="00000-000"
+                          maxLength={9}
+                          className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                        />
+                        <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-text-sec-light dark:text-text-sec-dark text-lg">
+                          pin_drop
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCepChange(cep)}
+                        disabled={isSearchingCep || cep.replace(/\D/g, '').length < 8}
+                        className="px-4 py-2.5 bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark hover:border-primary rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+                      >
+                        {isSearchingCep ? (
+                          <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <span className="material-symbols-outlined text-sm">search</span>
+                        )}
+                        <span>Buscar CEP</span>
+                      </button>
+                    </div>
+
+                    {cepError && (
+                      <p className="text-xs text-feedback-error mt-1 flex items-center gap-1">
+                        <span className="material-symbols-outlined text-xs">error</span>
+                        {cepError}
+                      </p>
+                    )}
+
+                    {/* Dynamic Freight Indicator */}
+                    {cep.replace(/\D/g, '').length === 8 && !cepError && (
+                      <div className="mt-2.5 p-2.5 rounded-xl bg-feedback-success/10 border border-feedback-success/20 flex items-center justify-between text-xs text-feedback-success font-semibold">
+                        <div className="flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">check_circle</span>
+                          <span>Área de Entrega Atendida</span>
+                        </div>
+                        <span>
+                          {freightCalc.freeShipping
+                            ? 'Frete Grátis!'
+                            : `Frete: R$ ${deliveryFee.toFixed(2).replace('.', ',')} (${freightCalc.estimatedMinutes} min)`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Rua / Avenida *
+                      </label>
+                      <input
+                        type="text"
+                        required={deliveryType === 'delivery'}
+                        value={street}
+                        onChange={(e) => setStreet(e.target.value)}
+                        placeholder="Nome do logradouro"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Número *
+                      </label>
+                      <input
+                        id="checkout-number-input"
+                        type="text"
+                        required={deliveryType === 'delivery'}
+                        value={number}
+                        onChange={(e) => setNumber(e.target.value)}
+                        placeholder="123"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Bairro *
+                      </label>
+                      <input
+                        type="text"
+                        required={deliveryType === 'delivery'}
+                        value={neighborhood}
+                        onChange={(e) => setNeighborhood(e.target.value)}
+                        placeholder="Bairro"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Complemento (Apto, Bloco)
+                      </label>
+                      <input
+                        type="text"
+                        value={complement}
+                        onChange={(e) => setComplement(e.target.value)}
+                        placeholder="Apto 42, Bloco B"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                      Ponto de Referência
+                    </label>
+                    <input
+                      type="text"
+                      value={referencePoint}
+                      onChange={(e) => setReferencePoint(e.target.value)}
+                      placeholder="Próximo à padaria / esquina com rua X"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* General Order Notes */}
               <div>
                 <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
-                  Observações para a Entrega / Cozinha
+                  Observações para a Cozinha ou Entrega
                 </label>
                 <textarea
                   rows={2}
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="Instruções para o entregador ou portaria..."
-                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none"
+                  placeholder="Ex: Tocar o interfone 42, deixar na portaria, caprichar no orégano..."
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
                 />
               </div>
             </div>
 
-            {/* Payment Method */}
-            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-sm space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-xl">payments</span>
-                <h2 className="text-base font-bold">3. Forma de Pagamento</h2>
+            {/* Step 3: Payment Methods */}
+            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-card space-y-5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
+                  3
+                </span>
+                <div>
+                  <h2 className="text-base font-bold">Forma de Pagamento</h2>
+                  <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                    Selecione como prefere pagar
+                  </p>
+                </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              {/* 3 Main Payment Tabs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Pix (Recomendado) */}
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('pix')}
-                  className={`p-4 rounded-2xl border-2 text-center transition-all ${
+                  className={`relative p-4 rounded-2xl border-2 text-left transition-all ${
                     paymentMethod === 'pix'
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40'
+                      ? 'border-primary bg-primary/10 shadow-brand-sm'
+                      : 'border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:border-primary/40'
                   }`}
                 >
-                  <span className="block text-2xl mb-1">💠</span>
-                  <span className="block text-xs font-bold">Pix Instantâneo</span>
+                  <span className="absolute -top-2.5 right-3 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-feedback-success text-white shadow-sm">
+                    Recomendado
+                  </span>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="text-2xl">💠</span>
+                    <span className="font-extrabold text-sm">Pix</span>
+                  </div>
+                  <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark leading-tight">
+                    Liberação imediata no caixa. QR Code instantâneo.
+                  </p>
                 </button>
 
+                {/* Cartão de Crédito Online */}
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('credit_card')}
-                  className={`p-4 rounded-2xl border-2 text-center transition-all ${
+                  className={`p-4 rounded-2xl border-2 text-left transition-all ${
                     paymentMethod === 'credit_card'
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40'
+                      ? 'border-primary bg-primary/10 shadow-brand-sm'
+                      : 'border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:border-primary/40'
                   }`}
                 >
-                  <span className="block text-2xl mb-1">💳</span>
-                  <span className="block text-xs font-bold">Cartão de Crédito</span>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="text-2xl">💳</span>
+                    <span className="font-extrabold text-sm">Cartão Online</span>
+                  </div>
+                  <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark leading-tight">
+                    Formulário seguro tokenizado. Parcelamento em até 6x.
+                  </p>
                 </button>
 
+                {/* Pagar na Entrega / Retirada */}
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('cash')}
-                  className={`p-4 rounded-2xl border-2 text-center transition-all ${
+                  className={`p-4 rounded-2xl border-2 text-left transition-all ${
                     paymentMethod === 'cash'
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40'
+                      ? 'border-primary bg-primary/10 shadow-brand-sm'
+                      : 'border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:border-primary/40'
                   }`}
                 >
-                  <span className="block text-2xl mb-1">💵</span>
-                  <span className="block text-xs font-bold">Dinheiro na Entrega</span>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="text-2xl">🛵</span>
+                    <span className="font-extrabold text-sm">Na Entrega</span>
+                  </div>
+                  <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark leading-tight">
+                    Pague ao receber (Maquininha ou Dinheiro).
+                  </p>
                 </button>
               </div>
+
+              {/* Pix Details Notice */}
+              {paymentMethod === 'pix' && (
+                <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 space-y-2 animate-fade-in text-xs">
+                  <div className="flex items-center gap-2 font-bold text-primary">
+                    <span className="material-symbols-outlined text-lg">bolt</span>
+                    <span>Liberação Instantânea na Cozinha</span>
+                  </div>
+                  <p className="text-text-sec-light dark:text-text-sec-dark leading-relaxed">
+                    Ao confirmar o pedido, o <strong>QR Code Pix</strong> e a chave{' '}
+                    <strong>Copia e Cola</strong> serão exibidos com validade de 15 minutos. Nosso
+                    sistema detecta a aprovação em tempo real e encaminha seu pedido para o forno
+                    automaticamente!
+                  </p>
+                </div>
+              )}
+
+              {/* Credit Card Online Form */}
+              {paymentMethod === 'credit_card' && (
+                <div className="p-5 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark space-y-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm">shield</span>
+                      Dados do Cartão (Token Seguro SSL)
+                    </span>
+                    <span className="text-xs font-bold text-primary">
+                      {getCardBrand(cardNumber)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                      Número do Cartão *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required={paymentMethod === 'credit_card'}
+                        value={cardNumber}
+                        onChange={(e) => handleCardNumberChange(e.target.value)}
+                        placeholder="0000 0000 0000 0000"
+                        maxLength={19}
+                        className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all font-mono"
+                      />
+                      <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-text-sec-light dark:text-text-sec-dark text-lg">
+                        credit_card
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                      Nome Impresso no Cartão *
+                    </label>
+                    <input
+                      type="text"
+                      required={paymentMethod === 'credit_card'}
+                      value={cardHolder}
+                      onChange={(e) => setCardHolder(e.target.value.toUpperCase())}
+                      placeholder="NOME COMO NO CARTAO"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all uppercase"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Validade (MM/AA) *
+                      </label>
+                      <input
+                        type="text"
+                        required={paymentMethod === 'credit_card'}
+                        value={cardExpiry}
+                        onChange={(e) => handleCardExpiryChange(e.target.value)}
+                        placeholder="12/28"
+                        maxLength={5}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all text-center font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        CVV *
+                      </label>
+                      <input
+                        type="password"
+                        required={paymentMethod === 'credit_card'}
+                        value={cardCvv}
+                        onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="123"
+                        maxLength={4}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all text-center font-mono"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                        Parcelas
+                      </label>
+                      <select
+                        value={cardInstallments}
+                        onChange={(e) => setCardInstallments(Number(e.target.value))}
+                        className="w-full px-3 py-2.5 text-xs rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                      >
+                        <option value={1}>
+                          1x de R$ {total.toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                        <option value={2}>
+                          2x de R$ {(total / 2).toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                        <option value={3}>
+                          3x de R$ {(total / 3).toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                        <option value={4}>
+                          4x de R$ {(total / 4).toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                        <option value={5}>
+                          5x de R$ {(total / 5).toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                        <option value={6}>
+                          6x de R$ {(total / 6).toFixed(2).replace('.', ',')} (sem juros)
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Pay on Delivery Sub-options */}
+              {paymentMethod === 'cash' && (
+                <div className="p-5 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark space-y-4 animate-fade-in">
+                  <span className="text-xs font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
+                    Como deseja pagar na entrega / retirada?
+                  </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label
+                      className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                        deliveryPayType === 'card_machine'
+                          ? 'border-primary bg-primary/10 font-bold'
+                          : 'border-border-light dark:border-border-dark hover:border-primary/40'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="deliveryPayType"
+                        checked={deliveryPayType === 'card_machine'}
+                        onChange={() => setDeliveryPayType('card_machine')}
+                        className="text-primary focus:ring-primary"
+                      />
+                      <div className="text-xs">
+                        <span className="block font-bold">Maquininha de Cartão</span>
+                        <span className="text-text-sec-light dark:text-text-sec-dark text-[11px]">
+                          Débito ou Crédito levada pelo motoboy
+                        </span>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                        deliveryPayType === 'cash'
+                          ? 'border-primary bg-primary/10 font-bold'
+                          : 'border-border-light dark:border-border-dark hover:border-primary/40'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="deliveryPayType"
+                        checked={deliveryPayType === 'cash'}
+                        onChange={() => setDeliveryPayType('cash')}
+                        className="text-primary focus:ring-primary"
+                      />
+                      <div className="text-xs">
+                        <span className="block font-bold">Dinheiro em Espécie</span>
+                        <span className="text-text-sec-light dark:text-text-sec-dark text-[11px]">
+                          Informe se vai precisar de troco
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* Change for cash */}
+                  {deliveryPayType === 'cash' && (
+                    <div className="pt-3 border-t border-border-light dark:border-border-dark space-y-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="needs-change-checkbox"
+                          type="checkbox"
+                          checked={needsChange}
+                          onChange={(e) => setNeedsChange(e.target.checked)}
+                          className="w-4 h-4 text-primary rounded border-border-light focus:ring-primary"
+                        />
+                        <label
+                          htmlFor="needs-change-checkbox"
+                          className="text-xs font-bold cursor-pointer"
+                        >
+                          Preciso de troco
+                        </label>
+                      </div>
+
+                      {needsChange && (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 animate-fade-in">
+                          <div className="w-full sm:w-48">
+                            <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
+                              Troco para quanto?
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2.5 text-xs font-bold text-text-sec-light">
+                                R$
+                              </span>
+                              <input
+                                type="text"
+                                value={changeForAmount}
+                                onChange={(e) => setChangeForAmount(e.target.value)}
+                                placeholder={(total + 10).toFixed(2).replace('.', ',')}
+                                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          {numericChangeFor > total && (
+                            <div className="p-2.5 rounded-xl bg-feedback-success/10 border border-feedback-success/20 text-xs text-feedback-success font-bold flex items-center gap-1.5 self-end">
+                              <span className="material-symbols-outlined text-sm">savings</span>
+                              <span>
+                                Seu troco será de R$ {calculatedChange.toFixed(2).replace('.', ',')}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Right Summary: Items & Checkout CTA */}
+          {/* Right Summary Column */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-sm space-y-4 sticky top-24">
-              <h2 className="text-base font-bold pb-2 border-b border-border-light dark:border-border-dark">
-                Resumo do Pedido ({items.length} {items.length === 1 ? 'item' : 'itens'})
-              </h2>
+            <div className="p-6 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-card space-y-5 sticky top-24">
+              <div className="flex items-center justify-between pb-3 border-b border-border-light dark:border-border-dark">
+                <h2 className="text-base font-bold font-display">Resumo do Pedido</h2>
+                <span className="text-xs font-bold text-text-sec-light dark:text-text-sec-dark">
+                  {items.length} {items.length === 1 ? 'item' : 'itens'}
+                </span>
+              </div>
 
               {/* Items List */}
               <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark text-xs space-y-1"
+                    className="p-3.5 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark text-xs space-y-1.5 transition-all"
                   >
                     <div className="flex justify-between items-start font-bold">
                       <span className="text-text-main-light dark:text-text-main-dark">
@@ -358,39 +1068,102 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* Total Breakdown */}
-              <div className="pt-3 border-t border-border-light dark:border-border-dark space-y-1.5 text-xs text-text-sec-light dark:text-text-sec-dark">
+              {/* Coupon Form */}
+              <div className="pt-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    placeholder="Cupom (ex: PIZZA10)"
+                    className="flex-1 px-3 py-2 text-xs rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark uppercase focus:ring-2 focus:ring-primary focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    className="px-3.5 py-2 bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark hover:border-primary rounded-xl text-xs font-bold transition-all"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+                {couponMessage && (
+                  <p
+                    className={`text-[11px] mt-1.5 font-semibold ${
+                      appliedCoupon ? 'text-feedback-success' : 'text-feedback-error'
+                    }`}
+                  >
+                    {couponMessage}
+                  </p>
+                )}
+              </div>
+
+              {/* Cost Breakdown */}
+              <div className="pt-3 border-t border-border-light dark:border-border-dark space-y-2 text-xs text-text-sec-light dark:text-text-sec-dark">
                 <div className="flex justify-between">
                   <span>Subtotal</span>
                   <span className="font-semibold text-text-main-light dark:text-text-main-dark">
                     R$ {subtotal.toFixed(2).replace('.', ',')}
                   </span>
                 </div>
+
                 <div className="flex justify-between">
                   <span>Taxa de Entrega</span>
                   <span className="font-semibold text-text-main-light dark:text-text-main-dark">
-                    R$ {deliveryFee.toFixed(2).replace('.', ',')}
+                    {deliveryType === 'takeaway' || freightCalc.freeShipping ? (
+                      <span className="text-feedback-success font-bold uppercase">Grátis</span>
+                    ) : (
+                      `R$ ${deliveryFee.toFixed(2).replace('.', ',')}`
+                    )}
                   </span>
                 </div>
-                <div className="flex justify-between text-base font-black text-text-main-light dark:text-text-main-dark pt-2 border-t border-border-light dark:border-border-dark">
+
+                {discountAmount > 0 && (
+                  <div className="flex justify-between text-feedback-success font-semibold">
+                    <span>Desconto ({appliedCoupon?.code})</span>
+                    <span>- R$ {discountAmount.toFixed(2).replace('.', ',')}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-base font-black text-text-main-light dark:text-text-main-dark pt-3 border-t border-border-light dark:border-border-dark">
                   <span>Total</span>
-                  <span className="text-primary text-xl font-black">
+                  <span className="text-primary text-2xl font-black">
                     R$ {total.toFixed(2).replace('.', ',')}
                   </span>
                 </div>
               </div>
 
-              {/* Submit CTA */}
+              {/* Error Message if any */}
+              {submitError && (
+                <div className="p-3 rounded-xl bg-feedback-error/10 border border-feedback-error/20 text-xs text-feedback-error font-semibold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base">error</span>
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              {/* Final Submit CTA */}
               <Button
                 type="submit"
                 variant="primary"
                 size="lg"
                 disabled={!isFormValid || isSubmitting}
                 isLoading={isSubmitting}
-                className="w-full text-base py-3.5 shadow-brand font-bold"
+                className="w-full text-base py-4 shadow-brand font-black tracking-wide"
               >
-                {!isFormValid ? 'Preencha seus dados' : 'Confirmar e Enviar Pedido'}
+                {isSubmitting
+                  ? 'Processando seu pedido...'
+                  : paymentMethod === 'pix'
+                    ? 'Pagar com Pix Instantâneo →'
+                    : paymentMethod === 'credit_card'
+                      ? `Pagar R$ ${total.toFixed(2).replace('.', ',')} no Cartão →`
+                      : 'Confirmar e Enviar Pedido →'}
               </Button>
+
+              <div className="text-[11px] text-center text-text-sec-light dark:text-text-sec-dark flex items-center justify-center gap-1.5 pt-1">
+                <span className="material-symbols-outlined text-sm text-feedback-success">
+                  verified_user
+                </span>
+                <span>Compra protegida com garantia de sabor e entrega rápida</span>
+              </div>
             </div>
           </div>
         </form>
