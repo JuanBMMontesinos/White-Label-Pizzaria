@@ -1,0 +1,926 @@
+{
+  "info": {
+    "_postman_id": "9d8e7f6a-5b4c-4e3d-2a1f-0c9b8a7e6f5d",
+    "name": "Pizzaria White-Label — Backend API (Fase 2)",
+    "description": "Coleção completa e tipada de requisições HTTP para a API da Plataforma White-Label Pizzaria (Fase 2: Catálogo, Motor de Pedidos, Split de Pagamentos e Webhooks). Compatível com Postman, Insomnia e Bruno.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string",
+      "description": "URL base do servidor Fastify local ou remoto"
+    },
+    {
+      "key": "tenantSlug",
+      "value": "pizzaria-bella",
+      "type": "string",
+      "description": "Slug do inquilino (enviado via cabeçalho X-Tenant-Slug)"
+    },
+    {
+      "key": "tenantId",
+      "value": "b5993b47-3850-4ff6-8e10-c44bb6a3e144",
+      "type": "string",
+      "description": "UUID do inquilino cadastrado"
+    },
+    {
+      "key": "token",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfYWRtaW5fMTIzIiwicm9sZSI6InRlbmFudF9hZG1pbiIsImVtYWlsIjoiYWRtaW5AcGl6emFyaWFiZWxsYS5jb20uYnIiLCJleHAiOjE5OTk5OTk5OTl9.mockSignatureForDevelopmentOnly",
+      "type": "string",
+      "description": "Bearer JWT token para requisições autenticadas"
+    },
+    {
+      "key": "adminToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfYWRtaW5fMDAxIiwicm9sZSI6InRlbmFudF9hZG1pbiIsImVtYWlsIjoiZ2VyZW50ZUBwaXp6YXJpYWJlbGxhLmNvbS5iciIsImV4cCI6MTk5OTk5OTk5OX0.mockAdminToken",
+      "type": "string",
+      "description": "Token JWT com papel tenant_admin (gerente da loja)"
+    },
+    {
+      "key": "kitchenToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3Jfa2l0Y2hlbl8wMDEiLCJyb2xlIjoia2l0Y2hlbiIsImVtYWlsIjoicGl6emFpb2xvQHBpenphcmlhYmVsbGEuY29tLmJyIiwiZXhwIjoxOTk5OTk5OTk5fQ.mockKitchenToken",
+      "type": "string",
+      "description": "Token JWT com papel kitchen (pizzaiolo / KDS)"
+    },
+    {
+      "key": "courierToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfY291cmllcl8wMDEiLCJyb2xlIjoiY291cmllciIsImVtYWlsIjoibW90b2JveUBwaXp6YXJpYWJlbGxhLmNvbS5iciIsImV4cCI6MTk5OTk5OTk5OX0.mockCourierToken",
+      "type": "string",
+      "description": "Token JWT com papel courier (entregador)"
+    },
+    {
+      "key": "customerToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfY3VzdF8wMDEiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6ImNsaWVudGVAZ21haWwuY29tIiwiZXhwIjoxOTk5OTk5OTk5fQ.mockCustomerToken",
+      "type": "string",
+      "description": "Token JWT com papel customer (cliente autenticado)"
+    },
+    {
+      "key": "orderId",
+      "value": "b9e28f32-72dc-4687-9bb3-a3b04c8f5f12",
+      "type": "string",
+      "description": "UUID do pedido para testes de consulta e alteração de status"
+    },
+    {
+      "key": "productId",
+      "value": "a1111111-1111-4111-8111-111111111111",
+      "type": "string",
+      "description": "UUID do produto de exemplo"
+    },
+    {
+      "key": "categoryId",
+      "value": "c1111111-1111-4111-8111-111111111111",
+      "type": "string",
+      "description": "UUID da categoria de produtos"
+    },
+    {
+      "key": "sizeId",
+      "value": "d1111111-1111-4111-8111-111111111111",
+      "type": "string",
+      "description": "UUID do tamanho de pizza (ex: Grande 8 fatias)"
+    },
+    {
+      "key": "flavorId",
+      "value": "e1111111-1111-4111-8111-111111111111",
+      "type": "string",
+      "description": "UUID de sabor de pizza (ex: Calabresa Especial)"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "c7a8b9d0-1234-4567-89ab-cdef01234567",
+      "type": "string",
+      "description": "UUIDv4 para cabeçalho X-Idempotency-Key"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Sistema",
+      "item": [
+        {
+          "name": "GET Healthcheck & Liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Verifica integridade do servidor Fastify, conexões e status operacional."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Tenants & Inquilinos",
+      "item": [
+        {
+          "name": "GET Tenant Atual por Contexto",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "tenants", "me"]
+            },
+            "description": "Retorna o perfil do tenant atual resolvido a partir do cabeçalho X-Tenant-Slug ou subdomínio."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Tenant Público por Slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tenants/{{tenantSlug}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "tenants", "{{tenantSlug}}"]
+            },
+            "description": "Retorna dados públicos de branding (logo, cores, horário e taxa de entrega base) por slug."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Autenticação & Usuários",
+      "item": [
+        {
+          "name": "POST Login com E-mail e Senha",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"gerente@pizzariabella.com.br\",\n  \"password\": \"SenhaForte@123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "Autentica usuário e retorna JWT de sessão com papéis de acesso."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Me (Perfil do Usuário Autenticado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "me"]
+            },
+            "description": "Consulta detalhes do usuário logado, permissões e vínculo com o tenant."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Catálogo & Cardápio",
+      "item": [
+        {
+          "name": "GET Cardápio Público do Tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalog",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "catalog"]
+            },
+            "description": "Retorna árvore completa do cardápio: categorias, produtos, tamanhos de pizza, sabores e bordas disponíveis."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Criar Produto [Admin]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"name\": \"Pizza Quatro Queijos Premium\",\n  \"description\": \"Molho de tomate artesanal, mussarela, gorgonzola, provolone defumado e catupiry legítimo.\",\n  \"imageUrl\": \"https://images.unsplash.com/photo-1513104890138-7c749659a591\",\n  \"isPizza\": true,\n  \"active\": true,\n  \"basePrice\": 65.00,\n  \"flavorAdditionalPrice\": 5.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalog/products",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "catalog", "products"]
+            },
+            "description": "Cadastra novo produto no catálogo (restrito a tenant_admin)."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Alternar Estoque Imediato [Cozinha/Admin]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kitchenToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalog/products/{{productId}}/toggle-stock",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "catalog", "products", "{{productId}}", "toggle-stock"]
+            },
+            "description": "Pausa ou reativa um produto ou sabor instantaneamente por indisponibilidade de ingrediente."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Cálculo Dinâmico de Pizza Fracionada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sizeId\": \"{{sizeId}}\",\n  \"flavors\": [\n    {\n      \"flavorId\": \"{{flavorId}}\",\n      \"slices\": 4,\n      \"fraction\": 0.5,\n      \"extras\": [\n        {\n          \"name\": \"Bacon Crocante Extra\",\n          \"price\": 6.50\n        }\n      ]\n    },\n    {\n      \"flavorId\": \"a2222222-2222-4222-8222-222222222222\",\n      \"slices\": 4,\n      \"fraction\": 0.5,\n      \"extras\": []\n    }\n  ],\n  \"crustType\": \"catupiry\",\n  \"pricingModel\": \"highest_price\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/catalog/calculate-pizza",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "catalog", "calculate-pizza"]
+            },
+            "description": "Calcula o subtotal de uma pizza com múltiplos sabores, adicionais e borda recheada segundo a regra de precificação da loja."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Motor de Pedidos (Orders Engine)",
+      "item": [
+        {
+          "name": "POST Simular Pedido / Prévia de Checkout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"sizeId\": \"{{sizeId}}\",\n      \"flavorIds\": [\"{{flavorId}}\"],\n      \"quantity\": 1,\n      \"notes\": \"Massa bem assada por favor\"\n    }\n  ],\n  \"deliveryAddress\": {\n    \"street\": \"Rua das Camélias\",\n    \"number\": \"120\",\n    \"neighborhood\": \"Jardim das Flores\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"zipCode\": \"01310100\"\n  },\n  \"couponCode\": \"PIZZA10\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/simulate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "simulate"]
+            },
+            "description": "Recalcula no servidor os valores de itens, frete, cupons e total sem criar registro no banco."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Calcular Frete por CEP e Endereço",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"zipCode\": \"01310100\",\n  \"street\": \"Avenida Paulista\",\n  \"number\": \"1000\",\n  \"neighborhood\": \"Bela Vista\",\n  \"city\": \"São Paulo\",\n  \"coordinates\": {\n    \"latitude\": -23.5614,\n    \"longitude\": -46.6558\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/calculate-freight",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "calculate-freight"]
+            },
+            "description": "Calcula a taxa dinâmica de frete e o tempo estimado de deslocamento segundo o raio de cobertura."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Criar Pedido com Idempotência",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"sizeId\": \"{{sizeId}}\",\n      \"flavorIds\": [\"{{flavorId}}\"],\n      \"quantity\": 1,\n      \"notes\": \"Sem orégano\"\n    }\n  ],\n  \"deliveryAddress\": {\n    \"street\": \"Rua das Camélias\",\n    \"number\": \"120\",\n    \"complement\": \"Apto 42B\",\n    \"neighborhood\": \"Jardim das Flores\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"zipCode\": \"01310100\",\n    \"referencePoint\": \"Próximo à padaria central\"\n  },\n  \"paymentMethod\": \"pix\",\n  \"customerNotes\": \"Tocar interfone 42B\",\n  \"customerName\": \"Guilherme Silveira\",\n  \"customerPhone\": \"11988887777\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders"]
+            },
+            "description": "Criação do pedido com validação obrigatória de idempotência UUIDv4 (suporta clientes cadastrados ou guests)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Consultar Pedido por ID com Timeline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}"]
+            },
+            "description": "Retorna o detalhamento do pedido, itens, status atual e histórico cronológico de transições."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Fila de Produção da Cozinha - KDS [Cozinha/Admin]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kitchenToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/kitchen-queue?limit=50&page=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "kitchen-queue"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "status",
+                  "value": "preparing",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Fila operacional em tempo real de pedidos em preparo ou recebidos para o Kitchen Display System."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Atualizar Status do Pedido [Cozinha/Admin]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kitchenToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"preparing\",\n  \"reason\": \"Pizzaiolo iniciou abertura de massa e colocou no forno a lenha.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}", "status"]
+            },
+            "description": "Avança o pedido na máquina de estados finitos segundo a matriz de permissões RBAC."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Cancelar Pedido com Motivo Obrigatório",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"canceled\",\n  \"reason\": \"Cliente solicitou cancelamento via telefone por motivo de imprevisto familiar.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}", "status"]
+            },
+            "description": "Cancela o pedido fornecendo obrigatoriamente a justificativa (mínimo de 3 caracteres)."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Alterar Prioridade do Pedido [KDS]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kitchenToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": true,\n  \"reason\": \"Cliente aguardando presencialmente no salão para retirada urgente\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}", "priority"]
+            },
+            "description": "Fixa o pedido com alta prioridade no topo da esteira da cozinha."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Atualizar Tempo Estimado de Entrega",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estimatedMinutes\": 50\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/estimated-time",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}", "estimated-time"]
+            },
+            "description": "Ajusta previsão de entrega em minutos e notifica o cliente via WebSocket."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Atribuir Entregador ao Pedido [Despacho]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courierId\": \"u9999999-9999-4999-8999-999999999999\",\n  \"name\": \"Carlos Eduardo (Motoboy 03)\",\n  \"phone\": \"11977778888\",\n  \"vehicle\": \"Honda CG 160 Fan - Placa ABC-1234\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/orders/{{orderId}}/courier",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "orders", "{{orderId}}", "courier"]
+            },
+            "description": "Vincula o entregador parceiro à entrega do pedido."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Pagamentos & Split Automático",
+      "item": [
+        {
+          "name": "POST Criar Cobrança Pix com Split Automático",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"paymentMethod\": \"pix\",\n  \"gateway\": \"mercadopago\",\n  \"payer\": {\n    \"name\": \"Guilherme Silveira\",\n    \"email\": \"guilherme.cliente@email.com.br\",\n    \"cpf\": \"12345678901\",\n    \"phone\": \"11988887777\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/charge",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "charge"]
+            },
+            "description": "Gera cobrança Pix com retenção imediata da taxa do SaaS, QR Code Base64 e Copia-e-Cola com 15 minutos de TTL."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Criar Cobrança Cartão de Crédito Online",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"paymentMethod\": \"credit_card\",\n  \"gateway\": \"mercadopago\",\n  \"cardToken\": \"tok_mock_pci_compliant_123456789\",\n  \"cardBrand\": \"mastercard\",\n  \"cardLast4\": \"4242\",\n  \"installments\": 1,\n  \"payer\": {\n    \"name\": \"Guilherme Silveira\",\n    \"email\": \"guilherme.cliente@email.com.br\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/charge",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "charge"]
+            },
+            "description": "Processa pagamento online com token de cartão gerado pelo SDK no frontend, aplicando split no gateway."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Criar Cobrança em Dinheiro na Entrega (com Troco)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"paymentMethod\": \"cash\",\n  \"changeFor\": 100.00\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/charge",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "charge"]
+            },
+            "description": "Registra pagamento offline em dinheiro com troco e split em fatura postergada (deferred_invoice)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Consultar Pagamento por Order ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/order/{{orderId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "order", "{{orderId}}"]
+            },
+            "description": "Recupera transação de pagamento, comprovante e valores líquidos de split associados a um pedido."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Simular Dedução de Taxa / Split SaaS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 85.50\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/simulate-fee",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "simulate-fee"]
+            },
+            "description": "Calcula a fatia retida da plataforma SaaS e o valor líquido repassado à pizzaria para qualquer valor informado."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Consultar Configurações de Pagamento do Tenant [Admin]",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "settings"]
+            },
+            "description": "Retorna credenciais de gateway mascaradas e regras tarifárias ativas do lojista."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Atualizar Configurações de Pagamento e Split [Admin]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-Slug",
+                "value": "{{tenantSlug}}",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"saasFeeType\": \"hybrid\",\n  \"saasFeeFixed\": 0.50,\n  \"saasFeePercent\": 0.015,\n  \"paymentGatewayPreferred\": \"mercadopago\",\n  \"mpPublicKey\": \"TEST-APP-USR-PUBLIC-KEY-EXEMPLO\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "settings"]
+            },
+            "description": "Configura plano de split (fixed, percentage ou hybrid) e chaves dos gateways de pagamento."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Webhooks dos Gateways de Pagamento",
+      "item": [
+        {
+          "name": "POST Webhook Mercado Pago (Notificação de Pagamento Aprovado)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-signature",
+                "value": "ts=1710000000,v1=mock_valid_hmac_signature_here",
+                "description": "Assinatura HMAC calculada pelo Mercado Pago para integridade do payload"
+              },
+              {
+                "key": "x-request-id",
+                "value": "d7a44b91-49b8-4c74-9f89-c8c381d643d9",
+                "description": "Identificador da requisição gerado pelo gateway"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"payment.updated\",\n  \"api_version\": \"v1\",\n  \"data\": {\n    \"id\": \"9876543210\",\n    \"status\": \"approved\",\n    \"external_reference\": \"{{orderId}}\"\n  },\n  \"date_created\": \"2026-10-02T19:00:00Z\",\n  \"id\": 12345678,\n  \"live_mode\": false,\n  \"type\": \"payment\",\n  \"user_id\": \"1234567\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/webhook/mercadopago?data.id=9876543210&type=payment",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "webhook", "mercadopago"],
+              "query": [
+                {
+                  "key": "data.id",
+                  "value": "9876543210"
+                },
+                {
+                  "key": "type",
+                  "value": "payment"
+                }
+              ]
+            },
+            "description": "Endpoint público que recebe notificações de confirmação de pagamento do Mercado Pago e avança o pedido para 'received'."
+          },
+          "response": []
+        },
+        {
+          "name": "POST Webhook Stripe Connect (Checkout Session Completed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "stripe-signature",
+                "value": "t=1710000000,v1=mock_stripe_hmac_signature_here",
+                "description": "Assinatura Stripe do timestamp e corpo da requisição"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_test_webhook_stripe_123456\",\n  \"object\": \"event\",\n  \"type\": \"payment_intent.succeeded\",\n  \"data\": {\n    \"object\": {\n      \"id\": \"pi_stripe_test_123456\",\n      \"status\": \"succeeded\",\n      \"metadata\": {\n        \"order_id\": \"{{orderId}}\",\n        \"tenant_id\": \"{{tenantId}}\"\n      }\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/payments/webhook/stripe",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "payments", "webhook", "stripe"]
+            },
+            "description": "Endpoint público que recebe eventos da Stripe Connect com proteção anti-replay e idempotência."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

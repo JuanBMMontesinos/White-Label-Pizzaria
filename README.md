@@ -9,9 +9,10 @@
 ```mermaid
 graph TD
     subgraph Apps ["Aplicações (apps/)"]
+        BackendApi["backend-api (Port 3001)<br>API REST Fastify v4 & WebSockets"]
         WebClient["web-client (Port 3000)<br>App Web do Consumidor"]
-        WebPizzaria["web-pizzaria (Port 3001)<br>Gestão de Cozinha & Forno"]
-        Admin["backoffice-admin (Port 3002)<br>Superadmin & Franquias"]
+        WebPizzaria["web-pizzaria (Port 3002)<br>Gestão de Cozinha & Forno"]
+        Admin["backoffice-admin (Port 3003)<br>Superadmin & Franquias"]
     end
 
     subgraph Packages ["Pacotes Compartilhados (packages/)"]
@@ -26,6 +27,10 @@ graph TD
         RedisLocal["Redis 7 (Cache & Rate Limit)"]
         Workflows[".github/workflows<br>CI, SAST & Supabase Verify"]
     end
+
+    BackendApi --> Contracts
+    BackendApi --> Database
+    BackendApi --> Security
 
     WebClient --> Tokens
     WebClient --> Contracts
@@ -59,6 +64,7 @@ graph TD
 ├── .husky/
 │   └── pre-commit                 # Git hook acionando lint-staged
 ├── apps/
+│   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Webhooks)
 │   ├── web-client/                # Portal Web do Cliente (Next.js 14+)
 │   ├── web-pizzaria/              # Portal Operacional da Pizzaria / Cozinha (Next.js 14+)
 │   └── backoffice-admin/          # Painel Superadmin e Franquias (Next.js 14+)
@@ -68,6 +74,15 @@ graph TD
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── docs/
+│   ├── backend/
+│   │   ├── architecture.md        # Arquitetura modular, injeção de dependências e HTTP lifecycle
+│   │   ├── order-state-machine.md # Diagrama de estados FSM, regras RBAC e SLA de pedidos
+│   │   └── api-collection.json    # Coleção Postman/Insomnia/Bruno completa para testes
+│   ├── payments/
+│   │   └── split-payment-guide.md # Manual de Split Automático, onboarding OAuth e Webhooks
+│   ├── api-guidelines.md          # Diretrizes de API e padrão RFC 7807
+│   ├── security-architecture.md   # Arquitetura de segurança, RLS e conformidade
+│   ├── database-dictionary.md     # Dicionário do banco de dados e modelos
 │   └── design-system.md           # Especificação completa da identidade visual
 ├── infrastructure/
 │   ├── docker-compose.yml         # Serviços auxiliares locais (Redis 7, Mailpit)
