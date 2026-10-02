@@ -5,6 +5,7 @@ import {
   PositiveMoneySchema,
   NonNegativeMoneySchema,
 } from './common.js';
+import { CrustTypeSchema } from './enums.js';
 
 /**
  * Cadastro e Atualização de Categoria do Cardápio
@@ -144,6 +145,20 @@ export const FlavorAvailabilitySchema = z.object({
   active: z.boolean({ required_error: 'Defina o status ativo (true/false) do sabor' }),
 });
 
+export const PizzaPricingModelSchema = z.enum(['highest', 'weighted_average'], {
+  errorMap: () => ({
+    message: 'Modelo de cálculo de preço de pizza inválido. Use "highest" ou "weighted_average".',
+  }),
+});
+export type PizzaPricingModel = z.infer<typeof PizzaPricingModelSchema>;
+
+export const CrustOptionSchema = z.object({
+  type: CrustTypeSchema,
+  name: z.string(),
+  additionalPrice: NonNegativeMoneySchema.default(0),
+});
+export type CrustOption = z.infer<typeof CrustOptionSchema>;
+
 /**
  * Resposta Agrupada do Cardápio Completo (Público Web Client e Mobile)
  */
@@ -168,4 +183,6 @@ export const PublicMenuResponseSchema = z.object({
   categories: z.array(PublicMenuCategorySchema),
   pizzaSizes: z.array(PizzaSizeResponseSchema),
   pizzaFlavors: z.array(PizzaFlavorResponseSchema),
+  crusts: z.array(CrustOptionSchema).default([]),
+  pricingModel: PizzaPricingModelSchema.default('highest'),
 });

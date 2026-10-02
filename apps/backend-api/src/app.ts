@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import sensible from '@fastify/sensible';
+import multipart from '@fastify/multipart';
 import { logger } from './lib/logger.js';
 import { corsOptions, helmetOptions } from './middlewares/security.js';
 import { rateLimitOptions } from './middlewares/rate-limit.js';
@@ -42,6 +43,15 @@ export async function buildApp() {
 
   // Sensible HTTP utilities
   await app.register(sensible);
+
+  // File Uploads (Multipart/Form-Data) - Max 2MB per file
+  await app.register(multipart, {
+    limits: {
+      fileSize: 2 * 1024 * 1024,
+      files: 1,
+    },
+    attachFieldsToBody: false,
+  });
 
   // PreHandler Hook: Automatic Multi-Tenant Context Resolution
   app.addHook('preHandler', tenantResolver);

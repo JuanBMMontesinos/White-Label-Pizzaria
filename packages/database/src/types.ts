@@ -144,6 +144,7 @@ export interface Database {
           image_url: string | null;
           is_pizza: boolean;
           active: boolean;
+          base_price?: number;
           created_at: string;
           updated_at: string;
         };
@@ -156,6 +157,7 @@ export interface Database {
           image_url?: string | null;
           is_pizza?: boolean;
           active?: boolean;
+          base_price?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -168,6 +170,7 @@ export interface Database {
           image_url?: string | null;
           is_pizza?: boolean;
           active?: boolean;
+          base_price?: number;
           updated_at?: string;
         };
         Relationships: [];

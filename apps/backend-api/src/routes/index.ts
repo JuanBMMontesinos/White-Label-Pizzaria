@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { healthRoutes } from './health.routes.js';
 import { tenantRoutes } from './tenant.routes.js';
 import { authRoutes } from './auth.routes.js';
+import { catalogRoutes } from '../modules/catalog/routes/catalog.routes.js';
 
 export const registerRoutes: FastifyPluginAsync = async (app) => {
   // Healthcheck & Metrics
@@ -13,6 +14,7 @@ export const registerRoutes: FastifyPluginAsync = async (app) => {
       await v1.register(tenantRoutes, { prefix: '/tenants' });
       await v1.register(tenantRoutes, { prefix: '/tenant' });
       await v1.register(authRoutes, { prefix: '/auth' });
+      await v1.register(catalogRoutes, { prefix: '/catalog' });
     },
     { prefix: '/api/v1' },
   );
