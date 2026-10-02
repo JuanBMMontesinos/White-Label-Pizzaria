@@ -14,10 +14,10 @@ import type {
   OrderStatusHistoryRecord,
 } from '../src/modules/orders/repositories/order.repository.js';
 import type { OrderStatus, UserRole } from '@pizzaria/api-contracts';
-import type { FastifyInstance } from 'fastify';
+import type { AppInstance } from '../src/app.js';
 
 describe('Order Engine, Validação de Horários e Máquina de Estados', () => {
-  let app: FastifyInstance;
+  let app: AppInstance;
 
   // In-memory test store for orders
   const inMemoryOrders = new Map<string, DetailedOrder>();
