@@ -13,3 +13,46 @@ body {
   color: var(--color-text-main);
   font-family: var(--font-body);
 }
+
+/* =============================================================================
+   THERMAL PRINTING FORMATTING (ESC/POS 80mm & 58mm)
+   Hides navigation, dashboard chrome and browser headers, producing crisp receipts
+   ============================================================================= */
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  html,
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: 'Courier New', Courier, monospace !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide everything except the thermal receipt element */
+  header,
+  nav,
+  aside,
+  button,
+  main > *:not(#thermal-ticket-print-mount),
+  .print\:hidden {
+    display: none !important;
+  }
+
+  #thermal-ticket-print-mount {
+    display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    padding: 6px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
