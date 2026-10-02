@@ -7,11 +7,13 @@
   "main": "./dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "type-check": "tsc --noEmit",
     "lint": "eslint src/",
-    "test": "node --import tsx --test test/**/*.test.ts",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
     "test:realtime": "tsx tests/realtime-sim.ts"
   },
   "dependencies": {
@@ -32,8 +34,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
+    "@vitest/coverage-v8": "^5.0.3",
     "pino-pretty": "^13.0.0",
+    "testcontainers": "^12.2.0",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "vitest": "^5.0.3"
   }
 }

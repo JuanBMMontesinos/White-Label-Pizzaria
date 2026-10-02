@@ -12,7 +12,7 @@ import {
   UUID_V4_REGEX,
 } from '../schemas/order.schemas.js';
 import { orderService } from '../services/order.service.js';
-import { BadRequestError } from '../../../lib/errors.js';
+import { BadRequestError, ForbiddenError } from '../../../lib/errors.js';
 import { extractBearerToken } from '../../../middlewares/auth-guard.js';
 import { authService } from '../../../services/auth.service.js';
 
@@ -87,8 +87,11 @@ export class OrderController {
       if (token) {
         try {
           req.user = await authService.authenticateAndAuthorize(token, tenantId);
-        } catch {
-          // Ignore
+        } catch (err) {
+          if (err instanceof ForbiddenError) {
+            throw err;
+          }
+          // Non-forbidden auth errors fallback to guest flow
         }
       }
     }
