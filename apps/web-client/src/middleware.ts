@@ -1,41 +1,58 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { handleSecurityMiddleware } from '@pizzaria/security/middleware';
+import { createMiddlewareClient } from './lib/supabase/middleware';
+import { resolveTenant } from './lib/tenant';
 
 /**
- * Enterprise DevSecOps Next.js Middleware.
+ * Enterprise DevSecOps & Multi-Tenant Middleware for Web-Client.
  * Enforces:
- * - Content-Security-Policy (Strict CSP with per-request cryptographic nonce)
- * - Strict-Transport-Security (HSTS max-age=63072000)
- * - X-Frame-Options: DENY (Clickjacking defense)
- * - X-Content-Type-Options: nosniff (MIME-sniffing defense)
- * - Referrer-Policy: strict-origin-when-cross-origin
- * - Rate Limiting per IP & Tenant (max 10 req/min on /checkout and /api/orders)
+ * - Content-Security-Policy with cryptographic nonce
+ * - Strict OWASP headers (X-Content-Type-Options, X-Frame-Options: DENY, HSTS)
+ * - Rate limiting per IP and Tenant
+ * - Multi-tenant resolution via subdomain or header
+ * - Supabase SSR session synchronization with HttpOnly, SameSite=Lax cookies
  */
 export async function middleware(request: NextRequest) {
+  // 1. Run security middleware (rate limiting, CSP nonce, base headers)
   const { responseHeaders, requestHeaders, blockedResponse } =
     await handleSecurityMiddleware(request);
 
-  // If rate limit exceeded or request blocked by security policy, return HTTP 429 / 403
   if (blockedResponse) {
     return blockedResponse;
   }
 
-  // Propagate cryptographic nonce and CSP to Server Components via request headers
+  // 2. Resolve Multi-Tenant context
+  const tenant = resolveTenant(request);
+
+  // 3. Prepare forward headers
   const forwardHeaders = new Headers(request.headers);
   for (const [key, value] of Object.entries(requestHeaders)) {
     forwardHeaders.set(key, value);
   }
 
-  const response = NextResponse.next({
+  forwardHeaders.set('x-tenant-slug', tenant.slug);
+  if (tenant.id) {
+    forwardHeaders.set('x-tenant-id', tenant.id);
+  }
+  forwardHeaders.set('x-tenant-source', tenant.source);
+
+  // 4. Initialize Next.js response with forward headers
+  const initialResponse = NextResponse.next({
     request: {
       headers: forwardHeaders,
     },
   });
 
-  // Attach standardized OWASP & rate limiting response headers
+  // Attach standard security & rate limiting response headers
   for (const [key, value] of Object.entries(responseHeaders)) {
-    response.headers.set(key, value);
+    initialResponse.headers.set(key, value);
   }
+
+  initialResponse.headers.set('x-tenant-slug', tenant.slug);
+
+  // 5. Initialize Supabase SSR client to refresh session cookies
+  const { supabase, response } = createMiddlewareClient(request, initialResponse);
+  await supabase.auth.getUser();
 
   return response;
 }

@@ -2,6 +2,7 @@
   "name": "@pizzaria/backoffice-admin",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Backoffice Superadmin & Franchise Management Dashboard (Next.js)",
   "scripts": {
     "dev": "next dev --port 3002",
@@ -16,6 +17,9 @@
     "@pizzaria/database": "workspace:*",
     "@pizzaria/design-tokens": "workspace:*",
     "@pizzaria/security": "workspace:*",
+    "@pizzaria/ui": "workspace:*",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.117.2",
     "next": "^15.5.27",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

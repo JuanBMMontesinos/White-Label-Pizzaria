@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { handleSecurityMiddleware } from '@pizzaria/security/middleware';
 import { RATE_LIMIT_RULES } from '@pizzaria/security/rate-limit';
+import { createMiddlewareClient } from './lib/supabase/middleware';
 
 /**
- * Security Middleware for Superadmin & Franchise Backoffice.
+ * Enterprise DevSecOps & Superadmin-Only RBAC Middleware.
+ * Strictly blocks any user who does not hold the global 'superadmin' role.
  */
 export async function middleware(request: NextRequest) {
+  // 1. DevSecOps Security Checks & Rate Limiting
   const { responseHeaders, requestHeaders, blockedResponse } = await handleSecurityMiddleware(
     request,
     {
@@ -26,20 +29,72 @@ export async function middleware(request: NextRequest) {
     return blockedResponse;
   }
 
+  // 2. Prepare forward headers
   const forwardHeaders = new Headers(request.headers);
   for (const [key, value] of Object.entries(requestHeaders)) {
     forwardHeaders.set(key, value);
   }
 
-  const response = NextResponse.next({
+  const initialResponse = NextResponse.next({
     request: {
       headers: forwardHeaders,
     },
   });
 
   for (const [key, value] of Object.entries(responseHeaders)) {
-    response.headers.set(key, value);
+    initialResponse.headers.set(key, value);
   }
+
+  // 3. Supabase SSR Session Refresh & Authentication
+  const { supabase, response } = createMiddlewareClient(request, initialResponse);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const pathname = request.nextUrl.pathname;
+  const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
+
+  if (isAuthRoute) {
+    // If authenticated user with superadmin role visits login, redirect to dashboard
+    if (user) {
+      const userRole =
+        (user.app_metadata?.['role'] as string | undefined) ||
+        (user.user_metadata?.['role'] as string | undefined);
+      if (userRole === 'superadmin') {
+        return NextResponse.redirect(new URL('/', request.url));
+      }
+    }
+    return response;
+  }
+
+  // All other routes require strictly 'superadmin' role
+  if (!user) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('redirectTo', pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  let userRole: string | undefined =
+    (user.app_metadata?.['role'] as string | undefined) ||
+    (user.user_metadata?.['role'] as string | undefined);
+
+  if (!userRole) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
+    userRole = profile?.role;
+  }
+
+  if (userRole !== 'superadmin') {
+    const unauthorizedUrl = new URL('/login', request.url);
+    unauthorizedUrl.searchParams.set('error', 'unauthorized_superadmin');
+    return NextResponse.redirect(unauthorizedUrl);
+  }
+
+  forwardHeaders.set('x-user-id', user.id);
+  forwardHeaders.set('x-user-role', 'superadmin');
 
   return response;
 }
