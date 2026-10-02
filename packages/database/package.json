@@ -27,7 +27,7 @@
     "db:reset": "supabase db reset"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1"
+    "@supabase/supabase-js": "^2.117.2"
   },
   "devDependencies": {
     "typescript": "^5.8.2"

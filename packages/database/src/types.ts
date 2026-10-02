@@ -42,6 +42,7 @@ export interface Database {
           plan?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       tenant_settings: {
         Row: {
@@ -73,6 +74,7 @@ export interface Database {
           open_hours_json?: Json;
           updated_at?: string;
         };
+        Relationships: [];
       };
       profiles: {
         Row: {
@@ -101,6 +103,7 @@ export interface Database {
           role?: UserRole;
           updated_at?: string;
         };
+        Relationships: [];
       };
       categories: {
         Row: {
@@ -129,6 +132,7 @@ export interface Database {
           active?: boolean;
           updated_at?: string;
         };
+        Relationships: [];
       };
       products: {
         Row: {
@@ -166,6 +170,7 @@ export interface Database {
           active?: boolean;
           updated_at?: string;
         };
+        Relationships: [];
       };
       pizza_sizes: {
         Row: {
@@ -200,6 +205,7 @@ export interface Database {
           active?: boolean;
           updated_at?: string;
         };
+        Relationships: [];
       };
       pizza_flavors: {
         Row: {
@@ -228,6 +234,7 @@ export interface Database {
           active?: boolean;
           updated_at?: string;
         };
+        Relationships: [];
       };
       orders: {
         Row: {
@@ -268,6 +275,7 @@ export interface Database {
           delivery_address_json?: Json;
           updated_at?: string;
         };
+        Relationships: [];
       };
       order_items: {
         Row: {
@@ -305,6 +313,7 @@ export interface Database {
           unit_price?: number;
           subtotal?: number;
         };
+        Relationships: [];
       };
       order_status_history: {
         Row: {
@@ -333,6 +342,7 @@ export interface Database {
           to_status?: OrderStatus;
           changed_by?: string | null;
         };
+        Relationships: [];
       };
       audit_logs: {
         Row: {
@@ -365,6 +375,7 @@ export interface Database {
           ip_address?: string | null;
           timestamp?: string;
         };
+        Relationships: [];
       };
     };
     Views: {
@@ -389,6 +400,9 @@ export interface Database {
       order_status: OrderStatus;
       payment_method: PaymentMethod;
       payment_status: PaymentStatus;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
     };
   };
 }

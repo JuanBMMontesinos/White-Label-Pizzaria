@@ -25,6 +25,8 @@ export function createBrowserClient(
   });
 }
 
+export { createClient, SupabaseClient } from '@supabase/supabase-js';
+
 /**
  * Creates an elevated Server/Admin Supabase client using Service Role Key
  * NEVER expose this client to the browser/client-side bundles!
@@ -41,6 +43,34 @@ export function createAdminClient(
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+    },
+  });
+}
+
+/**
+ * Creates an RLS-compliant Supabase Client for an authenticated request using JWT.
+ * Ensures PostgreSQL RLS policies evaluate auth.uid() matching the user.
+ */
+export function createAuthenticatedClient(
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  jwt?: string,
+): TypedSupabaseClient {
+  const headers: Record<string, string> = {};
+
+  if (jwt) {
+    const cleanToken = jwt.startsWith('Bearer ') ? jwt.slice(7).trim() : jwt.trim();
+    headers['Authorization'] = `Bearer ${cleanToken}`;
+  }
+
+  return createClient<Database>(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      headers,
     },
   });
 }
