@@ -35,6 +35,17 @@ const EnvSchema = z.object({
 
   // Redis (opcional, com fallback para memória local)
   REDIS_URL: z.string().url().optional().or(z.literal('')),
+
+  // Payment Gateways & Webhooks
+  PAYMENT_WEBHOOK_SECRET: z.string().default('whsec_dummy_webhook_secret_key'),
+  MERCADO_PAGO_ACCESS_TOKEN: z.string().optional().default(''),
+  MERCADO_PAGO_WEBHOOK_SECRET: z.string().default('mp_whsec_dummy_secret_key'),
+  STRIPE_SECRET_KEY: z.string().optional().default(''),
+  STRIPE_WEBHOOK_SECRET: z.string().default('whsec_stripe_dummy_secret_key'),
+  PLATFORM_ENCRYPTION_KEY: z
+    .string()
+    .min(32, 'PLATFORM_ENCRYPTION_KEY deve ter no mínimo 32 caracteres')
+    .default('aes_platform_encryption_key_32c!'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
