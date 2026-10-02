@@ -16,6 +16,15 @@ export interface OrderRecord {
   customer_phone: string | null;
   idempotency_key: string | null;
   customer_notes: string | null;
+  order_number?: string | null;
+  priority?: boolean;
+  priority_reason?: string | null;
+  estimated_delivery_minutes?: number | null;
+  estimated_delivery_at?: string | null;
+  courier_id?: string | null;
+  courier_name?: string | null;
+  courier_phone?: string | null;
+  courier_vehicle?: string | null;
   status: OrderStatus;
   total_amount: number;
   delivery_fee: number;
@@ -84,6 +93,7 @@ export interface IOrderRepository {
     customerPhone?: string | null;
     idempotencyKey?: string | null;
     customerNotes?: string | null;
+    orderNumber?: string | null;
     status: OrderStatus;
     totalAmount: number;
     deliveryFee: number;
@@ -100,6 +110,18 @@ export interface IOrderRepository {
     changedBy: string | null,
     reason?: string | null,
   ): Promise<{ previousStatus: OrderStatus; newStatus: OrderStatus; updatedAt: string }>;
+  updateOrderPriority(
+    tenantId: string,
+    orderId: string,
+    priority: boolean,
+    reason?: string | null,
+  ): Promise<DetailedOrder>;
+  updateEstimatedTime(tenantId: string, orderId: string, minutes: number): Promise<DetailedOrder>;
+  assignCourier(
+    tenantId: string,
+    orderId: string,
+    courier: { courierId?: string; name: string; phone?: string; vehicle?: string },
+  ): Promise<DetailedOrder>;
   getKitchenQueue(tenantId: string, statuses?: OrderStatus[]): Promise<DetailedOrder[]>;
 }
 
@@ -314,6 +336,7 @@ export class OrderRepository implements IOrderRepository {
     customerPhone?: string | null;
     idempotencyKey?: string | null;
     customerNotes?: string | null;
+    orderNumber?: string | null;
     status: OrderStatus;
     totalAmount: number;
     deliveryFee: number;
@@ -323,6 +346,10 @@ export class OrderRepository implements IOrderRepository {
     items: RecalculatedOrderItem[];
     actorId?: string | null;
   }): Promise<DetailedOrder> {
+    const orderNumber =
+      params.orderNumber ??
+      `#${(params.idempotencyKey ?? Math.random().toString(36).substring(2, 8)).slice(0, 6).toUpperCase()}`;
+
     const { data: newOrder, error: orderError } = await supabaseAdmin
       .from('orders')
       .insert({
@@ -332,6 +359,9 @@ export class OrderRepository implements IOrderRepository {
         customer_phone: params.customerPhone ?? null,
         idempotency_key: params.idempotencyKey ?? null,
         customer_notes: params.customerNotes ?? null,
+        order_number: orderNumber,
+        priority: false,
+        estimated_delivery_minutes: 35,
         status: params.status,
         total_amount: params.totalAmount,
         delivery_fee: params.deliveryFee,
@@ -471,6 +501,96 @@ export class OrderRepository implements IOrderRepository {
       newStatus,
       updatedAt,
     };
+  }
+
+  public async updateOrderPriority(
+    tenantId: string,
+    orderId: string,
+    priority: boolean,
+    reason?: string | null,
+  ): Promise<DetailedOrder> {
+    const updatedAt = new Date().toISOString();
+    const { error } = await supabaseAdmin
+      .from('orders')
+      .update({
+        priority,
+        priority_reason: reason ?? null,
+        updated_at: updatedAt,
+      })
+      .eq('tenant_id', tenantId)
+      .eq('id', orderId);
+
+    if (error) {
+      throw new Error(`Erro ao atualizar prioridade do pedido: ${error.message}`);
+    }
+
+    const detailed = await this.findOrderById(tenantId, orderId);
+    if (!detailed) {
+      throw new Error(`Pedido com ID '${orderId}' não encontrado após atualização.`);
+    }
+
+    return detailed;
+  }
+
+  public async updateEstimatedTime(
+    tenantId: string,
+    orderId: string,
+    minutes: number,
+  ): Promise<DetailedOrder> {
+    const updatedAt = new Date().toISOString();
+    const estimatedDeliveryAt = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+
+    const { error } = await supabaseAdmin
+      .from('orders')
+      .update({
+        estimated_delivery_minutes: minutes,
+        estimated_delivery_at: estimatedDeliveryAt,
+        updated_at: updatedAt,
+      })
+      .eq('tenant_id', tenantId)
+      .eq('id', orderId);
+
+    if (error) {
+      throw new Error(`Erro ao atualizar estimativa de tempo do pedido: ${error.message}`);
+    }
+
+    const detailed = await this.findOrderById(tenantId, orderId);
+    if (!detailed) {
+      throw new Error(`Pedido com ID '${orderId}' não encontrado após atualização.`);
+    }
+
+    return detailed;
+  }
+
+  public async assignCourier(
+    tenantId: string,
+    orderId: string,
+    courier: { courierId?: string; name: string; phone?: string; vehicle?: string },
+  ): Promise<DetailedOrder> {
+    const updatedAt = new Date().toISOString();
+
+    const { error } = await supabaseAdmin
+      .from('orders')
+      .update({
+        courier_id: courier.courierId ?? null,
+        courier_name: courier.name,
+        courier_phone: courier.phone ?? null,
+        courier_vehicle: courier.vehicle ?? null,
+        updated_at: updatedAt,
+      })
+      .eq('tenant_id', tenantId)
+      .eq('id', orderId);
+
+    if (error) {
+      throw new Error(`Erro ao atribuir entregador ao pedido: ${error.message}`);
+    }
+
+    const detailed = await this.findOrderById(tenantId, orderId);
+    if (!detailed) {
+      throw new Error(`Pedido com ID '${orderId}' não encontrado após atualização.`);
+    }
+
+    return detailed;
   }
 
   public async getKitchenQueue(

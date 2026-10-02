@@ -5,6 +5,9 @@ import {
   CalculateFreightSchema,
   SimulateOrderSchema,
   OrderStatusSchema,
+  UpdateOrderPrioritySchema,
+  UpdateEstimatedTimeSchema,
+  AssignCourierSchema,
 } from '@pizzaria/api-contracts';
 
 export {
@@ -13,6 +16,9 @@ export {
   CalculateFreightSchema,
   SimulateOrderSchema,
   OrderStatusSchema,
+  UpdateOrderPrioritySchema,
+  UpdateEstimatedTimeSchema,
+  AssignCourierSchema,
 };
 
 export const OrderIdParamSchema = z.object({

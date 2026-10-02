@@ -42,6 +42,28 @@ export class RealtimeEventsService implements IRealtimeEventsService {
         event: event.event,
         payload: event,
       });
+
+      // Also publish to standard KDS channel tenant:{tenant_id}:kds
+      const kdsChannel = supabaseAdmin.channel(`tenant:${event.tenantId}:kds`);
+      await kdsChannel.send({
+        type: 'broadcast',
+        event: 'NEW_ORDER',
+        payload: {
+          orderId: event.orderId,
+          orderNumber: `#${event.orderId.slice(0, 6).toUpperCase()}`,
+          tenantId: event.tenantId,
+          status: event.status,
+          priority: false,
+          priorityReason: null,
+          customerName: null,
+          customerNotes: null,
+          simplifiedAddress: null,
+          items: [],
+          cancellationReason: null,
+          createdAt: event.timestamp,
+          updatedAt: event.timestamp,
+        },
+      });
     } catch (err) {
       // Non-blocking error logging for resilience
       logger.warn(

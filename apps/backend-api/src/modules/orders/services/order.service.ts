@@ -32,6 +32,9 @@ import {
 import type { AuthUserContext } from '../../../types/auth.js';
 import { UUID_V4_REGEX } from '../schemas/order.schemas.js';
 
+import type { IRealtimeService } from '../../../services/realtime.service.js';
+import { realtimeService } from '../../../services/realtime.service.js';
+
 export interface IOrderService {
   createOrder(params: {
     tenantId: string;
@@ -53,6 +56,28 @@ export interface IOrderService {
     user: AuthUserContext;
   }): Promise<UpdateOrderStatusResponse>;
 
+  updateOrderPriority(params: {
+    tenantId: string;
+    orderId: string;
+    priority: boolean;
+    reason?: string;
+    user: AuthUserContext;
+  }): Promise<OrderResponse>;
+
+  updateEstimatedTime(params: {
+    tenantId: string;
+    orderId: string;
+    estimatedMinutes: number;
+    user: AuthUserContext;
+  }): Promise<OrderResponse>;
+
+  assignCourier(params: {
+    tenantId: string;
+    orderId: string;
+    courier: { courierId?: string; name: string; phone?: string; vehicle?: string };
+    user: AuthUserContext;
+  }): Promise<OrderResponse>;
+
   getKitchenQueue(params: {
     tenantId: string;
     statusFilter?: OrderStatus;
@@ -72,15 +97,18 @@ export interface IOrderService {
 export class OrderService implements IOrderService {
   private repository: IOrderRepository;
   private idempotencyValidator: IdempotencyValidator;
+  private realtime: IRealtimeService;
 
   constructor(
     repository: IOrderRepository = orderRepository,
     idempotencyValidator: IdempotencyValidator = new IdempotencyValidator(
       new InMemoryIdempotencyStorage(),
     ),
+    realtime: IRealtimeService = realtimeService,
   ) {
     this.repository = repository;
     this.idempotencyValidator = idempotencyValidator;
+    this.realtime = realtime;
   }
 
   public async createOrder(params: {
@@ -253,6 +281,24 @@ export class OrderService implements IOrderService {
       actorId: user?.id,
     });
 
+    // 9. Realtime Event Publishing (Instant Sync for KDS and Tracking)
+    if (initialStatus === 'received') {
+      const kdsPayload = this.realtime.sanitizeKdsPayload(createdDetailedOrder);
+      await this.realtime.publishToKds(tenantId, 'NEW_ORDER', kdsPayload);
+    }
+    const trackingPayload = this.realtime.sanitizeTrackingPayload(createdDetailedOrder, {
+      previousStatus: null,
+      statusReason:
+        initialStatus === 'received'
+          ? 'Pedido recebido com sucesso na cozinha'
+          : 'Aguardando confirmação do pagamento',
+    });
+    await this.realtime.publishToTracking(
+      createdDetailedOrder.order.id,
+      'STATUS_CHANGED',
+      trackingPayload,
+    );
+
     return this.formatCreateOrderResponse(createdDetailedOrder);
   }
 
@@ -332,12 +378,108 @@ export class OrderService implements IOrderService {
       payload.reason,
     );
 
+    // Realtime Events Dispatching
+    const updatedDetailed = await this.repository.findOrderById(tenantId, orderId);
+    if (updatedDetailed) {
+      // 1. Canal Rastreio do Cliente: order:{order_id}:tracking recebe STATUS_CHANGED
+      const trackingPayload = this.realtime.sanitizeTrackingPayload(updatedDetailed, {
+        previousStatus: result.previousStatus,
+        statusReason: payload.reason ?? null,
+      });
+      await this.realtime.publishToTracking(orderId, 'STATUS_CHANGED', trackingPayload);
+
+      // 2. Canal Cozinha/KDS: tenant:{tenant_id}:kds
+      if (payload.status === 'canceled') {
+        const kdsPayload = this.realtime.sanitizeKdsPayload(updatedDetailed, {
+          cancellationReason: payload.reason ?? 'Cancelado pelo estabelecimento',
+        });
+        await this.realtime.publishToKds(tenantId, 'ORDER_CANCELLED', kdsPayload);
+      } else if (payload.status === 'confirmed' || payload.status === 'received') {
+        const kdsPayload = this.realtime.sanitizeKdsPayload(updatedDetailed);
+        await this.realtime.publishToKds(tenantId, 'NEW_ORDER', kdsPayload);
+      }
+    }
+
     return {
       orderId,
       previousStatus: result.previousStatus,
       newStatus: result.newStatus,
       updatedAt: result.updatedAt,
     };
+  }
+
+  public async updateOrderPriority(params: {
+    tenantId: string;
+    orderId: string;
+    priority: boolean;
+    reason?: string;
+    user: AuthUserContext;
+  }): Promise<OrderResponse> {
+    const { tenantId, orderId, priority, reason, user } = params;
+
+    if (user.role !== 'superadmin' && user.tenantId !== tenantId) {
+      throw new ForbiddenError(
+        'Acesso negado: o usuário não pertence ao estabelecimento deste pedido.',
+        'UNAUTHORIZED_TENANT_ACCESS',
+      );
+    }
+
+    const updated = await this.repository.updateOrderPriority(tenantId, orderId, priority, reason);
+    const kdsPayload = this.realtime.sanitizeKdsPayload(updated, {
+      priority,
+      priorityReason: reason ?? null,
+    });
+    await this.realtime.publishToKds(tenantId, 'ORDER_PRIORITY', kdsPayload);
+
+    return this.formatOrderResponse(updated);
+  }
+
+  public async updateEstimatedTime(params: {
+    tenantId: string;
+    orderId: string;
+    estimatedMinutes: number;
+    user: AuthUserContext;
+  }): Promise<OrderResponse> {
+    const { tenantId, orderId, estimatedMinutes, user } = params;
+
+    if (user.role !== 'superadmin' && user.tenantId !== tenantId) {
+      throw new ForbiddenError(
+        'Acesso negado: o usuário não pertence ao estabelecimento deste pedido.',
+        'UNAUTHORIZED_TENANT_ACCESS',
+      );
+    }
+
+    const updated = await this.repository.updateEstimatedTime(tenantId, orderId, estimatedMinutes);
+    const trackingPayload = this.realtime.sanitizeTrackingPayload(updated, {
+      estimatedMinutes,
+    });
+    await this.realtime.publishToTracking(orderId, 'ESTIMATED_TIME_UPDATED', trackingPayload);
+
+    return this.formatOrderResponse(updated);
+  }
+
+  public async assignCourier(params: {
+    tenantId: string;
+    orderId: string;
+    courier: { courierId?: string; name: string; phone?: string; vehicle?: string };
+    user: AuthUserContext;
+  }): Promise<OrderResponse> {
+    const { tenantId, orderId, courier, user } = params;
+
+    if (user.role !== 'superadmin' && user.tenantId !== tenantId) {
+      throw new ForbiddenError(
+        'Acesso negado: o usuário não pertence ao estabelecimento deste pedido.',
+        'UNAUTHORIZED_TENANT_ACCESS',
+      );
+    }
+
+    const updated = await this.repository.assignCourier(tenantId, orderId, courier);
+    const trackingPayload = this.realtime.sanitizeTrackingPayload(updated, {
+      courier,
+    });
+    await this.realtime.publishToTracking(orderId, 'COURIER_ASSIGNED', trackingPayload);
+
+    return this.formatOrderResponse(updated);
   }
 
   public async getKitchenQueue(params: {

@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "type-check": "tsc --noEmit",
     "lint": "eslint src/",
-    "test": "node --import tsx --test test/**/*.test.ts"
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "test:realtime": "tsx tests/realtime-sim.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",

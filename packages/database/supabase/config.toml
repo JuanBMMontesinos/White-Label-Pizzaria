@@ -26,3 +26,8 @@ enable_signup = true
 
 [analytics]
 enabled = false
+
+[realtime]
+enabled = true
+ip_version = "v4"
+

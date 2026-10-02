@@ -6,6 +6,9 @@ import {
   SimulateOrderSchema,
   OrderIdParamSchema,
   KitchenQueueQuerySchema,
+  UpdateOrderPrioritySchema,
+  UpdateEstimatedTimeSchema,
+  AssignCourierSchema,
   UUID_V4_REGEX,
 } from '../schemas/order.schemas.js';
 import { orderService } from '../services/order.service.js';
@@ -120,6 +123,85 @@ export class OrderController {
       tenantId,
       orderId,
       payload: validatedBody,
+      user: req.user,
+    });
+
+    reply.status(200).send(updated);
+  }
+
+  /**
+   * PATCH /api/v1/orders/:id/priority
+   * Marks or unmarks order priority for KDS.
+   */
+  public async updateOrderPriority(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+    if (!req.user) {
+      throw new BadRequestError('Autenticação necessária.');
+    }
+
+    const { id: orderId } = OrderIdParamSchema.parse(req.params);
+    const validatedBody = UpdateOrderPrioritySchema.parse(req.body);
+
+    const updated = await orderService.updateOrderPriority({
+      tenantId,
+      orderId,
+      priority: validatedBody.priority,
+      reason: validatedBody.reason,
+      user: req.user,
+    });
+
+    reply.status(200).send(updated);
+  }
+
+  /**
+   * PATCH /api/v1/orders/:id/estimated-time
+   * Updates estimated delivery minutes and notifies customer tracking.
+   */
+  public async updateEstimatedTime(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+    if (!req.user) {
+      throw new BadRequestError('Autenticação necessária.');
+    }
+
+    const { id: orderId } = OrderIdParamSchema.parse(req.params);
+    const validatedBody = UpdateEstimatedTimeSchema.parse(req.body);
+
+    const updated = await orderService.updateEstimatedTime({
+      tenantId,
+      orderId,
+      estimatedMinutes: validatedBody.estimatedMinutes,
+      user: req.user,
+    });
+
+    reply.status(200).send(updated);
+  }
+
+  /**
+   * PATCH /api/v1/orders/:id/courier
+   * Assigns courier to order and notifies customer tracking.
+   */
+  public async assignCourier(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+    if (!req.user) {
+      throw new BadRequestError('Autenticação necessária.');
+    }
+
+    const { id: orderId } = OrderIdParamSchema.parse(req.params);
+    const validatedBody = AssignCourierSchema.parse(req.body);
+
+    const updated = await orderService.assignCourier({
+      tenantId,
+      orderId,
+      courier: validatedBody,
       user: req.user,
     });
 

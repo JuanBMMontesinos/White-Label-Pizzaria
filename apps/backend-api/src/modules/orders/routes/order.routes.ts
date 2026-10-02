@@ -78,4 +78,40 @@ export const orderRoutes: FastifyPluginAsync = async (app) => {
     },
     orderController.updateOrderStatus,
   );
+
+  /**
+   * PATCH /api/v1/orders/:id/priority
+   * Marks or unmarks order priority for KDS (kitchen, attendant, tenant_admin).
+   */
+  app.patch(
+    '/:id/priority',
+    {
+      preHandler: [requireTenant, authGuard, roleGuard(['kitchen', 'attendant', 'tenant_admin'])],
+    },
+    orderController.updateOrderPriority,
+  );
+
+  /**
+   * PATCH /api/v1/orders/:id/estimated-time
+   * Updates estimated delivery time (kitchen, attendant, tenant_admin).
+   */
+  app.patch(
+    '/:id/estimated-time',
+    {
+      preHandler: [requireTenant, authGuard, roleGuard(['kitchen', 'attendant', 'tenant_admin'])],
+    },
+    orderController.updateEstimatedTime,
+  );
+
+  /**
+   * PATCH /api/v1/orders/:id/courier
+   * Assigns courier to delivery order (attendant, tenant_admin, courier).
+   */
+  app.patch(
+    '/:id/courier',
+    {
+      preHandler: [requireTenant, authGuard, roleGuard(['attendant', 'tenant_admin', 'courier'])],
+    },
+    orderController.assignCourier,
+  );
 };
