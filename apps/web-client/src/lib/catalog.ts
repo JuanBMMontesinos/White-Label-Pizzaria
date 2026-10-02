@@ -1,0 +1,580 @@
+import { createClient } from './supabase/server';
+import type {
+  CatalogData,
+  Category,
+  CrustOption,
+  PizzaFlavor,
+  PizzaSize,
+  Product,
+  TenantInfo,
+  TenantOperatingStatus,
+} from './types';
+
+export const DEFAULT_CRUST_OPTIONS: CrustOption[] = [
+  {
+    type: 'traditional',
+    name: 'Massa Tradicional (Sem borda recheada)',
+    additionalPrice: 0.0,
+  },
+  {
+    type: 'stuffed_catupiry',
+    name: 'Borda Recheada de Catupiry Original',
+    additionalPrice: 10.0,
+  },
+  {
+    type: 'stuffed_cheddar',
+    name: 'Borda Recheada de Cheddar Cremoso',
+    additionalPrice: 10.0,
+  },
+  {
+    type: 'stuffed_chocolate',
+    name: 'Borda Recheada de Chocolate ao Leite',
+    additionalPrice: 12.0,
+  },
+];
+
+export const FALLBACK_PIZZA_SIZES: PizzaSize[] = [
+  {
+    id: 'size-broto',
+    name: 'Broto',
+    slices: 4,
+    maxFlavors: 1,
+    basePrice: 38.0,
+    active: true,
+  },
+  {
+    id: 'size-media',
+    name: 'Média',
+    slices: 6,
+    maxFlavors: 2,
+    basePrice: 54.0,
+    active: true,
+  },
+  {
+    id: 'size-grande',
+    name: 'Grande',
+    slices: 8,
+    maxFlavors: 3,
+    basePrice: 68.0,
+    active: true,
+  },
+  {
+    id: 'size-gigante',
+    name: 'Gigante',
+    slices: 12,
+    maxFlavors: 4,
+    basePrice: 88.0,
+    active: true,
+  },
+];
+
+export const FALLBACK_CATEGORIES: Category[] = [
+  {
+    id: 'cat-salgadas-tradicionais',
+    name: 'Pizzas Tradicionais',
+    sortOrder: 1,
+    icon: 'local_pizza',
+  },
+  {
+    id: 'cat-especiais',
+    name: 'Pizzas Especiais',
+    sortOrder: 2,
+    icon: 'star',
+  },
+  {
+    id: 'cat-doces',
+    name: 'Pizzas Doces',
+    sortOrder: 3,
+    icon: 'cake',
+  },
+  {
+    id: 'cat-bebidas',
+    name: 'Bebidas',
+    sortOrder: 4,
+    icon: 'local_bar',
+  },
+  {
+    id: 'cat-sobremesas',
+    name: 'Sobremesas',
+    sortOrder: 5,
+    icon: 'icecream',
+  },
+];
+
+export const FALLBACK_PRODUCTS: Product[] = [
+  {
+    id: 'prod-margherita',
+    categoryId: 'cat-salgadas-tradicionais',
+    name: 'Margherita Verace D.O.C.',
+    description:
+      'Molho de tomate San Marzano DOP, mozzarella di bufala campana, manjericão fresco e azeite extravirgem.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=800&q=80',
+    isPizza: true,
+    active: true,
+    basePrice: 38.0,
+    tag: 'Mais Pedida',
+    flavor: {
+      id: 'flav-margherita',
+      additionalPrice: 0.0,
+      active: true,
+    },
+  },
+  {
+    id: 'prod-diavola',
+    categoryId: 'cat-salgadas-tradicionais',
+    name: 'Diavola Calabrese Piccante',
+    description:
+      'Molho San Marzano, mozzarella fior di latte, salame calabrese piccante artesanal e gotas de mel de pimenta.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=800&q=80',
+    isPizza: true,
+    active: true,
+    basePrice: 44.0,
+    tag: 'Artesanal',
+    flavor: {
+      id: 'flav-diavola',
+      additionalPrice: 6.0,
+      active: true,
+    },
+  },
+  {
+    id: 'prod-quattro-formaggi',
+    categoryId: 'cat-especiais',
+    name: 'Quattro Formaggi Cremosi',
+    description:
+      'Fior di latte, gorgonzola dolce DOP, queijo fontina e lascas generosas de parmigiano reggiano 24 meses.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1573821663912-569905455b1a?auto=format&fit=crop&w=800&q=80',
+    isPizza: true,
+    active: true,
+    basePrice: 43.0,
+    tag: 'Especial Chef',
+    flavor: {
+      id: 'flav-quattro-formaggi',
+      additionalPrice: 5.0,
+      active: true,
+    },
+  },
+  {
+    id: 'prod-parma-rucula',
+    categoryId: 'cat-especiais',
+    name: 'Parma Crudo com Rúcula Selvagem',
+    description:
+      'Presunto Parma italiano maturado 18 meses, folhas frescas de rúcula selvagem, lâminas de grana padano e redução balsâmica.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80',
+    isPizza: true,
+    active: true,
+    basePrice: 48.0,
+    tag: 'Premium D.O.C.',
+    flavor: {
+      id: 'flav-parma-rucula',
+      additionalPrice: 10.0,
+      active: true,
+    },
+  },
+  {
+    id: 'prod-nutella-morangos',
+    categoryId: 'cat-doces',
+    name: 'Nutella com Morangos Frescos',
+    description:
+      'Creme de avelã Nutella genuíno, morangos orgânicos selecionados e lâminas de amêndoas tostadas.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?auto=format&fit=crop&w=800&q=80',
+    isPizza: true,
+    active: true,
+    basePrice: 46.0,
+    tag: 'Doce Irresistível',
+    flavor: {
+      id: 'flav-nutella-morangos',
+      additionalPrice: 8.0,
+      active: true,
+    },
+  },
+  {
+    id: 'prod-coca-cola',
+    categoryId: 'cat-bebidas',
+    name: 'Coca-Cola Original 2L',
+    description: 'Refrigerante garrafa pet de 2 litros bem gelada.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80',
+    isPizza: false,
+    active: true,
+    basePrice: 14.0,
+    flavor: null,
+  },
+  {
+    id: 'prod-guarana',
+    categoryId: 'cat-bebidas',
+    name: 'Guaraná Antarctica 2L',
+    description: 'Refrigerante tradicional garrafa pet de 2 litros gelada.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=800&q=80',
+    isPizza: false,
+    active: true,
+    basePrice: 13.0,
+    flavor: null,
+  },
+  {
+    id: 'prod-cerveja-ipa',
+    categoryId: 'cat-bebidas',
+    name: 'Cerveja Artesanal IPA 500ml',
+    description: 'Cerveja India Pale Ale artesanal de trigo e lúpulos cítricos selecionados.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1608270191778-999335efd0fb?auto=format&fit=crop&w=800&q=80',
+    isPizza: false,
+    active: true,
+    basePrice: 22.0,
+    tag: 'Artesanal',
+    flavor: null,
+  },
+  {
+    id: 'prod-tiramisu',
+    categoryId: 'cat-sobremesas',
+    name: 'Tiramisù Tradicional Italiano',
+    description:
+      'Biscoito savoiardi embebido em café espresso illy, creme de mascarpone e cacau em pó 100%.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=800&q=80',
+    isPizza: false,
+    active: true,
+    basePrice: 24.0,
+    tag: 'Sobremesa do Chef',
+    flavor: null,
+  },
+  {
+    id: 'prod-cannoli',
+    categoryId: 'cat-sobremesas',
+    name: 'Cannoli Siciliani (Par)',
+    description:
+      'Massa frita crocante com recheio tradicional de ricota doce de ovelha, gotas de chocolate e pistache.',
+    imageUrl:
+      'https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=800&q=80',
+    isPizza: false,
+    active: true,
+    basePrice: 22.0,
+    flavor: null,
+  },
+];
+
+export const FALLBACK_PIZZA_FLAVORS: PizzaFlavor[] = FALLBACK_PRODUCTS.filter(
+  (p) => p.isPizza && p.flavor,
+).map((p) => ({
+  id: p.flavor!.id,
+  productId: p.id,
+  name: p.name,
+  description: p.description ?? undefined,
+  imageUrl: p.imageUrl ?? undefined,
+  additionalPrice: p.flavor!.additionalPrice,
+  active: p.active,
+}));
+
+interface DaySchedule {
+  isOpen?: boolean;
+  open?: string;
+  close?: string;
+}
+
+interface OpenHoursRecord {
+  timezone?: string;
+  monday?: DaySchedule;
+  tuesday?: DaySchedule;
+  wednesday?: DaySchedule;
+  thursday?: DaySchedule;
+  friday?: DaySchedule;
+  saturday?: DaySchedule;
+  sunday?: DaySchedule;
+  pizza_pricing_model?: 'highest' | 'weighted_average';
+}
+
+/**
+ * Calculates store open/closed status and formatted schedules
+ */
+export function calculateOperatingStatus(
+  openHoursJson?: unknown,
+  forceActive = true,
+): TenantOperatingStatus {
+  if (!forceActive) {
+    return {
+      isOpen: false,
+      statusText: 'Fechado temporariamente',
+      todaySchedule: 'Loja desativada temporariamente',
+    };
+  }
+
+  const rawHours = (openHoursJson as OpenHoursRecord) || {
+    monday: { open: '18:00', close: '23:30', isOpen: true },
+    tuesday: { open: '18:00', close: '23:30', isOpen: true },
+    wednesday: { open: '18:00', close: '23:30', isOpen: true },
+    thursday: { open: '18:00', close: '23:30', isOpen: true },
+    friday: { open: '18:00', close: '00:30', isOpen: true },
+    saturday: { open: '18:00', close: '01:00', isOpen: true },
+    sunday: { open: '18:00', close: '23:30', isOpen: true },
+  };
+
+  const dayKeys: Array<keyof OpenHoursRecord> = [
+    'sunday',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+  ];
+
+  // Current time in America/Sao_Paulo (UTC-3)
+  const now = new Date();
+  const spTimeStr = now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' });
+  const spDate = new Date(spTimeStr);
+  const dayOfWeekIndex = spDate.getDay();
+  // eslint-disable-next-line security/detect-object-injection
+  const todayKey = dayKeys[dayOfWeekIndex] ?? 'monday';
+  // eslint-disable-next-line security/detect-object-injection
+  const todayConfig = (rawHours[todayKey] as DaySchedule) || {
+    open: '18:00',
+    close: '23:30',
+    isOpen: true,
+  };
+
+  const currentMinutes = spDate.getHours() * 60 + spDate.getMinutes();
+
+  if (!todayConfig.isOpen || !todayConfig.open || !todayConfig.close) {
+    return {
+      isOpen: false,
+      statusText: 'Fechado hoje',
+      todaySchedule: 'Fechado hoje para atendimento',
+      nextOpening: 'Abre amanhã às 18:00',
+    };
+  }
+
+  const [openH, openM] = todayConfig.open.split(':').map(Number);
+  const [closeH, closeM] = todayConfig.close.split(':').map(Number);
+
+  const openMinutes = (openH ?? 18) * 60 + (openM ?? 0);
+  let closeMinutes = (closeH ?? 23) * 60 + (closeM ?? 30);
+
+  // If closing after midnight (e.g. 00:30 is next day)
+  if (closeMinutes < openMinutes) {
+    closeMinutes += 24 * 60;
+  }
+
+  let effectiveCurrentMinutes = currentMinutes;
+  // If current time is early morning (e.g. 00:15) and closing is after midnight
+  if (currentMinutes < openMinutes && closeMinutes >= 24 * 60) {
+    effectiveCurrentMinutes += 24 * 60;
+  }
+
+  const isStoreOpen =
+    effectiveCurrentMinutes >= openMinutes && effectiveCurrentMinutes <= closeMinutes;
+
+  const todaySchedule = `Hoje das ${todayConfig.open} às ${todayConfig.close}`;
+
+  if (isStoreOpen) {
+    return {
+      isOpen: true,
+      statusText: `Aberto agora • Fecha às ${todayConfig.close}`,
+      todaySchedule,
+    };
+  }
+
+  return {
+    isOpen: false,
+    statusText: `Fechado no momento • Abre às ${todayConfig.open}`,
+    todaySchedule,
+    nextOpening: `Abre hoje às ${todayConfig.open}`,
+  };
+}
+
+/**
+ * Loads the complete Tenant and Catalog data server-side (RSC).
+ * Gracefully integrates with Supabase or falls back to seed-aligned default data.
+ */
+export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogData> {
+  const cleanSlug = slug.toLowerCase().trim();
+
+  try {
+    const supabase = await createClient();
+
+    // 1. Fetch Tenant from DB
+    const { data: tenantRow, error: tenantErr } = await supabase
+      .from('tenants')
+      .select('id, slug, business_name, active')
+      .eq('slug', cleanSlug)
+      .maybeSingle();
+
+    if (!tenantErr && tenantRow) {
+      const tenantId = tenantRow.id;
+
+      // 2. Fetch Tenant Settings
+      const { data: settingsRow } = await supabase
+        .from('tenant_settings')
+        .select('primary_color, secondary_color, logo_url, delivery_fee_base, open_hours_json')
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
+
+      const openHours = (settingsRow?.open_hours_json as OpenHoursRecord) ?? {};
+      const pricingModel =
+        openHours.pizza_pricing_model === 'weighted_average' ? 'weighted_average' : 'highest';
+
+      const operatingStatus = calculateOperatingStatus(openHours, tenantRow.active);
+
+      // 3. Fetch Categories
+      const { data: categoriesData } = await supabase
+        .from('categories')
+        .select('id, name, sort_order')
+        .eq('tenant_id', tenantId)
+        .eq('active', true)
+        .order('sort_order', { ascending: true });
+
+      // 4. Fetch Products
+      const { data: productsData } = await supabase
+        .from('products')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('active', true);
+
+      // 5. Fetch Pizza Sizes
+      const { data: sizesData } = await supabase
+        .from('pizza_sizes')
+        .select('id, name, slices, max_flavors, base_price, active')
+        .eq('tenant_id', tenantId)
+        .eq('active', true)
+        .order('base_price', { ascending: true });
+
+      // 6. Fetch Pizza Flavors
+      const { data: flavorsData } = await supabase
+        .from('pizza_flavors')
+        .select('id, product_id, additional_price, active')
+        .eq('tenant_id', tenantId)
+        .eq('active', true);
+
+      if (categoriesData && categoriesData.length > 0 && productsData && productsData.length > 0) {
+        const flavorByProduct = new Map<
+          string,
+          { id: string; additionalPrice: number; active: boolean }
+        >();
+        for (const fl of flavorsData ?? []) {
+          flavorByProduct.set(fl.product_id, {
+            id: fl.id,
+            additionalPrice: Number(fl.additional_price),
+            active: fl.active,
+          });
+        }
+
+        const mappedProducts: Product[] = productsData.map((p) => {
+          const fl = flavorByProduct.get(p.id) ?? null;
+          return {
+            id: p.id,
+            categoryId: p.category_id,
+            name: p.name,
+            description: p.description,
+            imageUrl: p.image_url,
+            isPizza: p.is_pizza,
+            active: p.active,
+            basePrice: 'base_price' in p && typeof p.base_price === 'number' ? p.base_price : 0,
+            flavor: fl,
+          };
+        });
+
+        const mappedCategories: Category[] = categoriesData.map((c) => ({
+          id: c.id,
+          name: c.name,
+          sortOrder: c.sort_order,
+        }));
+
+        const mappedSizes: PizzaSize[] = (sizesData ?? []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          slices: s.slices,
+          maxFlavors: s.max_flavors,
+          basePrice: Number(s.base_price),
+          active: s.active,
+        }));
+
+        const mappedFlavors: PizzaFlavor[] = (flavorsData ?? []).map((f) => {
+          const prod = mappedProducts.find((p) => p.id === f.product_id);
+          return {
+            id: f.id,
+            productId: f.product_id,
+            name: prod?.name ?? 'Sabor',
+            description: prod?.description ?? undefined,
+            imageUrl: prod?.imageUrl ?? undefined,
+            additionalPrice: Number(f.additional_price),
+            active: f.active,
+          };
+        });
+
+        const tenantInfo: TenantInfo = {
+          id: tenantRow.id,
+          slug: tenantRow.slug,
+          businessName: tenantRow.business_name,
+          primaryColor: settingsRow?.primary_color || '#FA6F29',
+          secondaryColor: settingsRow?.secondary_color || '#23160F',
+          logoUrl: settingsRow?.logo_url || null,
+          bannerUrl:
+            'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80',
+          deliveryFeeBase: Number(settingsRow?.delivery_fee_base ?? 7.5),
+          deliveryEstimatedTime: '35 - 50 min',
+          pricingModel,
+          isOpen: operatingStatus.isOpen,
+          operatingStatus,
+        };
+
+        return {
+          tenant: tenantInfo,
+          categories: mappedCategories,
+          products: mappedProducts,
+          pizzaSizes: mappedSizes.length > 0 ? mappedSizes : FALLBACK_PIZZA_SIZES,
+          pizzaFlavors: mappedFlavors.length > 0 ? mappedFlavors : FALLBACK_PIZZA_FLAVORS,
+          crusts: DEFAULT_CRUST_OPTIONS,
+          pricingModel,
+        };
+      }
+    }
+  } catch {
+    // Graceful fallback to default seed data if database is offline or not reachable
+  }
+
+  // Default fallback data for white-label showcase
+  const defaultStatus = calculateOperatingStatus();
+
+  const isNapoletana = cleanSlug.includes('napoletana');
+  const isCorleone = cleanSlug.includes('corleone');
+
+  const tenantName = isNapoletana
+    ? 'Forneria Napoletana Artesanal'
+    : isCorleone
+      ? 'Don Corleone Pizzaria Gourmet'
+      : 'Pizzaria Bella Napoli';
+
+  const tenantColor = isNapoletana ? '#C1121F' : isCorleone ? '#1B4332' : '#FA6F29';
+  const tenantSecColor = isNapoletana ? '#780000' : isCorleone ? '#2D6A4F' : '#23160F';
+
+  const defaultTenant: TenantInfo = {
+    id: '11111111-1111-1111-1111-111111111111',
+    slug: cleanSlug,
+    businessName: tenantName,
+    primaryColor: tenantColor,
+    secondaryColor: tenantSecColor,
+    logoUrl:
+      'https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&w=400&q=80',
+    bannerUrl:
+      'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80',
+    deliveryFeeBase: 7.5,
+    deliveryEstimatedTime: '30 - 45 min',
+    pricingModel: 'highest',
+    isOpen: defaultStatus.isOpen,
+    operatingStatus: defaultStatus,
+  };
+
+  return {
+    tenant: defaultTenant,
+    categories: FALLBACK_CATEGORIES,
+    products: FALLBACK_PRODUCTS,
+    pizzaSizes: FALLBACK_PIZZA_SIZES,
+    pizzaFlavors: FALLBACK_PIZZA_FLAVORS,
+    crusts: DEFAULT_CRUST_OPTIONS,
+    pricingModel: 'highest',
+  };
+}

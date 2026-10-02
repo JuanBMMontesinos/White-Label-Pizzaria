@@ -1,0 +1,514 @@
+'use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import Image from 'next/image';
+import { Button, Badge } from '@pizzaria/ui';
+import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
+import { PizzaBuilderModal } from './PizzaBuilderModal';
+import { CartDrawer } from './CartDrawer';
+import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
+
+export interface StorefrontClientProps {
+  catalog: CatalogData;
+}
+
+export function StorefrontClient({ catalog }: StorefrontClientProps) {
+  const { tenant, categories, products, pizzaSizes, pizzaFlavors, crusts, pricingModel } = catalog;
+
+  const isHydrated = useCartHydrated();
+  const { openCart, getTotalItems, getSubtotal, addItem } = useCartStore();
+
+  const totalCartItems = isHydrated ? getTotalItems() : 0;
+  const cartSubtotal = isHydrated ? getSubtotal() : 0;
+
+  // Search with Debounce
+  const [searchInput, setSearchInput] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+
+  // Modal State for Pizza Builder
+  const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
+  const [initialFlavorForBuilder, setInitialFlavorForBuilder] = useState<PizzaFlavor | null>(null);
+
+  // Debounce search effect (250ms)
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim().toLowerCase());
+    }, 250);
+
+    return () => clearTimeout(handler);
+  }, [searchInput]);
+
+  // Filtered Products
+  const filteredProducts = useMemo(() => {
+    return products.filter((product) => {
+      // Category filter
+      if (selectedCategoryId !== 'all' && product.categoryId !== selectedCategoryId) {
+        return false;
+      }
+
+      // Search filter
+      if (debouncedSearch) {
+        const matchesName = product.name.toLowerCase().includes(debouncedSearch);
+        const matchesDesc = product.description?.toLowerCase().includes(debouncedSearch);
+        return matchesName || matchesDesc;
+      }
+
+      return true;
+    });
+  }, [products, selectedCategoryId, debouncedSearch]);
+
+  // Group products by category when in 'all' view and not searching
+  const groupedCategories = useMemo(() => {
+    if (debouncedSearch) {
+      return null;
+    }
+
+    if (selectedCategoryId !== 'all') {
+      const activeCat = categories.find((c) => c.id === selectedCategoryId);
+      if (!activeCat) return null;
+      return [
+        {
+          category: activeCat,
+          items: filteredProducts,
+        },
+      ];
+    }
+
+    return categories
+      .map((cat) => ({
+        category: cat,
+        items: products.filter((p) => p.categoryId === cat.id),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [categories, products, filteredProducts, selectedCategoryId, debouncedSearch]);
+
+  const handleOpenPizzaBuilder = (product?: Product) => {
+    if (product && product.isPizza) {
+      const matchedFlavor = pizzaFlavors.find(
+        (f) => f.productId === product.id || f.id === product.flavor?.id,
+      );
+      setInitialFlavorForBuilder(matchedFlavor ?? null);
+    } else {
+      setInitialFlavorForBuilder(null);
+    }
+    setIsBuilderOpen(true);
+  };
+
+  const handleAddSimpleProduct = (product: Product) => {
+    addItem({
+      productId: product.id,
+      name: product.name,
+      description: product.description ?? undefined,
+      imageUrl: product.imageUrl ?? undefined,
+      isPizza: false,
+      quantity: 1,
+      unitPrice: product.basePrice,
+    });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark">
+      {/* 1. TOP NAVBAR (STICKY) */}
+      <header className="sticky top-0 z-40 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-b border-border-light dark:border-border-dark shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 sm:h-20 flex items-center justify-between gap-4">
+          {/* Tenant Branding: Logo & Name */}
+          <div className="flex items-center gap-3 min-w-0">
+            {tenant.logoUrl && (
+              <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-2xl overflow-hidden border border-border-light dark:border-border-dark flex-shrink-0 shadow-sm">
+                <Image
+                  src={tenant.logoUrl}
+                  alt={tenant.businessName}
+                  fill
+                  sizes="48px"
+                  className="object-cover"
+                  unoptimized
+                />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-extrabold tracking-tight truncate font-display">
+                {tenant.businessName}
+              </h1>
+              <div className="flex items-center gap-2 mt-0.5">
+                {/* Store Status Indicator */}
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      tenant.isOpen ? 'bg-feedback-success animate-pulse' : 'bg-feedback-error'
+                    }`}
+                  />
+                  <span className="text-xs font-semibold text-text-sec-light dark:text-text-sec-dark">
+                    {tenant.operatingStatus.statusText}
+                  </span>
+                </div>
+                <span className="hidden sm:inline text-xs text-text-muted-light dark:text-text-muted-dark">
+                  • {tenant.deliveryEstimatedTime}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Header Right Actions: Quick Pizza Builder & Cart Button */}
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <button
+              onClick={() => handleOpenPizzaBuilder()}
+              className="hidden md:flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary font-bold text-sm transition-all"
+            >
+              <span className="text-lg">🍕</span>
+              <span>Montar Pizza Fracionada</span>
+            </button>
+
+            <button
+              onClick={openCart}
+              className="relative flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-primary text-white font-bold text-sm shadow-brand-sm hover:bg-primary-dark transition-all"
+              aria-label="Abrir carrinho de compras"
+            >
+              <span className="material-symbols-outlined text-xl">shopping_cart</span>
+              <span className="hidden sm:inline">Carrinho</span>
+              {totalCartItems > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-white text-primary text-xs font-black animate-scale-in">
+                  {totalCartItems}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 2. HERO BANNER SECTION */}
+      <section className="relative overflow-hidden bg-surface-dark text-white border-b border-border-dark">
+        {/* Background Image with Dark Vignette */}
+        <div className="absolute inset-0 z-0 opacity-25">
+          {tenant.bannerUrl && (
+            <Image
+              src={tenant.bannerUrl}
+              alt="Banner de Pizzas Artesanais"
+              fill
+              priority
+              className="object-cover"
+              unoptimized
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-background-dark via-background-dark/80 to-transparent" />
+        </div>
+
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 flex flex-col items-center text-center space-y-4">
+          <Badge variant="primary" size="md" dot>
+            🔥 Forno a Lenha • Fermentação Natural 48h
+          </Badge>
+
+          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight max-w-3xl font-display">
+            A autêntica pizza napolitana feita para você
+          </h2>
+
+          <p className="text-sm sm:text-base text-text-sec-dark max-w-2xl">
+            Ingredientes de origem controlada D.O.C., molho San Marzano e massas artesanais. Monte
+            sua pizza com até 4 sabores ou escolha nossos clássicos premiados.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => handleOpenPizzaBuilder()}
+              leftIcon={<span className="text-xl">🍕</span>}
+            >
+              Montar Minha Pizza (Até 4 Sabores)
+            </Button>
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-surface-dark-subtle/80 backdrop-blur-md border border-border-dark text-xs sm:text-sm text-text-sec-dark">
+              <span className="material-symbols-outlined text-primary text-base">moped</span>
+              <span>Entrega expressa: {tenant.deliveryEstimatedTime}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. STICKY CATEGORIES BAR & SEARCH */}
+      <section className="sticky top-18 sm:top-20 z-30 bg-surface-light dark:bg-surface-dark border-b border-border-light dark:border-border-dark py-3.5 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
+          {/* Search bar with Debounce */}
+          <div className="relative max-w-xl mx-auto">
+            <span className="material-symbols-outlined absolute left-3.5 top-3 text-text-sec-light dark:text-text-sec-dark text-xl">
+              search
+            </span>
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Buscar pizza, sabor, bebida ou sobremesa..."
+              className="w-full pl-10 pr-10 py-2.5 text-sm rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card text-text-main-light dark:text-text-main-dark focus:outline-none focus:ring-2 focus:ring-primary transition-all shadow-inner"
+            />
+            {searchInput && (
+              <button
+                onClick={() => setSearchInput('')}
+                className="absolute right-3.5 top-3 text-text-sec-light hover:text-text-main-light"
+                aria-label="Limpar busca"
+              >
+                <span className="material-symbols-outlined text-base">close</span>
+              </button>
+            )}
+          </div>
+
+          {/* Horizontal Category Carousel Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar select-none">
+            <button
+              onClick={() => setSelectedCategoryId('all')}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 flex-shrink-0 transition-all ${
+                selectedCategoryId === 'all'
+                  ? 'bg-primary text-white shadow-brand-sm'
+                  : 'bg-surface-light-subtle dark:bg-surface-dark-card border border-border-light dark:border-border-dark text-text-sec-light dark:text-text-sec-dark hover:border-primary/50'
+              }`}
+            >
+              <span>🔥</span>
+              <span>Todos os Produtos</span>
+              <span className="text-xs opacity-80">({products.length})</span>
+            </button>
+
+            {categories.map((category) => {
+              const isSelected = selectedCategoryId === category.id;
+              const count = products.filter((p) => p.categoryId === category.id).length;
+
+              return (
+                <button
+                  key={category.id}
+                  onClick={() => setSelectedCategoryId(category.id)}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 flex-shrink-0 transition-all ${
+                    isSelected
+                      ? 'bg-primary text-white shadow-brand-sm'
+                      : 'bg-surface-light-subtle dark:bg-surface-dark-card border border-border-light dark:border-border-dark text-text-sec-light dark:text-text-sec-dark hover:border-primary/50'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-sm">
+                    {category.icon || 'restaurant_menu'}
+                  </span>
+                  <span>{category.name}</span>
+                  <span className="text-xs opacity-80">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. PRODUCT CATALOG DISPLAY */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
+        {/* Case A: Active Search Results */}
+        {debouncedSearch && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xl font-extrabold text-text-main-light dark:text-text-main-dark">
+                Resultados para "{debouncedSearch}"
+              </h3>
+              <span className="text-xs text-text-sec-light dark:text-text-sec-dark font-semibold">
+                {filteredProducts.length}{' '}
+                {filteredProducts.length === 1 ? 'item encontrado' : 'itens encontrados'}
+              </span>
+            </div>
+
+            {filteredProducts.length === 0 ? (
+              <div className="p-12 text-center rounded-3xl border border-dashed border-border-light dark:border-border-dark space-y-3">
+                <span className="text-4xl">🔍</span>
+                <h4 className="text-base font-bold">Nenhum produto encontrado</h4>
+                <p className="text-xs text-text-sec-light dark:text-text-sec-dark max-w-md mx-auto">
+                  Não encontramos nenhum item correspondente a "{debouncedSearch}". Tente buscar por
+                  outro ingrediente ou nome.
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => setSearchInput('')}>
+                  Limpar busca
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    onCustomizePizza={() => handleOpenPizzaBuilder(product)}
+                    onAddSimpleProduct={() => handleAddSimpleProduct(product)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Case B: Category Grouped Display */}
+        {!debouncedSearch && groupedCategories && (
+          <div className="space-y-12">
+            {groupedCategories.map(({ category, items }) => (
+              <section key={category.id} className="space-y-6">
+                {/* Category Header */}
+                <div className="flex items-center gap-3 pb-2 border-b border-border-light dark:border-border-dark">
+                  <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                    <span className="material-symbols-outlined text-lg">
+                      {category.icon || 'local_pizza'}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-extrabold tracking-tight font-display">
+                      {category.name}
+                    </h3>
+                    <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                      {items.length} {items.length === 1 ? 'opção artesanal' : 'opções artesanais'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Items Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {items.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      onCustomizePizza={() => handleOpenPizzaBuilder(product)}
+                      onAddSimpleProduct={() => handleAddSimpleProduct(product)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {/* 5. FLOATING BOTTOM CART BAR (MOBILE ONLY) */}
+      {isHydrated && totalCartItems > 0 && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 p-3 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-t border-border-light dark:border-border-dark shadow-2xl animate-slide-in-up">
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={openCart}
+            className="w-full flex items-center justify-between py-3.5 px-4 shadow-brand"
+          >
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-full bg-white/20 text-white flex items-center justify-center text-xs font-bold">
+                {totalCartItems}
+              </span>
+              <span className="font-extrabold text-sm">Ver Carrinho</span>
+            </div>
+            <div className="flex items-center gap-1 font-black text-sm">
+              <span>R$ {cartSubtotal.toFixed(2).replace('.', ',')}</span>
+              <span className="material-symbols-outlined text-base">arrow_forward</span>
+            </div>
+          </Button>
+        </div>
+      )}
+
+      {/* 6. PIZZA BUILDER MODAL */}
+      <PizzaBuilderModal
+        isOpen={isBuilderOpen}
+        onClose={() => setIsBuilderOpen(false)}
+        sizes={pizzaSizes}
+        flavors={pizzaFlavors}
+        crusts={crusts}
+        pricingModel={pricingModel}
+        initialFlavor={initialFlavorForBuilder}
+      />
+
+      {/* 7. CART DRAWER */}
+      <CartDrawer deliveryFeeBase={tenant.deliveryFeeBase} />
+
+      {/* 8. FOOTER */}
+      <footer className="mt-auto border-t border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card py-8 text-center text-xs text-text-sec-light dark:text-text-sec-dark space-y-2">
+        <p className="font-bold text-text-main-light dark:text-text-main-dark">
+          {tenant.businessName} • White-Label Pizzaria Platform
+        </p>
+        <p>
+          Horário de atendimento: {tenant.operatingStatus.todaySchedule}. Todos os direitos
+          reservados.
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+interface ProductCardProps {
+  product: Product;
+  onCustomizePizza: () => void;
+  onAddSimpleProduct: () => void;
+}
+
+function ProductCard({ product, onCustomizePizza, onAddSimpleProduct }: ProductCardProps) {
+  return (
+    <div className="group rounded-3xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card shadow-card hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden hover:border-primary/50">
+      {/* Product Image & Badges */}
+      <div className="relative w-full h-48 sm:h-52 overflow-hidden bg-surface-light-subtle dark:bg-surface-dark">
+        {product.imageUrl ? (
+          <Image
+            src={product.imageUrl}
+            alt={product.name}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            unoptimized
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-4xl bg-primary/5 text-primary">
+            🍕
+          </div>
+        )}
+
+        {/* Top Badges */}
+        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+          {product.tag && (
+            <span className="px-2.5 py-1 rounded-lg bg-surface-dark/80 backdrop-blur-md text-white text-[11px] font-bold shadow-sm">
+              {product.tag}
+            </span>
+          )}
+          {product.isPizza && (
+            <span className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold shadow-brand-sm">
+              Fracionável até 4 sabores
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Product Content */}
+      <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+        <div className="space-y-1.5">
+          <h4 className="text-base sm:text-lg font-bold text-text-main-light dark:text-text-main-dark group-hover:text-primary transition-colors">
+            {product.name}
+          </h4>
+          {product.description && (
+            <p className="text-xs text-text-sec-light dark:text-text-sec-dark line-clamp-2 leading-relaxed">
+              {product.description}
+            </p>
+          )}
+        </div>
+
+        {/* Price & Action Button */}
+        <div className="pt-3 border-t border-border-light dark:border-border-dark flex items-center justify-between gap-2">
+          <div>
+            <span className="block text-[11px] text-text-sec-light dark:text-text-sec-dark font-medium">
+              {product.isPizza ? 'A partir de' : 'Preço'}
+            </span>
+            <span className="text-lg font-extrabold text-primary">
+              R$ {product.basePrice.toFixed(2).replace('.', ',')}
+            </span>
+          </div>
+
+          {product.isPizza ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={onCustomizePizza}
+              leftIcon={<span className="text-sm">🍕</span>}
+            >
+              Montar Pizza
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onAddSimpleProduct}
+              leftIcon={<span className="material-symbols-outlined text-sm">add</span>}
+            >
+              Adicionar
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
