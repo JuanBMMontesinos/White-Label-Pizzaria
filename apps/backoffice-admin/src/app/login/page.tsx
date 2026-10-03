@@ -101,7 +101,7 @@ function SuperadminLoginForm() {
             placeholder="••••••••••••"
           />
 
-          <CardFooter className="pt-2 px-0 pb-0 border-t-0 mt-2">
+          <CardFooter className="pt-2 px-0 pb-0 border-t-0 mt-2 flex flex-col gap-3">
             <Button
               type="submit"
               variant="primary"
@@ -111,6 +111,26 @@ function SuperadminLoginForm() {
             >
               Autenticar com Perfil Superadmin
             </Button>
+
+            {process.env.NODE_ENV === 'development' && (
+              <div className="w-full pt-3 border-t border-dashed border-border-light dark:border-border-dark flex flex-col gap-2">
+                <p className="text-xs text-center text-text-sec-light dark:text-text-sec-dark font-medium">
+                  ⚡ Ambiente de Testes & Avaliação
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    document.cookie = 'superadmin_dev_mode=true; path=/; max-age=86400';
+                    window.location.href = redirectTo === '/' ? '/dashboard' : redirectTo;
+                  }}
+                  className="w-full text-xs font-semibold"
+                >
+                  Entrar Imediatamente como Superadmin (Dev)
+                </Button>
+              </div>
+            )}
           </CardFooter>
         </form>
       </CardContent>

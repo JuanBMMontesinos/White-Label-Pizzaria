@@ -54,16 +54,28 @@ export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
 
+  // Dev mode mock superadmin support for local preview and testing
+  const isDev = process.env.NODE_ENV === 'development';
+  const hasDevCookie = request.cookies.get('superadmin_dev_mode')?.value === 'true';
+
   if (isAuthRoute) {
     // If authenticated user with superadmin role visits login, redirect to dashboard
-    if (user) {
+    if (user || (isDev && hasDevCookie)) {
       const userRole =
-        (user.app_metadata?.['role'] as string | undefined) ||
-        (user.user_metadata?.['role'] as string | undefined);
+        (user?.app_metadata?.['role'] as string | undefined) ||
+        (user?.user_metadata?.['role'] as string | undefined) ||
+        (isDev && hasDevCookie ? 'superadmin' : undefined);
       if (userRole === 'superadmin') {
-        return NextResponse.redirect(new URL('/', request.url));
+        return NextResponse.redirect(new URL('/dashboard', request.url));
       }
     }
+    return response;
+  }
+
+  // In development mode, allow superadmin bypass if dev cookie is active
+  if (!user && isDev && hasDevCookie) {
+    forwardHeaders.set('x-user-id', '00000000-0000-0000-0000-000000000001');
+    forwardHeaders.set('x-user-role', 'superadmin');
     return response;
   }
 
