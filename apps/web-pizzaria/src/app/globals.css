@@ -35,24 +35,24 @@ body {
     print-color-adjust: exact;
   }
 
-  /* Hide everything except the thermal receipt element */
+  /* Hide everything except the thermal receipt or closing report element */
   header,
   nav,
   aside,
   button,
-  main > *:not(#thermal-ticket-print-mount),
+  main > *:not(#thermal-ticket-print-mount):not(#fechamento-print-mount),
   .print\:hidden {
     display: none !important;
   }
 
-  #thermal-ticket-print-mount {
+  #thermal-ticket-print-mount,
+  #fechamento-print-mount {
     display: block !important;
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    margin: 0 !important;
-    padding: 6px !important;
+    position: relative !important;
+    margin: 0 auto !important;
+    padding: 12px !important;
     background: #ffffff !important;
     color: #000000 !important;
+    max-width: 80mm !important;
   }
 }

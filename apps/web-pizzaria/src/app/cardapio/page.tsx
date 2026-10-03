@@ -1,108 +1,140 @@
-import { Card, CardHeader, CardTitle, CardContent, Badge, Button } from '@pizzaria/ui';
+'use client';
 
-export default function CardapioPage() {
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { OperationalNav } from '../../components/OperationalNav';
+import { fetchStockMenuItems, type StockMenuItem } from '../../lib/menu-service';
+import { DEFAULT_TENANT_ID } from '../../lib/kds-service';
+
+export default function CardapioDashboardPage() {
+  const [tenantId, setTenantId] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
+      } catch {
+        return DEFAULT_TENANT_ID;
+      }
+    }
+    return DEFAULT_TENANT_ID;
+  });
+
+  const [items, setItems] = useState<StockMenuItem[]>([]);
+
+  useEffect(() => {
+    fetchStockMenuItems(tenantId).then(setItems).catch(console.error);
+  }, [tenantId]);
+
+  const activeCount = items.filter((i) => i.active).length;
+  const pausedCount = items.filter((i) => !i.active).length;
+
   return (
-    <main className="min-h-screen p-6 bg-background-light dark:bg-background-dark font-body">
-      <header className="flex flex-col justify-between gap-4 border-b border-border-light dark:border-border-dark pb-6 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-extrabold text-text-main-light dark:text-text-main-dark">
-              📋 Gestão de Cardápio & Estoque
-            </h1>
-            <Badge variant="primary" size="md">
-              24 Itens Ativos
-            </Badge>
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
+      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-black text-white flex items-center gap-2">
+                <span>📋</span> Gestão de Cardápio & Produtos
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 text-xs font-bold text-emerald-400">
+                {activeCount} Ativos
+              </span>
+              {pausedCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-500/40 px-2.5 py-0.5 text-xs font-bold text-rose-400">
+                  {pausedCount} Esgotados
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Catálogo de pizzas, bebidas, bordas recheadas e controle rápido de estoque
+            </p>
           </div>
-          <p className="mt-1 text-sm text-text-sec-light dark:text-text-sec-dark">
-            Ative, pause ou ajuste preços e ingredientes dos produtos da sua unidade
-          </p>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/cardapio/disponibilidade"
+              className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all"
+            >
+              <span className="material-symbols-outlined text-base">pause_circle</span>
+              Pausar Itens Esgotados (1 Clique)
+            </Link>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button variant="secondary" size="sm">
-            Categorias
-          </Button>
-          <Button variant="primary" size="sm">
-            + Novo Produto
-          </Button>
+        {/* Featured Callout Banner for Fast Stock Pause */}
+        <div className="rounded-2xl bg-gradient-to-r from-orange-950/50 via-slate-900 to-amber-950/40 border border-orange-500/40 p-5 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-xl bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400">
+              <span className="material-symbols-outlined text-2xl">flash_on</span>
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-white">
+                Acabou um ingrediente no meio da noite?
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Use a tela de pausa rápida para remover produtos do cardápio dos clientes web e
+                mobile instantaneamente.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/cardapio/disponibilidade"
+            className="flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-black font-extrabold px-4 py-2 rounded-xl text-xs whitespace-nowrap transition-colors"
+          >
+            <span>Acessar Pausa de Cardápio</span>
+            <span className="material-symbols-outlined text-sm">arrow_forward</span>
+          </Link>
         </div>
-      </header>
 
-      <section className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-        <Card variant="default">
-          <CardHeader>
-            <div className="flex justify-between items-center">
-              <CardTitle>Margherita Clássica</CardTitle>
-              <Badge variant="success" size="sm">
-                Disponível
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-              Molho pelati San Marzano, mozzarella fior di latte, manjericão fresco e azeite
-              extravirgem.
-            </p>
-            <div className="mt-4 flex justify-between items-center">
-              <span className="text-base font-bold text-text-main-light dark:text-text-main-dark">
-                R$ 58,00
-              </span>
-              <Button variant="outline" size="sm">
-                Pausar Item
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Catalog Items Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className={`rounded-2xl border p-4 bg-slate-900/80 transition-all ${
+                item.active ? 'border-slate-800' : 'border-rose-900/60 bg-rose-950/10'
+              }`}
+            >
+              <div className="flex justify-between items-start mb-2">
+                <span className="text-[10px] uppercase font-bold text-slate-400">
+                  {item.categoryLabel}
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    item.active
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  }`}
+                >
+                  {item.active ? 'Ativo' : 'Esgotado'}
+                </span>
+              </div>
 
-        <Card variant="default">
-          <CardHeader>
-            <div className="flex justify-between items-center">
-              <CardTitle>Calabresa com Cebola Roxa</CardTitle>
-              <Badge variant="success" size="sm">
-                Disponível
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-              Calabresa artesanal curada, cebola roxa caramelizada e azeitonas pretas azapa.
-            </p>
-            <div className="mt-4 flex justify-between items-center">
-              <span className="text-base font-bold text-text-main-light dark:text-text-main-dark">
-                R$ 54,00
-              </span>
-              <Button variant="outline" size="sm">
-                Pausar Item
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+              <h3 className="font-extrabold text-white text-sm">{item.name}</h3>
+              {item.description && (
+                <p className="text-xs text-slate-400 mt-1 line-clamp-2">{item.description}</p>
+              )}
 
-        <Card variant="default">
-          <CardHeader>
-            <div className="flex justify-between items-center">
-              <CardTitle>Burrata com Pesto</CardTitle>
-              <Badge variant="warning" size="sm">
-                Estoque Baixo
-              </Badge>
+              <div className="flex justify-between items-center mt-3 pt-3 border-t border-slate-800">
+                <span className="font-mono font-bold text-amber-400 text-xs">
+                  {item.price ? `R$ ${item.price.toFixed(2).replace('.', ',')}` : 'Sob consulta'}
+                </span>
+
+                <Link
+                  href="/cardapio/disponibilidade"
+                  className="text-[11px] font-bold text-slate-300 hover:text-white underline underline-offset-2"
+                >
+                  {item.active ? 'Pausar no Estoque' : 'Reativar Item'}
+                </Link>
+              </div>
             </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-              Burrata fresca de búfala inteira, pesto de manjericão genovês e tomate cereja
-              confitado.
-            </p>
-            <div className="mt-4 flex justify-between items-center">
-              <span className="text-base font-bold text-text-main-light dark:text-text-main-dark">
-                R$ 68,00
-              </span>
-              <Button variant="outline" size="sm">
-                Editar
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-    </main>
+          ))}
+        </div>
+      </main>
+    </div>
   );
 }
