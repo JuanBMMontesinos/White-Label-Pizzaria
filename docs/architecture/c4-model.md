@@ -86,9 +86,10 @@ C4Container
     Person(superadmin, "Superadmin", "Administrador do SaaS")
 
     Container_Boundary(frontend_apps, "Aplicações de Borda (Monorepo Turborepo)") {
-        Container(web_client, "web-client (Port 3000)", "Next.js 14, React, Tailwind CSS", "Storefront do consumidor final. Resolve o tenant por domínio/subdomínio e injeta design tokens específicos.")
-        Container(web_pizzaria, "web-pizzaria (Port 3001)", "Next.js 14, React, Tailwind CSS", "Painel operacional para Cozinha (KDS), Balcão, Caixa e Gestor do restaurante.")
-        Container(backoffice_admin, "backoffice-admin (Port 3002)", "Next.js 14, React, Tailwind CSS", "Painel Superadmin do SaaS: provisionamento de lojas, faturamento e governança de tenants.")
+        Container(backend_api, "backend-api (Port 3333)", "Node.js 20, Fastify v4, TypeScript, Zod", "API REST transacional de alta performance para catálogo, motor de pedidos FSM, split de pagamentos e webhooks.")
+        Container(web_client, "web-client (Port 3000)", "Next.js 15, React 18, Tailwind CSS", "Storefront do consumidor final. Resolve o tenant por domínio/subdomínio e injeta design tokens específicos.")
+        Container(web_pizzaria, "web-pizzaria (Port 3001)", "Next.js 15, React 18, Tailwind CSS", "Painel operacional para Cozinha (KDS), Balcão, Caixa (PDV) e Gestor do restaurante.")
+        Container(backoffice_admin, "backoffice-admin (Port 3002)", "Next.js 15, React 18, Tailwind CSS", "Painel Superadmin do SaaS: provisionamento de lojas, faturamento e governança de tenants.")
         Container(mobile_app, "Mobile App (Consumidor)", "React Native / Kotlin Compose / Swift", "App nativo para consumidores finais consumindo a mesma API tipada.")
     }
 
@@ -100,7 +101,7 @@ C4Container
     }
 
     Container_Boundary(infra_tier, "Camada de Dados & Infraestrutura") {
-        ContainerDb(supabase_db, "Supabase PostgreSQL 15", "PostgreSQL, pg_crypto, RLS", "Armazena tenants, usuários, catálogo, pedidos e audit logs imutáveis com RLS Zero-Trust.")
+        ContainerDb(supabase_db, "Supabase PostgreSQL 15", "PostgreSQL, pg_crypto, RLS", "Armazena tenants, usuários, catálogo, pedidos, pagamentos e audit logs imutáveis com RLS Zero-Trust.")
         Container(supabase_auth, "Supabase GoTrue (Auth)", "Go / JWT", "Gerencia identidade, MFA, emissão de JWTs assinados e integração com tabela profiles.")
         Container(supabase_realtime, "Supabase Realtime Engine", "Elixir / WebSockets", "Propaga atualizações instantâneas de status de pedidos para o KDS e Web Client via Postgres CDC.")
         ContainerDb(redis_cache, "Redis 7 Local / Cloud", "In-Memory Key-Value", "Sliding window rate-limiting por IP/Tenant, locks de idempotência e cache de resolução de domínios.")
@@ -113,6 +114,14 @@ C4Container
     Rel(customer, mobile_app, "Faz pedidos no smartphone", "HTTPS")
     Rel(staff, web_pizzaria, "Gerencia KDS e caixa", "HTTPS / WSS")
     Rel(superadmin, backoffice_admin, "Administra SaaS", "HTTPS")
+
+    Rel(web_client, backend_api, "Envia pedidos e consulta catálogo", "HTTPS / JSON")
+    Rel(web_pizzaria, backend_api, "Avança pedidos na FSM e operações de PDV", "HTTPS / JSON")
+    Rel(backoffice_admin, backend_api, "Configura splits e parâmetros", "HTTPS / JSON")
+
+    Rel(backend_api, pkg_security, "Validação de sanitização e HMAC", "In-Process")
+    Rel(backend_api, api_contracts, "Valida contratos de entrada e saída", "In-Process")
+    Rel(backend_api, pkg_database, "Persiste dados com RLS", "In-Process")
 
     Rel(web_client, pkg_security, "Aplica headers e rate limiting", "In-Process")
     Rel(web_client, api_contracts, "Valida payloads de formulário", "In-Process")
@@ -127,8 +136,8 @@ C4Container
     Rel(web_client, supabase_realtime, "Acompanha status do pedido em tempo real", "WSS")
     Rel(pkg_security, redis_cache, "Verifica rate-limit e idempotency locks", "TCP Redis Protocol")
 
-    Rel(web_client, stripe, "Tokeniza dados de pagamento diretamente", "HTTPS SDK")
-    Rel(web_client, pix_service, "Exibe QR Code dinâmico gerado", "HTTPS")
+    Rel(backend_api, stripe, "Liquida transações com split", "HTTPS SDK")
+    Rel(backend_api, pix_service, "Gera cobrança e processa webhook", "HTTPS")
 ```
 
 ---

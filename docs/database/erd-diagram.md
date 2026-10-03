@@ -89,6 +89,7 @@ erDiagram
     tenants ||--o{ orders : "1:N pedidos recebidos (tenant_id)"
     tenants ||--o{ order_items : "1:N itens individuais (tenant_id)"
     tenants ||--o{ order_status_history : "1:N histórico de transições (tenant_id)"
+    tenants ||--o{ payments : "1:N transações financeiras e split (tenant_id)"
     tenants ||--o{ audit_logs : "1:N logs de auditoria LGPD (tenant_id)"
 
     categories ||--o{ products : "1:N agrupa produtos (category_id)"
@@ -100,6 +101,7 @@ erDiagram
 
     orders ||--o{ order_items : "1:N composição do pedido (order_id)"
     orders ||--o{ order_status_history : "1:N trilha cronológica do pedido (order_id)"
+    orders ||--o{ payments : "1:N cobranças e liquidação (order_id)"
 
     products ||--o{ order_items : "1:N produto base do item (product_id)"
     pizza_sizes ||--o{ order_items : "0:N tamanho da pizza (size_id)"
@@ -234,6 +236,32 @@ erDiagram
         jsonb details_json "Payload sanitizado sem segredos"
         text ip_address "Endereço IP de origem"
         timestamptz timestamp "Carimbo temporal imutável"
+    }
+
+    payments {
+        uuid id PK "Identificador único da transação"
+        uuid tenant_id FK "Tenant beneficiário"
+        uuid order_id FK "Pedido faturado"
+        text gateway "mercadopago, stripe, offline"
+        text external_reference "ID no adquirente"
+        payment_method payment_method "pix, credit_card..."
+        payment_status status "pending, paid, failed..."
+        numeric amount "Valor bruto total"
+        numeric saas_fee_amount "Taxa de split do SaaS"
+        numeric net_merchant_amount "Líquido do restaurante"
+        text split_type "fixed, percentage, hybrid"
+        text qr_code "Pix copia-e-cola"
+        varchar card_last4 "Últimos 4 dígitos PCI-DSS"
+        timestamptz paid_at "Data da aprovação"
+    }
+
+    processed_events {
+        uuid id PK "Identificador universal do evento"
+        text event_id "ID do evento no gateway"
+        text gateway "mercadopago, stripe"
+        text event_type "Tipo de notificação"
+        text payload_hash "Hash SHA-256 de verificação"
+        timestamptz processed_at "Processamento único"
     }
 ```
 
@@ -392,6 +420,41 @@ Tabela protegida por trigger de imutabilidade física contra alterações e dele
 
 ---
 
+### 4.5 Transações e Split Financeiro (Payments & Idempotency)
+
+#### Tabela `public.payments`
+
+Armazena as liquidações financeiras e divisão de comissões (Split BACEN) em conformidade com PCI-DSS.
+
+- **`id`** (`UUID`, PK): Identificador universal da transação.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Organização beneficiária.
+- **`order_id`** (`UUID`, NOT NULL, FK -> `orders(id)` ON DELETE CASCADE): Pedido comercial associado.
+- **`gateway`** (`TEXT`, NOT NULL): Gateway de liquidação (`mercadopago`, `stripe`, `offline`).
+- **`external_reference`** (`TEXT`, NULL): Identificador da cobrança no gateway parceiro.
+- **`payment_method`** (`payment_method`, NOT NULL): Enum de modalidade de pagamento.
+- **`status`** (`payment_status`, NOT NULL): Estado atual da cobrança (`pending`, `paid`, `refunded`, etc.).
+- **`amount`** (`NUMERIC(10,2)`, NOT NULL): Valor total transacionado na comanda.
+- **`saas_fee_amount`** (`NUMERIC(10,2)`, NOT NULL): Montante retido pelo software no split.
+- **`net_merchant_amount`** (`NUMERIC(10,2)`, NOT NULL): Valor líquido repassado à pizzaria.
+- **`split_type`** (`TEXT`, NOT NULL): Tipo de split aplicado (`fixed`, `percentage`, `hybrid`).
+- **`qr_code`** (`TEXT`, NULL): Código Pix Copia-e-Cola (TLV padrão Banco Central).
+- **`card_last4`** (`VARCHAR(4)`, NULL): Últimos 4 dígitos do cartão para auditoria PCI-DSS.
+- **`card_brand`** (`TEXT`, NULL): Bandeira do cartão (`Visa`, `Mastercard`, `Elo`).
+- **`paid_at`** (`TIMESTAMPTZ`, NULL): Registro da aprovação bancária.
+
+#### Tabela `public.processed_events`
+
+Tabela de controle de idempotência e defesa contra ataques de repetição em webhooks.
+
+- **`id`** (`UUID`, PK): Identificador único do evento registrado.
+- **`event_id`** (`TEXT`, NOT NULL): Identificador único do evento no gateway emissor.
+- **`gateway`** (`TEXT`, NOT NULL): Gateway remetente (`mercadopago`, `stripe`).
+- **`event_type`** (`TEXT`, NOT NULL): Tipo do evento (ex: `payment.created`, `charge.succeeded`).
+- **`payload_hash`** (`TEXT`, NOT NULL): Hash criptográfico SHA-256 do corpo HTTP da requisição.
+- **`processed_at`** (`TIMESTAMPTZ`, NOT NULL): Carimbo de conclusão do processamento.
+
+---
+
 ## 5. Estratégia de Índices e Otimização para RLS
 
 No modelo de banco compartilhado com Row Level Security (RLS), **toda consulta SQL executada pelo PostgreSQL inclui implicitamente a cláusula `WHERE tenant_id = current_user_tenant_id()`**.
@@ -413,6 +476,10 @@ A tabela a seguir consolida todos os índices implementados e suas justificativa
 | `idx_order_items_order`          | `public.order_items`          | `(order_id)`                             | B-Tree          | Junção rápida (JOIN) entre cabeçalho de pedido e itens no detalhamento do checkout/KDS. |
 | `idx_order_items_tenant`         | `public.order_items`          | `(tenant_id)`                            | B-Tree          | Suporte ao predicado RLS obrigatório para consultas diretas na tabela de itens.         |
 | `idx_order_status_history_order` | `public.order_status_history` | `(order_id)`                             | B-Tree          | Renderização da linha do tempo do pedido na tela de acompanhamento do cliente.          |
+| `idx_payments_tenant_order`      | `public.payments`             | `(tenant_id, order_id)`                  | B-Tree Composto | Consulta de transações financeiras vinculadas ao pedido do estabelecimento.             |
+| `idx_payments_gateway_external`  | `public.payments`             | `(gateway, external_reference)`          | B-Tree Composto | Conciliação ultra-rápida de webhooks de pagamento por referência externa.               |
+| `idx_payments_status`            | `public.payments`             | `(tenant_id, status)`                    | B-Tree Composto | Filtragem de relatórios financeiros por status de liquidação.                           |
+| `idx_processed_events_lookup`    | `public.processed_events`     | `(gateway, event_id)`                    | B-Tree Único    | Verificação instantânea de idempotência para evitar duplo processamento de webhooks.    |
 | `idx_audit_logs_tenant_ts`       | `public.audit_logs`           | `(tenant_id, timestamp DESC)`            | B-Tree Composto | Consultas de auditoria e segurança filtradas por loja em ordem temporal reversa.        |
 | `idx_audit_logs_actor`           | `public.audit_logs`           | `(actor_id)`                             | B-Tree          | Rastreamento forense de todas as operações realizadas por uma conta específica.         |
 
@@ -436,6 +503,8 @@ graph TD
     Orders["orders"]:::cascade
     OrderItems["order_items"]:::cascade
     History["order_status_history"]:::cascade
+    Payments["payments"]:::cascade
+    Events["processed_events"]
     Audit["audit_logs"]:::setnull
 
     Tenants -->|ON DELETE CASCADE| Settings

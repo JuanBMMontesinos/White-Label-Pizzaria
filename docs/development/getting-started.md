@@ -34,13 +34,14 @@
 
 O monorepo da **Pizzaria White-Label** organiza todo o ecossistema de software em um único repositório orquestrado com **Turborepo** e **pnpm Workspaces**:
 
-- **3 Aplicações Web Next.js 14+**:
-  - `apps/web-client` (Porta 3000): Storefront do consumidor final.
-  - `apps/web-pizzaria` (Porta 3001): Painel da pizzaria, KDS (Cozinha/Forno), Balcão e Expedição.
-  - `apps/backoffice-admin` (Porta 3002): Painel do Superadmin SaaS para onboarding de franquias e gestão global.
+- **4 Aplicações do Monorepo**:
+  - `apps/backend-api` (Porta 3333): API REST Fastify v4 & WebSockets (Catálogo, Motor de Pedidos, Split e Webhooks).
+  - `apps/web-client` (Porta 3000): Storefront do consumidor final (Next.js 15 App Router).
+  - `apps/web-pizzaria` (Porta 3001): Painel da pizzaria: KDS (Cozinha/Forno), Balcão, Caixa e PDV (Next.js 15).
+  - `apps/backoffice-admin` (Porta 3002): Painel do Superadmin SaaS para onboarding de franquias, planos e split BACEN (Next.js 15).
 - **4 Pacotes Compartilhados**:
   - `packages/api-contracts`: Schemas Zod, DTOs tipados e validações RFC 7807.
-  - `packages/database`: Cliente Supabase tipado, migrações SQL e políticas RLS Zero-Trust.
+  - `packages/database`: Cliente Supabase tipado, 5 migrações SQL e políticas RLS Zero-Trust.
   - `packages/design-tokens`: Tokens de cores, espaçamentos e preset Tailwind (Web, Android e iOS).
   - `packages/security`: Middleware Next.js com Strict CSP, Nonce dinâmico, Rate Limiting e Blind Indexing.
 
@@ -141,8 +142,12 @@ npx supabase db reset
 
 O comando `npx supabase db reset` executa em ordem cronológica:
 
-1. `packages/database/supabase/migrations/00001_initial_schema.sql`: Cria todas as 11 tabelas, enums, triggers e 100% das políticas de segurança RLS.
-2. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, tamanhos, pedidos e contas de usuário de teste com senhas criptografadas.
+1. `packages/database/supabase/migrations/00001_initial_schema.sql`: Cria as 11 tabelas fundamentais, enums (`user_role`, `order_status`, etc.), triggers e 100% das políticas de segurança RLS Zero-Trust.
+2. `packages/database/supabase/migrations/00002_catalog_products_price.sql`: Normaliza o suporte a preço base em produtos do catálogo.
+3. `packages/database/supabase/migrations/00003_order_engine_lifecycle.sql`: Normaliza o ciclo de vida dos pedidos para compatibilidade total com a máquina de estados FSM.
+4. `packages/database/supabase/migrations/00004_payment_gateway_split.sql`: Cria as tabelas `payments` (transações e split), `processed_events` (idempotência e defesa contra replay de webhooks) e adiciona configurações de split e gateway na tabela `tenant_settings`.
+5. `packages/database/supabase/migrations/00005_realtime_order_events.sql`: Cria a tabela imutável `order_status_history` e triggers para transmissão em tempo real via Supabase Realtime CDC.
+6. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, tamanhos, pedidos e contas de usuário de teste com senhas criptografadas.
 
 ---
 
@@ -219,8 +224,9 @@ pnpm --filter @pizzaria/backoffice-admin dev
 
 | Serviço                  | URL de Acesso                                    | Descrição                                         |
 | :----------------------- | :----------------------------------------------- | :------------------------------------------------ |
+| **Backend API Core**     | [http://localhost:3333](http://localhost:3333)   | API REST Fastify v4, WebSockets e Webhooks.       |
 | **Web Client**           | [http://localhost:3000](http://localhost:3000)   | Loja e cardápio do consumidor final.              |
-| **Web Pizzaria (KDS)**   | [http://localhost:3001](http://localhost:3001)   | Tela de Cozinha (Forno/Bancada), Caixa e Loja.    |
+| **Web Pizzaria (KDS)**   | [http://localhost:3001](http://localhost:3001)   | Tela de Cozinha (Forno/Bancada), Caixa e PDV.     |
 | **Backoffice Admin**     | [http://localhost:3002](http://localhost:3002)   | Superadmin SaaS, franquias e relatórios.          |
 | **Supabase Studio**      | [http://localhost:54323](http://localhost:54323) | Painel visual para consultar tabelas, Auth e RLS. |
 | **Supabase API Gateway** | [http://localhost:54321](http://localhost:54321) | Endpoint REST PostgREST e Auth GoTrue.            |
@@ -256,7 +262,9 @@ O arquivo `seed.sql` pré-configura as seguintes credenciais operacionais:
 | `pnpm type-check`     | Executa validação estrita de tipos TypeScript (`tsc --noEmit`) em todo o monorepo.      |
 | `pnpm lint`           | Analisa todo o código com ESLint e regras de cibersegurança (`eslint-plugin-security`). |
 | `pnpm lint:fix`       | Corrige problemas automáticos de formatação e linting.                                  |
-| `pnpm test`           | Executa a suíte de testes unitários e de integração.                                    |
+| `pnpm test`           | Executa a suíte de testes unitários e de integração (Vitest).                           |
+| `pnpm test:e2e`       | Executa a suíte de testes End-to-End com Playwright (modo headless).                    |
+| `pnpm test:e2e:ui`    | Executa a suíte E2E com o painel gráfico interativo do Playwright.                      |
 | `pnpm format`         | Formata o código com Prettier em conformidade com o padrão do projeto.                  |
 | `pnpm format:check`   | Verifica se algum arquivo viola o padrão do Prettier.                                   |
 | `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`).                   |

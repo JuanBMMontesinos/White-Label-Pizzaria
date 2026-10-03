@@ -33,6 +33,7 @@ erDiagram
     tenants ||--o{ orders : "1:N pedidos"
     tenants ||--o{ order_items : "1:N itens"
     tenants ||--o{ order_status_history : "1:N histórico"
+    tenants ||--o{ payments : "1:N pagamentos e split"
     tenants ||--o{ audit_logs : "1:N auditoria LGPD"
 
     categories ||--o{ products : "contém"
@@ -41,6 +42,7 @@ erDiagram
     profiles ||--o{ orders : "realiza pedidos"
     orders ||--o{ order_items : "contém"
     orders ||--o{ order_status_history : "rastreia ciclo de vida"
+    orders ||--o{ payments : "1:N transações financeiras"
 
     products ||--o{ order_items : "referência"
     pizza_sizes ||--o{ order_items : "especifica dimensão"
@@ -158,6 +160,32 @@ erDiagram
         text ip_address "IP de origem"
         timestamptz timestamp "Imutável"
     }
+
+    payments {
+        uuid id PK
+        uuid tenant_id FK
+        uuid order_id FK
+        text gateway "mercadopago, stripe, offline"
+        text external_reference "ID no gateway"
+        payment_method payment_method "pix, credit_card, debit_card, cash"
+        payment_status status "pending, paid, failed..."
+        numeric amount "Valor total da cobrança"
+        numeric saas_fee_amount "Taxa retida pela plataforma"
+        numeric net_merchant_amount "Valor líquido da pizzaria"
+        text split_type "fixed, percentage, hybrid, deferred"
+        text qr_code "Pix Copia-e-Cola"
+        varchar card_last4 "Últimos 4 dígitos PCI-DSS"
+        timestamptz paid_at
+    }
+
+    processed_events {
+        uuid id PK
+        text event_id "ID do evento no gateway"
+        text gateway "mercadopago, stripe"
+        text event_type "payment.created, charge.succeeded"
+        text payload_hash "Hash SHA-256 do payload"
+        timestamptz processed_at
+    }
 ```
 
 ---
@@ -225,16 +253,24 @@ Armazena os inquilinos (pizzarias) que contratam a plataforma white-label.
 
 Configurações visuais, taxas de frete e horários de operação específicas de cada tenant.
 
-| Coluna              | Tipo            | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                                  | Classificação LGPD |
-| :------------------ | :-------------- | :--: | :----------------------- | :---------------------------------------- | :--------------------------------------------------------- | :----------------- |
-| `tenant_id`         | `UUID`          | Não  | —                        | PK, FK -> `tenants(id)` ON DELETE CASCADE | Vínculo 1:1 com a organização dona.                        | Operacional        |
-| `primary_color`     | `TEXT`          | Não  | `'#E63946'`              | NOT NULL                                  | Cor primária para theming da loja web do cliente.          | Dados de Estilo    |
-| `secondary_color`   | `TEXT`          | Não  | `'#1D3557'`              | NOT NULL                                  | Cor secundária / contraste da interface.                   | Dados de Estilo    |
-| `logo_url`          | `TEXT`          | Sim  | `NULL`                   | —                                         | URL da imagem do logotipo da loja.                         | Conteúdo Público   |
-| `delivery_fee_base` | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`delivery_fee_base >= 0`)          | Taxa base de entrega cobrada pelo restaurante.             | Comercial          |
-| `open_hours_json`   | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                  | Configuração semanal de horários de abertura e fechamento. | Operacional        |
-| `created_at`        | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                       | Auditoria          |
-| `updated_at`        | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger `handle_updated_at()`.              | Auditoria          |
+| Coluna                      | Tipo            | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                                            | Classificação LGPD |
+| :-------------------------- | :-------------- | :--: | :----------------------- | :---------------------------------------- | :------------------------------------------------------------------- | :----------------- |
+| `tenant_id`                 | `UUID`          | Não  | —                        | PK, FK -> `tenants(id)` ON DELETE CASCADE | Vínculo 1:1 com a organização dona.                                  | Operacional        |
+| `primary_color`             | `TEXT`          | Não  | `'#E63946'`              | NOT NULL                                  | Cor primária para theming da loja web do cliente.                    | Dados de Estilo    |
+| `secondary_color`           | `TEXT`          | Não  | `'#1D3557'`              | NOT NULL                                  | Cor secundária / contraste da interface.                             | Dados de Estilo    |
+| `logo_url`                  | `TEXT`          | Sim  | `NULL`                   | —                                         | URL da imagem do logotipo da loja.                                   | Conteúdo Público   |
+| `delivery_fee_base`         | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`delivery_fee_base >= 0`)          | Taxa base de entrega cobrada pelo restaurante.                       | Comercial          |
+| `open_hours_json`           | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                  | Configuração semanal de horários de abertura e fechamento.           | Operacional        |
+| `saas_fee_type`             | `TEXT`          | Não  | `'fixed'`                | CHECK (`saas_fee_type IN ('fixed', ...)`) | Modalidade de split da plataforma (`fixed`, `percentage`, `hybrid`). | Financeiro SaaS    |
+| `saas_fee_fixed`            | `NUMERIC(10,2)` | Não  | `0.75`                   | CHECK (`saas_fee_fixed >= 0`)             | Taxa fixa cobrada pelo SaaS por pedido aprovado (ex: R$ 0,75).       | Financeiro SaaS    |
+| `saas_fee_percent`          | `NUMERIC(5,4)`  | Não  | `0.0200`                 | CHECK (`saas_fee_percent >= 0`)           | Taxa percentual sobre o total do pedido (ex: 2,00%).                 | Financeiro SaaS    |
+| `mp_access_token_encrypted` | `TEXT`          | Sim  | `NULL`                   | Criptografia AES-256-GCM                  | Token de acesso OAuth do lojista no Mercado Pago criptografado.      | Segredo Bancário   |
+| `mp_public_key`             | `TEXT`          | Sim  | `NULL`                   | —                                         | Chave pública do lojista no Mercado Pago para tokenização de cartão. | Credencial Pública |
+| `stripe_account_id`         | `TEXT`          | Sim  | `NULL`                   | —                                         | Identificador da conta conectada Stripe Express (`acct_...`).        | Identificador Fin. |
+| `payment_gateway_preferred` | `TEXT`          | Não  | `'mercadopago'`          | NOT NULL                                  | Gateway primário configurado (`mercadopago`, `stripe`).              | Operacional        |
+| `gateway_settings_json`     | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                  | Parâmetros auxiliares de adquirentes e opções de parcelamento.       | Operacional        |
+| `created_at`                | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                                 | Auditoria          |
+| `updated_at`                | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger `handle_updated_at()`.                        | Auditoria          |
 
 ---
 
@@ -410,6 +446,56 @@ Tabela para registro de logs de segurança, acesso e operações sensíveis.
 
 ---
 
+### 4.12 Tabela `public.payments` (Transações Financeiras e Split)
+
+Armazena as cobranças, liquidações e cálculo de divisão de valores (Split) entre a plataforma SaaS e o restaurante, em conformidade estrita com PCI-DSS.
+
+| Coluna                  | Tipo             | Nulo | Padrão                   | Restrições / Chaves                      | Descrição                                                               | Classificação LGPD |
+| :---------------------- | :--------------- | :--: | :----------------------- | :--------------------------------------- | :---------------------------------------------------------------------- | :----------------- |
+| `id`                    | `UUID`           | Não  | `gen_random_uuid()`      | PK                                       | Identificador universal da transação.                                   | Dado Financeiro    |
+| `tenant_id`             | `UUID`           | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE    | Pizzaria beneficiária da liquidação.                                    | Isolamento RLS     |
+| `order_id`              | `UUID`           | Não  | —                        | FK -> `orders(id)` ON DELETE CASCADE     | Pedido comercial correspondente.                                        | Rastreabilidade    |
+| `gateway`               | `TEXT`           | Não  | —                        | NOT NULL (`mercadopago`, `stripe`, etc.) | Provedor de pagamento que processou a cobrança.                         | Operacional        |
+| `external_reference`    | `TEXT`           | Sim  | `NULL`                   | —                                        | Identificador da cobrança no gateway (ex: `pi_...` ou ID Mercado Pago). | Integração         |
+| `payment_method`        | `payment_method` | Não  | —                        | NOT NULL (`pix`, `credit_card`, ...)     | Modalidade de pagamento empregada.                                      | Dado Financeiro    |
+| `payment_method_detail` | `TEXT`           | Sim  | `NULL`                   | —                                        | Bandeira ou subtipo (ex: `visa`, `mastercard`, `pix`, `cash_change`).   | Dado Financeiro    |
+| `status`                | `payment_status` | Não  | `'pending'`              | NOT NULL (`pending`, `paid`, ...)        | Estado transacional da liquidação.                                      | Dado Financeiro    |
+| `amount`                | `NUMERIC(10,2)`  | Não  | —                        | CHECK (`amount >= 0`)                    | Valor bruto total transacionado na comanda.                             | Dado Financeiro    |
+| `saas_fee_amount`       | `NUMERIC(10,2)`  | Não  | `0.00`                   | CHECK (`saas_fee_amount >= 0`)           | Comissão de split retida automaticamente pela plataforma SaaS.          | Financeiro SaaS    |
+| `net_merchant_amount`   | `NUMERIC(10,2)`  | Não  | `0.00`                   | CHECK (`net_merchant_amount >= 0`)       | Valor líquido creditado na conta bancária da pizzaria.                  | Financeiro Tenant  |
+| `split_type`            | `TEXT`           | Não  | `'none'`                 | NOT NULL (`fixed`, `percentage`, etc.)   | Regra de split aplicada no momento do faturamento.                      | Financeiro SaaS    |
+| `split_rate`            | `NUMERIC(5,4)`   | Sim  | `0.0000`                 | —                                        | Percentual de take-rate aplicado na transação.                          | Financeiro SaaS    |
+| `split_fixed_fee`       | `NUMERIC(10,2)`  | Sim  | `0.00`                   | —                                        | Tarifa fixa por pedido aplicada na transação.                           | Financeiro SaaS    |
+| `qr_code`               | `TEXT`           | Sim  | `NULL`                   | —                                        | Código Pix Copia-e-Cola (padrão EMVCo / BACEN).                         | Meio de Pagamento  |
+| `qr_code_base64`        | `TEXT`           | Sim  | `NULL`                   | —                                        | Imagem visual do QR Code Pix em Base64.                                 | Meio de Pagamento  |
+| `ticket_url`            | `TEXT`           | Sim  | `NULL`                   | —                                        | URL do comprovante externo bancário emitido pelo adquirente.            | Comprovante        |
+| `expires_at`            | `TIMESTAMPTZ`    | Sim  | `NULL`                   | —                                        | Expiração do QR Code Pix dinâmico (TTL padrão 15 min).                  | Temporalidade      |
+| `paid_at`               | `TIMESTAMPTZ`    | Sim  | `NULL`                   | —                                        | Data e hora exata da autorização bancária confirmada via webhook.       | Auditoria          |
+| `change_for`            | `NUMERIC(10,2)`  | Sim  | `NULL`                   | —                                        | Valor para troco informado no caso de dinheiro em espécie.              | Caixa              |
+| `card_last4`            | `VARCHAR(4)`     | Sim  | `NULL`                   | Scope PCI-DSS estrito                    | Apenas os 4 últimos dígitos do cartão (para conferência do portador).   | PCI-DSS Seguro     |
+| `card_brand`            | `TEXT`           | Sim  | `NULL`                   | —                                        | Bandeira do cartão emissor (ex: `Visa`, `Mastercard`, `Elo`).           | Dado Operacional   |
+| `gateway_metadata`      | `JSONB`          | Não  | `'{}'::jsonb`            | NOT NULL                                 | Resposta crua sanitizada do gateway para conciliação.                   | Auditoria Técnica  |
+| `created_at`            | `TIMESTAMPTZ`    | Não  | `timezone('utc', now())` | NOT NULL                                 | Registro da criação da transação.                                       | Auditoria          |
+| `updated_at`            | `TIMESTAMPTZ`    | Não  | `timezone('utc', now())` | NOT NULL                                 | Atualizado via trigger `handle_updated_at()`.                           | Auditoria          |
+
+---
+
+### 4.13 Tabela `public.processed_events` (Idempotência e Defesa contra Replay)
+
+Controla o processamento único de webhooks externos de adquirentes e parceiros, impedindo duplo débito e ataques de repetição (_replay attacks_).
+
+| Coluna         | Tipo          | Nulo | Padrão                   | Restrições / Chaves                | Descrição                                                       | Classificação LGPD |
+| :------------- | :------------ | :--: | :----------------------- | :--------------------------------- | :-------------------------------------------------------------- | :----------------- |
+| `id`           | `UUID`        | Não  | `gen_random_uuid()`      | PK                                 | Identificador do evento auditado.                               | Segurança          |
+| `event_id`     | `TEXT`        | Não  | —                        | NOT NULL, UNIQUE com `gateway`     | Identificador único universal do evento no gateway de origem.   | Rastreabilidade    |
+| `gateway`      | `TEXT`        | Não  | —                        | NOT NULL (`mercadopago`, `stripe`) | Gateway remetente do webhook.                                   | Segurança          |
+| `event_type`   | `TEXT`        | Não  | —                        | NOT NULL                           | Tipo de evento (ex: `payment.created`, `charge.succeeded`).     | Operacional        |
+| `payload_hash` | `TEXT`        | Não  | —                        | NOT NULL                           | Hash SHA-256 do corpo HTTP bruto para validação de integridade. | Evidência Forense  |
+| `processed_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                           | Data e hora do processamento com sucesso.                       | Auditoria          |
+| `created_at`   | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                           | Data e hora do recebimento da requisição.                       | Auditoria          |
+
+---
+
 ## 5. Matriz de Políticas RLS (Row Level Security)
 
 Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` com `SET search_path = public`):
@@ -432,6 +518,8 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `orders`               |            Bloqueado             | SELECT (próprios pedidos)<br>INSERT (próprios pedidos) | SELECT + UPDATE (apenas status `received` e `preparing` do próprio tenant) | SELECT (`in_transit`, `preparing`)<br>UPDATE (`in_transit` -> `completed`) do próprio tenant | SELECT + UPDATE (todos os pedidos do próprio tenant) |   SELECT (Leitura irrestrita p/ billing/auditoria)    |
 | `order_items`          |            Bloqueado             |    SELECT + INSERT (itens de seus próprios pedidos)    |                   SELECT (itens dos pedidos da cozinha)                    |                             SELECT (itens do pedido em entrega)                              |       ALL (itens de pedidos do próprio tenant)       |                     ALL (Global)                      |
 | `order_status_history` |            Bloqueado             |           SELECT (histórico de seus pedidos)           |                        SELECT (histórico do tenant)                        |                                 SELECT (histórico do tenant)                                 |        SELECT + INSERT (histórico do tenant)         |                     ALL (Global)                      |
+| `payments`             |            Bloqueado             |        SELECT (transações dos próprios pedidos)        |                                 Bloqueado                                  |                                          Bloqueado                                           | SELECT + INSERT + UPDATE (transações próprio tenant) |                     ALL (Global)                      |
+| `processed_events`     |            Bloqueado             |                       Bloqueado                        |                                 Bloqueado                                  |                                          Bloqueado                                           |                      Bloqueado                       |          ALL (Global / service_role apenas)           |
 | `audit_logs`           |            Bloqueado             |                       Bloqueado                        |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (apenas logs do próprio tenant)        | SELECT + INSERT (Auditoria Global, sem UPDATE/DELETE) |
 
 ---

@@ -9,10 +9,10 @@
 ```mermaid
 graph TD
     subgraph Apps ["Aplicações (apps/)"]
-        BackendApi["backend-api (Port 3001)<br>API REST Fastify v4 & WebSockets"]
-        WebClient["web-client (Port 3000)<br>App Web do Consumidor"]
-        WebPizzaria["web-pizzaria (Port 3002)<br>Gestão de Cozinha & Forno"]
-        Admin["backoffice-admin (Port 3003)<br>Superadmin & Franquias"]
+        BackendApi["backend-api (Port 3333)<br>API REST Fastify v4 & WebSockets"]
+        WebClient["web-client (Port 3000)<br>Portal Web do Consumidor"]
+        WebPizzaria["web-pizzaria (Port 3001)<br>Portal Operacional (KDS, PDV & Caixa)"]
+        Admin["backoffice-admin (Port 3002)<br>Superadmin SaaS & Franquias"]
     end
 
     subgraph Packages ["Pacotes Compartilhados (packages/)"]
@@ -157,10 +157,12 @@ pnpm dev
 
 Aplicações disponíveis:
 
+- **Backend API (REST Fastify v4 & WebSockets):** [http://localhost:3333](http://localhost:3333)
 - **Web Client (Consumidor):** [http://localhost:3000](http://localhost:3000)
-- **Web Pizzaria (Cozinha/Forno):** [http://localhost:3001](http://localhost:3001)
-- **Backoffice Admin (Superadmin):** [http://localhost:3002](http://localhost:3002)
+- **Web Pizzaria (Cozinha, PDV & Caixa):** [http://localhost:3001](http://localhost:3001)
+- **Backoffice Admin (Superadmin & Franquias):** [http://localhost:3002](http://localhost:3002)
 - **Mailpit Web UI (E-mails locais):** [http://localhost:8025](http://localhost:8025)
+- **Supabase Studio (Banco, Auth & RLS):** [http://localhost:54323](http://localhost:54323)
 
 ---
 
