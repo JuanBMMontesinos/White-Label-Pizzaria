@@ -14,6 +14,11 @@ export const KNOWN_TENANTS = [
     name: 'Don Corleone Pizzaria Gourmet',
     badge: 'Unidade Jardins',
   },
+  {
+    id: '33333333-3333-3333-3333-333333333333',
+    name: 'Pizzaria Teste',
+    badge: 'Unidade Teste E2E',
+  },
 ];
 
 export const DEFAULT_TENANT_ID = '11111111-1111-1111-1111-111111111111';

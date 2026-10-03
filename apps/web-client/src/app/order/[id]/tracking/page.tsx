@@ -79,7 +79,10 @@ export default function OrderTrackingPage() {
           </Link>
 
           <div className="text-center">
-            <span className="text-[11px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
+            <span
+              data-testid="order-number-header"
+              className="text-[11px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block"
+            >
               Pedido {localOrder.orderNumber}
             </span>
             <h1 className="text-sm sm:text-base font-black font-display text-primary flex items-center justify-center gap-1">
@@ -199,8 +202,11 @@ export default function OrderTrackingPage() {
                     </span>
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-text-main-light dark:text-text-main-dark flex items-center justify-start sm:justify-center gap-1">
-                      <span>2. No Forno</span>
+                    <h3
+                      data-testid="progress-step-preparing"
+                      className="text-sm font-bold text-text-main-light dark:text-text-main-dark flex items-center justify-start sm:justify-center gap-1"
+                    >
+                      <span>2. Em Preparo (No Forno)</span>
                       {currentStep === 1 && (
                         <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
                       )}
@@ -281,11 +287,11 @@ export default function OrderTrackingPage() {
             )}
 
             {currentStep === 1 && (
-              <div className="flex items-center gap-3 text-xs">
+              <div className="flex items-center gap-3 text-xs" data-testid="active-step-preparing">
                 <span className="text-2xl animate-bounce">🔥</span>
                 <div>
                   <strong className="text-sm font-bold text-primary block">
-                    Suas pizzas estão no forno a lenha!
+                    Em Preparo: Suas pizzas estão no forno a lenha!
                   </strong>
                   <span className="text-text-sec-light dark:text-text-sec-dark">
                     Nossos mestres pizzaiolos assam cada pizza a mais de 450°C para garantir a borda

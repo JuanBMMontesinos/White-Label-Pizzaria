@@ -39,6 +39,19 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
+  // Synchronize active tenant in localStorage
+  useEffect(() => {
+    if (tenant?.id && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('pizzaria_active_tenant_id', tenant.id);
+        localStorage.setItem('pizzaria_active_tenant_name', tenant.businessName);
+        localStorage.setItem('pizzaria_active_tenant_slug', tenant.slug);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [tenant]);
+
   // Filtered Products
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {

@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { createClient } from './supabase/client';
 import type { CartItem } from './types';
 import type { OrderStatus, PaymentMethod, PaymentStatus, Json } from '@pizzaria/database';
+import { getKdsChannelName, getTrackingChannelName } from '@pizzaria/api-contracts';
 
 export type DeliveryType = 'delivery' | 'takeaway';
 export type PaymentMethodType = 'pix' | 'credit_card' | 'cash' | 'card_on_delivery';
@@ -413,7 +414,67 @@ export async function createOrder(params: CreateOrderParams): Promise<OrderEntit
     console.info('Supabase order insert note:', err);
   }
 
+  // Broadcast NEW_ORDER to KDS channels in real time
+  try {
+    const supabase = createClient();
+    const kdsPayload = toKdsOrder(orderEntity);
+    const channel1 = supabase.channel(getKdsChannelName(orderEntity.tenantId));
+    channel1.send({
+      type: 'broadcast',
+      event: 'NEW_ORDER',
+      payload: kdsPayload,
+    });
+
+    if (orderEntity.tenantId !== '11111111-1111-1111-1111-111111111111') {
+      const channel2 = supabase.channel(getKdsChannelName('11111111-1111-1111-1111-111111111111'));
+      channel2.send({
+        type: 'broadcast',
+        event: 'NEW_ORDER',
+        payload: kdsPayload,
+      });
+    }
+  } catch (err) {
+    console.info('KDS broadcast note:', err);
+  }
+
   return orderEntity;
+}
+
+export function toKdsOrder(order: OrderEntity) {
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    tenantId: order.tenantId,
+    customerName: order.customer.name,
+    customerPhone: order.customer.phone || null,
+    deliveryType: order.deliveryType,
+    deliveryAddress: order.deliveryAddress
+      ? {
+          street: order.deliveryAddress.street,
+          number: order.deliveryAddress.number,
+          neighborhood: order.deliveryAddress.neighborhood,
+          city: order.deliveryAddress.city,
+          complement: order.deliveryAddress.complement,
+          postalCode: order.deliveryAddress.cep,
+        }
+      : null,
+    customerNotes: order.customerNotes || null,
+    status: order.status,
+    priority: false,
+    items: order.items.map((it) => ({
+      id: it.id,
+      productName: it.name,
+      quantity: it.quantity,
+      sizeName: it.sizeName || null,
+      slices: it.sizeName ? 8 : null,
+      flavors: it.flavors,
+      crustName: it.crustName || null,
+      notes: it.notes || null,
+      isPizza: it.isPizza,
+    })),
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -447,11 +508,26 @@ export async function updateOrderStatus(
 
   saveOrderToStorage(updated);
 
+  // Attempt database status update
+  try {
+    const supabase = createClient();
+    await supabase
+      .from('orders')
+      .update({
+        status: newStatus as OrderStatus,
+        payment_status: extra?.paymentStatus || undefined,
+        updated_at: nowIso,
+      })
+      .eq('id', orderId);
+  } catch (err) {
+    console.info('Supabase database update note:', err);
+  }
+
   // Broadcast to Supabase Realtime channel `order:${orderId}:tracking`
   try {
     const supabase = createClient();
-    const channel = supabase.channel(`order:${orderId}:tracking`);
-    await channel.send({
+    const trackingChannel = supabase.channel(getTrackingChannelName(orderId));
+    await trackingChannel.send({
       type: 'broadcast',
       event: 'STATUS_CHANGED',
       payload: {
@@ -467,6 +543,38 @@ export async function updateOrderStatus(
         timestamp: nowIso,
       },
     });
+
+    // Also broadcast to KDS
+    const kdsPayload = toKdsOrder(updated);
+    const kdsChannel = supabase.channel(getKdsChannelName(updated.tenantId));
+    await kdsChannel.send({
+      type: 'broadcast',
+      event: 'STATUS_CHANGED',
+      payload: {
+        orderId: updated.id,
+        orderNumber: updated.orderNumber,
+        tenantId: updated.tenantId,
+        status: newStatus,
+        updatedAt: nowIso,
+      },
+    });
+
+    await kdsChannel.send({
+      type: 'broadcast',
+      event: 'NEW_ORDER',
+      payload: kdsPayload,
+    });
+
+    if (updated.tenantId !== '11111111-1111-1111-1111-111111111111') {
+      const fallbackKds = supabase.channel(
+        getKdsChannelName('11111111-1111-1111-1111-111111111111'),
+      );
+      await fallbackKds.send({
+        type: 'broadcast',
+        event: 'NEW_ORDER',
+        payload: kdsPayload,
+      });
+    }
   } catch (err) {
     console.info('Supabase realtime broadcast notice:', err);
   }

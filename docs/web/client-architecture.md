@@ -1,0 +1,223 @@
+# Arquitetura do Web-Client (`apps/web-client`)
+
+## 1. Visão Geral e Propósito
+
+O `apps/web-client` é a aplicação de vitrine (_storefront_) e autoatendimento voltada ao consumidor final da plataforma White-Label Pizzaria SaaS. Desenvolvida sobre o **Next.js 15 (App Router)** com **React 18** e **TypeScript**, a aplicação foi projetada para entregar:
+
+1. **Desempenho Extremo:** Carregamento inicial ultrarrápido com Server Components (RSC) e hidratação seletiva para garantir Core Web Vitals excelentes no mobile (LCP < 1.8s, CLS < 0.05).
+2. **Multi-Tenancy Dinâmico:** Uma única base de código serve centenas de pizzarias franqueadas ou clientes independentes, identificando o estabelecimento via subdomínio (`bella-napoli.delivery.com`), domínio personalizado (`pizzariabellanapoli.com.br`) ou cabeçalhos injetados por reverse proxies (`x-tenant-slug`).
+3. **Engenharia Culinária Fracionada:** Montador avançado de pizzas de múltiplos sabores (até 4 frações), bordas recheadas e regras de precificação configuráveis por tenant (Preço do Maior Sabor vs Média Ponderada).
+4. **Checkout Otimizado com Pix Instantâneo:** Geração de BRCode EMV padrão Banco Central com chave Pix, QR Code em Canvas/SVG e monitoramento de pagamento em tempo real via WebSockets (Supabase Realtime).
+5. **Rastreamento em Tempo Real:** Telemetria ponta a ponta com barra de progresso viva de 4 etapas (Confirmado, No Forno/Em Preparo, A Caminho/Pronto e Entregue) sem necessidade de recarregar a página (_Zero-F5_).
+
+---
+
+## 2. Estrutura de Diretórios e Componentes
+
+```text
+apps/web-client/
+├── public/                     # Favicons, manifest e assets públicos estáticos
+├── src/
+│   ├── app/                    # Next.js App Router (Páginas, Layouts e Middlewares)
+│   │   ├── checkout/           # Fluxo de finalização de compra e endereço
+│   │   │   └── page.tsx        # Formulário de entrega, cálculo de frete e pagamento
+│   │   ├── order/[id]/         # Rotas dinâmicas de acompanhamento do pedido
+│   │   │   ├── payment/        # Tela de pagamento Pix com QR Code e Copia-e-Cola
+│   │   │   │   └── page.tsx
+│   │   │   └── tracking/       # Acompanhamento do pedido ao vivo e dados do entregador
+│   │   │       └── page.tsx
+│   │   ├── globals.css         # Importações de design tokens e Tailwind CSS
+│   │   ├── layout.tsx          # Layout raiz com fontes otimizadas e tema
+│   │   └── page.tsx            # Landing page dinâmica renderizada no servidor (RSC)
+│   ├── components/             # Componentes de interface do usuário
+│   │   ├── CartDrawer.tsx      # Gaveta lateral interativa do carrinho de compras
+│   │   ├── PizzaBuilderModal.tsx # Modal interativo para montagem de pizza fracionada
+│   │   └── StorefrontClient.tsx  # Vitrine de produtos com busca com debounce e filtros
+│   ├── lib/                    # Camada de lógica de domínio, serviços e integrações
+│   │   ├── catalog.ts          # Resolução do catálogo do tenant (Supabase + fallback)
+│   │   ├── order-service.ts    # Lógica de criação de pedido, ViaCEP e gerador de Pix EMV
+│   │   ├── tenant.ts           # Resolução de subdomínio, cabeçalhos e query params
+│   │   ├── types.ts            # Tipagens do cardápio, produtos e tamanhos
+│   │   ├── useOrderRealtime.ts # Hook de telemetria e sincronização WebSocket
+│   │   ├── store/
+│   │   │   └── useCartStore.ts # Gerenciador de estado do carrinho via Zustand (Persist)
+│   │   └── supabase/           # Clientes SSR e Browser do Supabase
+│   └── middleware.ts           # Middleware de segurança, CSP e resolução de tenant
+├── next.config.js              # Configurações de compilação, imagens e CSP
+├── postcss.config.js           # Pipeline de transformação CSS
+├── tailwind.config.ts          # Tokens de design do ecossistema @pizzaria/design-tokens
+└── tsconfig.json               # Configurações estritas do TypeScript
+```
+
+---
+
+## 3. Resolução Multi-Tenant e DevSecOps no Middleware
+
+O arquivo [middleware.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/middleware.ts) intercepta todas as requisições HTTP antes da renderização no Next.js. O fluxo de execução segue as melhores práticas de segurança corporativa OWASP e Multi-Tenancy:
+
+```mermaid
+flowchart TD
+    Req[Requisição HTTP do Usuário] --> SecMid[Security Middleware: Rate-Limit & CSP Nonce]
+    SecMid --> CheckBlocked{IP ou Rota Bloqueada?}
+    CheckBlocked -- Sim --> ResBlocked[HTTP 429 / 403 Forbidden]
+    CheckBlocked -- Não --> ResTenant[Resolve Tenant: Subdomínio / Header / Query]
+    ResTenant --> InjectHeaders[Injeta x-tenant-slug e x-tenant-id nos Headers]
+    InjectHeaders --> SyncAuth[Sincroniza Sessão Supabase SSR via Cookies Seguros]
+    SyncAuth --> ForwardNext[Encaminha para Server Component RSC]
+```
+
+### 3.1 Resolução de Tenant Hierárquica (`resolveTenant`)
+
+1. **Cabeçalho Explícito (`x-tenant-slug`):** Injetado por CDNs ou proxies reversos (ex: Cloudflare, Traefik, Kong).
+2. **Parâmetro de Consulta (`?tenant=pizzaria-teste`):** Utilizado para ambientes de preview, testes de homologação e validações E2E automatizadas.
+3. **Subdomínio Dinâmico:** Extrai o identificador do host (ex: `pizzaria-teste.localhost:3000` ou `bella-napoli.pizzaria.com`). Subdomínios de sistema reservados como `www`, `admin`, `api` e `kds` são automaticamente ignorados.
+4. **Fallback Padrão:** Assume a configuração do tenant modelo (`DEFAULT_TENANT_SLUG = 'bella-napoli'`), permitindo inicialização limpa em desenvolvimento.
+
+### 3.2 Cabeçalhos de Segurança Injetados
+
+- **Content-Security-Policy (CSP):** Criptograficamente protegido por _nonce_ randômico a cada requisição, restringindo a execução de scripts e prevenindo vetores de XSS.
+- **Isolamento de Frames:** `X-Frame-Options: DENY` para evitar ataques de _clickjacking_.
+- **MIME Sniffing:** `X-Content-Type-Options: nosniff`.
+- **HSTS:** Força HTTPS estrito em ambientes de produção com preloading (`max-age=63072000; includeSubDomains; preload`).
+
+---
+
+## 4. Estratégia de SEO Local e Rich Snippets
+
+Para garantir que cada pizzaria do SaaS ranqueie nas primeiras posições do Google em pesquisas geolocalizadas (ex: _"melhor pizza artesanal em Moema"_, _"delivery pizza forneria"_), a aplicação implementa SEO estruturado automatizado:
+
+### 4.1 Metatags Dinâmicas e OpenGraph
+
+Cada tenant renderiza metadados personalizados com base em suas configurações no banco de dados:
+
+- **Title Tag Dinâmica:** `<title>{tenant.businessName} • Pizzas Artesanais no Forno a Lenha</title>`
+- **Meta Description:** Descrição detalhada dos ingredientes, tempo estimado de entrega e raio de atendimento.
+- **Canonical URLs:** Apontando para o domínio próprio configurado ou subdomínio oficial do tenant.
+
+### 4.2 Schema.org (JSON-LD) para Gastronomia e Restaurantes
+
+A aplicação injeta JSON-LD estruturado na tag `<head>` no padrão `Restaurant` do Schema.org:
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Restaurant",
+  "name": "Pizzaria Bella Napoli",
+  "image": "https://images.unsplash.com/photo-1513104890138-7c749659a591",
+  "servesCuisine": ["Pizza", "Italiana", "Artesanal"],
+  "priceRange": "$$",
+  "paymentAccepted": "Pix, Cartão de Crédito, Dinheiro",
+  "currenciesAccepted": "BRL",
+  "hasMenu": {
+    "@type": "Menu",
+    "name": "Cardápio Principal de Pizzas Artesanais",
+    "hasMenuSection": [
+      {
+        "@type": "MenuSection",
+        "name": "Pizzas Salgadas Tradicionais"
+      }
+    ]
+  },
+  "openingHoursSpecification": [
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+      "opens": "18:00",
+      "closes": "23:30"
+    }
+  ]
+}
+```
+
+---
+
+## 5. Montador de Pizza Fracionada (`PizzaBuilderModal`)
+
+O componente [PizzaBuilderModal.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/PizzaBuilderModal.tsx) é o coração da experiência do usuário no cardápio de pizzarias. Ele resolve um problema complexo do e-commerce gastronômico brasileiro: a divisão de pizzas em frações com cálculo de preço transparente.
+
+### 5.1 O Wizard em 3 Passos
+
+1. **Passo 1 (Tamanho):** O cliente seleciona entre `Broto` (4 fatias, máx 1 sabor), `Média` (6 fatias, máx 2 sabores), `Grande` (8 fatias, máx 3 sabores) e `Gigante` (12 fatias, máx 4 sabores). O tamanho selecionado determina o preço base da massa e desbloqueia as opções de divisão.
+2. **Passo 2 (Sabores e Fatiamento Gráfico):**
+   - O cliente define o número de sabores desejados (1, 2, 3 ou 4).
+   - Um gráfico vetorial **SVG interativo** divide dinamicamente o disco da pizza em setores proporcionais (180° para 2 sabores, 120° para 3 sabores, 90° para 4 sabores).
+   - O cliente clica no setor desejado no SVG ou na lista de frações e escolhe o sabor no catálogo com pesquisa por texto integrada.
+   - O sistema valida visualmente os sabores selecionados e impede o avanço se houver frações pendentes.
+3. **Passo 3 (Borda Recheada & Observações Específicas):**
+   - Escolha da borda premium (Massa Tradicional, Catupiry Original, Cheddar Cremoso, Chocolate ao Leite).
+   - Campo de observação individual por fração (ex: _"Sem cebola na metade Calabresa"_ e _"Massa bem assada"_), garantindo que a comanda da cozinha receba as especificações sem ambiguidades.
+
+### 5.2 Modelos Matemáticos de Precificação Fracionada
+
+Cada tenant pode operar sob um de dois modelos de precificação estabelecidos no mercado brasileiro:
+
+#### Modelo A: Preço pelo Sabor de Maior Valor (`highest`)
+
+O adicional da pizza é definido exclusivamente pelo sabor de maior valor agregado entre as frações selecionadas.
+$$\text{Preço Final} = \text{Preço Base}(Tamanho) + \max(\text{Adicional}(Sabor_1), \dots, \text{Adicional}(Sabor_n)) + \text{Preço}(Borda)$$
+
+_Exemplo:_
+
+- Pizza Média (Base = R\$ 54,00)
+- 1/2 Calabresa (Adicional = R\$ 0,00)
+- 1/2 Quatro Queijos (Adicional = R\$ 5,00)
+- Borda Catupiry (R\$ 10,00)
+- **Total:** R\$ 54,00 + R\$ 5,00 + R\$ 10,00 = **R\$ 69,00**
+
+#### Modelo B: Média Ponderada Proporcional (`weighted_average`)
+
+O adicional é proporcional à fração ocupada por cada sabor:
+$$\text{Preço Final} = \text{Preço Base}(Tamanho) + \sum_{i=1}^{n} \left(\text{Adicional}(Sabor_i) \times \text{Fração}_i\right) + \text{Preço}(Borda)$$
+
+_Exemplo:_
+
+- Pizza Média (Base = R\$ 54,00)
+- 1/2 Calabresa (0,50 × R\$ 0,00 = R\$ 0,00)
+- 1/2 Quatro Queijos (0,50 × R\$ 5,00 = R\$ 2,50)
+- Borda Catupiry (R\$ 10,00)
+- **Total:** R\$ 54,00 + R\$ 2,50 + R\$ 10,00 = **R\$ 66,50**
+
+A interface exibe em tempo real um _banner_ explicativo da regra ativa do estabelecimento, evitando contestações e surpresas no checkout.
+
+---
+
+## 6. Fluxo de Checkout, Pagamento Pix e Rastreamento ao Vivo
+
+### 6.1 Carrinho Reativo (`useCartStore`)
+
+- Baseado em **Zustand** com middleware de persistência no `localStorage`.
+- Suporte a itens de pizza complexos (tamanho, fatias, frações de sabores, preços individuais e borda) e produtos simples (bebidas e sobremesas).
+- Hook `useCartHydrated` para evitar _hydration mismatch_ entre o servidor e o cliente.
+
+### 6.2 Validação de CEP e Endereço
+
+- Consulta assíncrona ao **ViaCEP** com preenchimento automático de logradouro, bairro, cidade e estado ao digitar o 8º dígito.
+- Cálculo de frete dinâmico com regras de frete grátis para pedidos acima de R\$ 120,00.
+
+### 6.3 Geração de Pix EMV Compatível com BACEN
+
+A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts) implementa a especificação completa de TLV (Tag-Length-Value) do Banco Central com checksum CRC16-CCITT:
+
+1. `Payload Format Indicator` (Tag 00 = "01")
+2. `Merchant Account Information` (Tag 26 com GUI "BR.GOV.BCB.PIX" e chave Pix)
+3. `Merchant Category Code` (Tag 52 = "0000")
+4. `Transaction Currency` (Tag 53 = "986" - BRL)
+5. `Transaction Amount` (Tag 54 com valor formatado)
+6. `Country Code` (Tag 58 = "BR")
+7. `Merchant Name` e `City` (Tags 59 e 60, sem acentuação)
+8. `Additional Data Field / TxID` (Tag 62 com número do pedido)
+9. `CRC16 Checksum` (Tag 6304 calculada com polinômio 0x1021)
+
+O código gerado é renderizado simultaneamente como imagem QR Code via biblioteca `qrcode` e disponibilizado em campo de texto com botão de "Copiar Código Pix" com retorno tátil (_vibration_) e visual.
+
+### 6.4 Telemetria e Transição de Status em Tempo Real
+
+Ao concluir o pagamento ou simular aprovação via webhook bancário:
+
+1. O canal Realtime `order:{orderId}:tracking` recebe o evento de aprovação.
+2. A tela de pagamento redireciona automaticamente o cliente para `/order/[orderId]/tracking`.
+3. A tela de rastreamento se conecta ao canal de WebSocket e atualiza a timeline instantaneamente conforme a cozinha altera os estados:
+   - **Etapa 1: Confirmado** (Pedido aceito e em fila de produção)
+   - **Etapa 2: No Forno / Em Preparo** (Massa aberta, recheada e assando)
+   - **Etapa 3: A Caminho / Pronto** (Despachado com motoboy ou pronto para retirada)
+   - **Etapa 4: Entregue** (Finalizado com sucesso)

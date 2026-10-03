@@ -45,7 +45,12 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
   if (!isOpen) return null;
 
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex justify-end">
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-testid="cart-drawer"
+      className="fixed inset-0 z-50 flex justify-end"
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-fade-in"
@@ -287,6 +292,7 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
             {/* Prominent Checkout Button */}
             <Link href="/checkout" onClick={closeCart} className="block w-full">
               <Button
+                data-testid="proceed-to-checkout-btn"
                 variant="primary"
                 size="lg"
                 className="w-full flex items-center justify-between text-base py-3.5 px-5 shadow-brand font-bold"

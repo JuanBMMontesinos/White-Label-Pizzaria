@@ -1,0 +1,120 @@
+# Guia Administrativo do Backoffice SaaS B2B (`apps/backoffice-admin`)
+
+## 1. Visão Geral e Arquitetura
+
+O **Backoffice Administrativo** (`apps/backoffice-admin`) é a torre de controle executiva da plataforma White-Label Pizzaria SaaS. Desenvolvido com **Next.js 15**, **Recharts** e **Supabase**, ele permite ao dono do SaaS (Superadmin) e aos gestores de rede de franquias administrar centenas de pizzarias com isolamento estrito de dados, auditoria de ações e governança financeira automatizada.
+
+```mermaid
+graph TD
+    Superadmin[Superadmin SaaS] --> Backoffice[Painel Backoffice Admin]
+    Backoffice --> TenantMgmt[Gestão de Tenants & Onboarding]
+    Backoffice --> Subscriptions[Assinaturas & Planos Recorrentes]
+    Backoffice --> SplitEngine[Motor de Split de Pagamentos BACEN]
+    Backoffice --> ExecutiveBI[Dashboards Executivos & GMV]
+
+    SplitEngine --> CustSub[Subconta Bancária da Pizzaria: 97.5%]
+    SplitEngine --> SaaSAccount[Conta Matriz do SaaS: 2.5% + Taxa Fixa]
+```
+
+---
+
+## 2. Controle de Acesso e Segurança (RBAC)
+
+A segurança do backoffice é regida pelo modelo **Role-Based Access Control (RBAC)** em conjunto com o **Row Level Security (RLS)** do PostgreSQL:
+
+| Papel (_Role_)    | Escopo de Acesso                     | Permissões                                                                                                                                |
+| :---------------- | :----------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `superadmin`      | Global (Toda a plataforma SaaS)      | Criar/suspender tenants, configurar split bancário, alterar planos de assinatura, visualizar GMV global e acessar logs de auditoria LGPD. |
+| `franchise_admin` | Multi-Tenant (Cluster de franquia)   | Gerenciar filiais autorizadas, cardápio unificado da rede e relatórios consolidados da franquia.                                          |
+| `tenant_admin`    | Específico da Pizzaria (`tenant_id`) | Restrito à sua própria loja (acesso via `apps/web-pizzaria`). Não acessa o Backoffice SaaS.                                               |
+
+O middleware de segurança ([middleware.ts](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/middleware.ts)) valida o token JWT de sessão em todas as rotas protegidas sob `/dashboard`, redirecionando usuários não autenticados para `/login` e bloqueando qualquer papel diferente de `superadmin`.
+
+---
+
+## 3. Gestão e Ciclo de Vida de Tenants (Pizzarias)
+
+O módulo de Tenants permite o cadastro e manutenção completa das empresas parceiras:
+
+### 3.1 Onboarding de um Novo Tenant
+
+Ao cadastrar uma nova pizzaria, os seguintes parâmetros são provisionados:
+
+1. **Identificação Jurídica:**
+   - Razão Social e Nome Fantasia (`business_name`).
+   - CNPJ com hash criptográfico SHA-256 (`cnpj_hash`) para compliance com a LGPD.
+   - Slug de identificação único (ex: `pizzaria-teste` ou `forneria-napoletana`), que determina o subdomínio e as rotas da loja.
+2. **Identidade Visual e Branding:**
+   - Cor Primária (`primary_color`) e Secundária (`secondary_color`) aplicadas dinamicamente na vitrine do cliente.
+   - Logotipo em alta resolução e Banner promocional do forno a lenha.
+3. **Parâmetros Operacionais:**
+   - Taxa de entrega base (`delivery_fee_base`) e raio máximo em quilômetros (`delivery_radius_km`).
+   - Grade de horários de funcionamento por dia da semana (`open_hours_json`), permitindo pausas em dias específicos (ex: fechado às segundas).
+   - **Regra de Precificação de Pizzas Fracionadas:** Opção entre `highest` (cobrar pelo sabor mais caro) e `weighted_average` (média ponderada das frações).
+
+### 3.2 Estados do Ciclo de Vida
+
+- 🟢 **Ativo (`active: true`):** Loja operando normalmente, aceitando pedidos e aberta para o público.
+- 🟡 **Pendente:** Em processo de homologação de gateway bancário ou envio de documentação.
+- 🔴 **Suspenso (`active: false`):** Loja temporariamente desativada por solicitação do proprietário ou por inadimplência da fatura da plataforma.
+
+---
+
+## 4. Gestão de Planos de Assinatura e Cobrança Recorrente
+
+A plataforma suporta múltiplos modelos de monetização para as pizzarias contratantes:
+
+### 4.1 Tabela de Planos SaaS
+
+| Recurso / Limite      | Starter                    | Standard               | Premium (Franquias)    |
+| :-------------------- | :------------------------- | :--------------------- | :--------------------- |
+| **Mensalidade Base**  | R\$ 149,00 / mês           | R\$ 299,00 / mês       | R\$ 599,00 / mês       |
+| **Limite de Pedidos** | Até 300 pedidos/mês        | Até 1.500 pedidos/mês  | Ilimitado              |
+| **Telas de KDS**      | 1 tela                     | 3 telas simultâneas    | Telas ilimitadas       |
+| **Domínio Próprio**   | Subdomínio `.delivery.com` | Sim (DNS próprio)      | Sim (com SSL dedicado) |
+| **Split Automático**  | Sim                        | Sim                    | Sim (com multi-contas) |
+| **Suporte**           | Horário comercial          | Prioritário 7 dias/sem | Gerente de conta 24/7  |
+
+### 4.2 Cobrança e Régua de Inadimplência
+
+1. **Faturamento Automático:** Geração de fatura mensal via Pix e Cartão de Crédito 7 dias antes do vencimento.
+2. **Período de Carência (_Grace Period_):** Em caso de falha de pagamento, a pizzaria tem 5 dias de carência operacional com avisos discretos no painel.
+3. **Bloqueio Temporário:** Após o 6º dia de inadimplência, a vitrine pública exibe aviso de _"Fechado temporariamente"_ até a liquidação da fatura.
+
+---
+
+## 5. Motor de Split de Pagamentos e Repasse Financeiro
+
+Para viabilizar a operação em escala sem risco de bitributação ou retenção indevida de valores, o sistema conta com integração nativa de **Split de Pagamentos (Marketplace Split)** homologado via Mercado Pago e Stripe Connect:
+
+### 5.1 Estrutura de Tarifas da Plataforma
+
+Ao transacionar um pedido na loja virtual, o valor total é dividido no ato da aprovação:
+
+1. **Tarifa Fixa SaaS:** Valor fixo por pedido processado com sucesso (ex: **R\$ 0,75** por pedido).
+2. **Tarifa Percentual (_Take Rate_):** Percentual sobre o GMV da transação (ex: **2,0%** sobre o valor total do pedido).
+3. **Repasse Líquido à Pizzaria:**
+   $$\text{Repasse} = \text{Total do Pedido} - \text{Taxa Adquirente} - \text{Tarifa Fixa SaaS} - (\text{Total} \times \text{Tarifa Percentual})$$
+
+### 5.2 Exemplo Prático de Split Bancário
+
+- **Pedido:** 1x Pizza Família + Refrigerante = **R\$ 100,00** (Pago via Pix)
+- **Taxa do Gateway Pix (0,99%):** R\$ 0,99
+- **Tarifa Fixa do SaaS:** R\$ 0,75
+- **Tarifa Percentual SaaS (2,0%):** R\$ 2,00
+- **Total Retido pela Plataforma SaaS:** R\$ 2,75
+- **Líquido Creditado na Conta da Pizzaria:** **R\$ 96,26**
+
+O repasse é liquidado pelo gateway diretamente na conta bancária cadastrada pelo estabelecimento (D+0 no Pix e D+14 ou D+30 no cartão), garantindo conformidade com a Circular nº 3.952 do Banco Central do Brasil.
+
+---
+
+## 6. Dashboards Executivos e KPIs em Tempo Real
+
+O painel executivo disponibiliza métricas analíticas em gráficos interativos:
+
+- **GMV Global (Gross Merchandise Volume):** Total monetário transacionado por todas as lojas em períodos configuráveis (Hoje, 7 dias, 30 dias, Ano).
+- **Receita Líquida do SaaS (MRR):** Soma das assinaturas mensais somadas às comissões de split transacional.
+- **Gráfico de Volume de Pedidos por Hora:** Identificação de picos de demanda no horário nobre (19h às 22h) para dimensionamento de infraestrutura.
+- **Mix de Formas de Pagamento:** Percentual de transações em Pix (em média 65-75% de preferência nacional) vs Cartão de Crédito e Pagamento na Entrega.
+- **Health Score do Tenant:** Monitoramento de tempo médio de atendimento da cozinha, índice de cancelamentos e taxa de recompra dos consumidores.

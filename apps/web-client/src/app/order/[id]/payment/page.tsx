@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useOrderRealtime } from '../../../../lib/useOrderRealtime';
@@ -70,6 +70,9 @@ export default function OrderPaymentPage() {
   }, [localOrder?.pix?.expiresAt]);
 
   // Auto-redirect to tracking when payment is confirmed by webhook or realtime
+  const redirectTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const hasRedirectedRef = useRef(false);
+
   useEffect(() => {
     const isPaid =
       localOrder?.paymentStatus === 'paid' ||
@@ -78,16 +81,22 @@ export default function OrderPaymentPage() {
       status === 'in_transit' ||
       status === 'delivered';
 
-    if (isPaid && !isRedirecting) {
+    if (isPaid && !hasRedirectedRef.current) {
+      hasRedirectedRef.current = true;
       setIsRedirecting(true);
-      // Play a short celebration delay before redirecting
-      const timeout = setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push(`/order/${orderId}/tracking`);
-      }, 1200);
-      return () => clearTimeout(timeout);
+      }, 1000);
     }
-    return undefined;
-  }, [localOrder?.paymentStatus, status, isRedirecting, orderId, router]);
+  }, [localOrder?.paymentStatus, status, orderId, router]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   // Copy to clipboard with visual and tactile feedback
   const handleCopyCode = async () => {
@@ -160,7 +169,10 @@ export default function OrderPaymentPage() {
           </Link>
 
           <div className="text-center">
-            <span className="text-[11px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
+            <span
+              data-testid="order-number-header"
+              className="text-[11px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block"
+            >
               Pedido {localOrder.orderNumber}
             </span>
             <h1 className="text-sm sm:text-base font-black font-display text-primary flex items-center justify-center gap-1">
@@ -187,6 +199,13 @@ export default function OrderPaymentPage() {
             <p className="text-xs text-white/90">
               Recebemos a confirmação instantânea. Redirecionando para o rastreamento ao vivo...
             </p>
+            <Link
+              href={`/order/${orderId}/tracking`}
+              className="inline-flex items-center gap-1 mt-2 px-3.5 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition-all"
+            >
+              <span>Acessar Rastreamento ao Vivo</span>
+              <span className="material-symbols-outlined text-sm">arrow_forward</span>
+            </Link>
           </div>
         )}
 
@@ -238,6 +257,7 @@ export default function OrderPaymentPage() {
             <div className="relative p-4 rounded-3xl bg-white border-2 border-primary/30 shadow-2xl transition-transform hover:scale-[1.02]">
               {qrDataUrl ? (
                 <img
+                  data-testid="pix-qr-code"
                   src={qrDataUrl}
                   alt="QR Code Pix para Pagamento"
                   className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-xl"
@@ -274,6 +294,7 @@ export default function OrderPaymentPage() {
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <input
+                  data-testid="pix-copia-cola-input"
                   type="text"
                   readOnly
                   value={
@@ -291,6 +312,7 @@ export default function OrderPaymentPage() {
               </div>
 
               <button
+                data-testid="copy-pix-btn"
                 type="button"
                 onClick={handleCopyCode}
                 className={`px-5 py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
@@ -382,6 +404,7 @@ export default function OrderPaymentPage() {
           </div>
 
           <button
+            data-testid="simulate-pix-approval-btn"
             type="button"
             onClick={handleSimulateWebhook}
             disabled={isSimulatingWebhook || isRedirecting}

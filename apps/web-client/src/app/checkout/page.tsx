@@ -279,8 +279,36 @@ export default function CheckoutPage() {
         finalPaymentMethod = deliveryPayType === 'cash' ? 'cash' : 'card_on_delivery';
       }
 
+      let activeTenantId = '33333333-3333-3333-3333-333333333333';
+      let activeTenantName = 'Pizzaria Teste';
+
+      if (typeof window !== 'undefined') {
+        try {
+          const urlParams = new URLSearchParams(window.location.search);
+          const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
+          const storedId = localStorage.getItem('pizzaria_active_tenant_id');
+          const storedName = localStorage.getItem('pizzaria_active_tenant_name');
+          const storedSlug = localStorage.getItem('pizzaria_active_tenant_slug');
+
+          if (
+            urlTenant === 'pizzaria-teste' ||
+            storedSlug === 'pizzaria-teste' ||
+            storedId === '33333333-3333-3333-3333-333333333333'
+          ) {
+            activeTenantId = '33333333-3333-3333-3333-333333333333';
+            activeTenantName = 'Pizzaria Teste';
+          } else if (storedId) {
+            activeTenantId = storedId;
+            activeTenantName = storedName || 'Pizzaria Bella Napoli';
+          }
+        } catch {
+          // fallback
+        }
+      }
+
       const order = await createOrder({
-        tenantName: 'Pizzaria Bella Napoli',
+        tenantId: activeTenantId,
+        tenantName: activeTenantName,
         customer,
         deliveryType,
         deliveryAddress,
@@ -462,6 +490,7 @@ export default function CheckoutPage() {
                   </label>
                   <div className="relative">
                     <input
+                      data-testid="customer-name-input"
                       type="text"
                       required
                       value={customerName}
@@ -484,6 +513,7 @@ export default function CheckoutPage() {
                   </label>
                   <div className="relative">
                     <input
+                      data-testid="customer-phone-input"
                       type="tel"
                       required
                       value={customerPhone}
@@ -572,6 +602,7 @@ export default function CheckoutPage() {
                     <div className="flex gap-2">
                       <div className="relative flex-1">
                         <input
+                          data-testid="cep-input"
                           type="text"
                           required={deliveryType === 'delivery'}
                           value={cep}
@@ -628,6 +659,7 @@ export default function CheckoutPage() {
                         Rua / Avenida *
                       </label>
                       <input
+                        data-testid="street-input"
                         type="text"
                         required={deliveryType === 'delivery'}
                         value={street}
@@ -642,6 +674,7 @@ export default function CheckoutPage() {
                       </label>
                       <input
                         id="checkout-number-input"
+                        data-testid="number-input"
                         type="text"
                         required={deliveryType === 'delivery'}
                         value={number}
@@ -658,6 +691,7 @@ export default function CheckoutPage() {
                         Bairro *
                       </label>
                       <input
+                        data-testid="neighborhood-input"
                         type="text"
                         required={deliveryType === 'delivery'}
                         value={neighborhood}
@@ -728,6 +762,7 @@ export default function CheckoutPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Pix (Recomendado) */}
                 <button
+                  data-testid="payment-pix-btn"
                   type="button"
                   onClick={() => setPaymentMethod('pix')}
                   className={`relative p-4 rounded-2xl border-2 text-left transition-all ${
@@ -1142,6 +1177,7 @@ export default function CheckoutPage() {
 
               {/* Final Submit CTA */}
               <Button
+                data-testid="confirm-order-btn"
                 type="submit"
                 variant="primary"
                 size="lg"

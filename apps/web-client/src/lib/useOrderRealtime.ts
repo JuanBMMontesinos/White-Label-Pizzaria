@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from './supabase/client';
 import {
   getOrderFromStorage,
+  saveOrderToStorage,
   updateOrderStatus,
   simulatePixWebhookApproval,
   type OrderEntity,
@@ -63,6 +64,43 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
         }
         return prev;
       });
+    }
+
+    if (orderId) {
+      try {
+        const supabase = createClient();
+        supabase
+          .from('orders')
+          .select('status, payment_status, updated_at')
+          .eq('id', orderId)
+          .maybeSingle()
+          .then(
+            ({ data }) => {
+              if (data?.status) {
+                const dbStatus = data.status as OrderStatusType;
+                setOrder((prev) => {
+                  if (!prev) return prev;
+                  if (prev.status !== dbStatus || prev.paymentStatus !== data.payment_status) {
+                    const updated: OrderEntity = {
+                      ...prev,
+                      status: dbStatus,
+                      paymentStatus: data.payment_status || prev.paymentStatus,
+                      updatedAt: data.updated_at || prev.updatedAt,
+                    };
+                    saveOrderToStorage(updated);
+                    return updated;
+                  }
+                  return prev;
+                });
+              }
+            },
+            () => {
+              // Non-blocking
+            },
+          );
+      } catch {
+        // Non-blocking
+      }
     }
   }, [orderId]);
 

@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 export interface ResolvedTenant {
   slug: string;
   id?: string;
-  source: 'header' | 'subdomain' | 'query' | 'default';
+  source: 'header' | 'subdomain' | 'query' | 'cookie' | 'default';
 }
 
 /**
@@ -27,6 +27,15 @@ export function resolveTenant(request: NextRequest): ResolvedTenant {
     return {
       slug: queryTenant.toLowerCase(),
       source: 'query',
+    };
+  }
+
+  // 2.1 Cookie check
+  const cookieTenant = request.cookies.get('pizzaria_tenant_slug')?.value;
+  if (cookieTenant) {
+    return {
+      slug: cookieTenant.toLowerCase(),
+      source: 'cookie',
     };
   }
 

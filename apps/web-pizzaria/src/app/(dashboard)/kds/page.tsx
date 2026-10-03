@@ -21,6 +21,17 @@ export default function KitchenDisplaySystemPage() {
   const [tenantId, setTenantId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
+        if (urlTenant) {
+          if (
+            urlTenant === 'pizzaria-teste' ||
+            urlTenant === '33333333-3333-3333-3333-333333333333'
+          ) {
+            return '33333333-3333-3333-3333-333333333333';
+          }
+          return urlTenant;
+        }
         return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
       } catch {
         return DEFAULT_TENANT_ID;
@@ -244,9 +255,31 @@ export default function KitchenDisplaySystemPage() {
 
     window.addEventListener('pizzaria:kds_status_changed', handleLocalStatusChanged);
 
+    // 4. Automatic background sync fallback (updates without F5)
+    const syncInterval = setInterval(async () => {
+      try {
+        const fetched = await fetchKdsOrders(tenantId);
+        setOrders((prev) => {
+          const map = new Map<string, KdsOrder>();
+          for (const o of fetched) {
+            map.set(o.id, o);
+          }
+          for (const o of prev) {
+            if (!map.has(o.id)) {
+              map.set(o.id, o);
+            }
+          }
+          return Array.from(map.values());
+        });
+      } catch {
+        // Silent catch
+      }
+    }, 3000);
+
     return () => {
       channel.unsubscribe();
       window.removeEventListener('pizzaria:kds_status_changed', handleLocalStatusChanged);
+      clearInterval(syncInterval);
     };
   }, [tenantId]);
 

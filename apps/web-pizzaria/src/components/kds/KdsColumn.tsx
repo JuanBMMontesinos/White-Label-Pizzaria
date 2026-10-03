@@ -42,7 +42,10 @@ export function KdsColumn({
   }
 
   return (
-    <div className="flex flex-col flex-1 min-w-[320px] max-w-full rounded-2xl bg-slate-900/60 border border-slate-800 shadow-xl overflow-hidden">
+    <div
+      data-testid={`kds-column-${stage}`}
+      className="flex flex-col flex-1 min-w-[320px] max-w-full rounded-2xl bg-slate-900/60 border border-slate-800 shadow-xl overflow-hidden"
+    >
       {/* ---------------- COLUMN HEADER ---------------- */}
       <div
         className={`flex items-center justify-between border-t-4 ${headerBorderColor} bg-slate-900 px-4 py-3.5 border-b border-slate-800`}

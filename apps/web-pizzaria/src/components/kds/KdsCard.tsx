@@ -56,6 +56,8 @@ export function KdsCard({
 
   return (
     <div
+      data-testid="kds-order-card"
+      data-order-number={order.orderNumber}
       className={`group relative flex flex-col justify-between rounded-2xl border ${cardBorder} p-4 shadow-xl transition-all duration-200`}
     >
       {/* ---------------- CARD TOP HEADER ---------------- */}
@@ -227,6 +229,7 @@ export function KdsCard({
 
           {/* LARGE TOUCH-FRIENDLY ONE-TOUCH ADVANCE BUTTON */}
           <button
+            data-testid="kds-advance-btn"
             onClick={() => onAdvance(order)}
             disabled={isProcessing}
             className={`flex-1 flex h-13 min-h-[52px] items-center justify-center gap-2 rounded-xl text-sm font-extrabold uppercase tracking-wide transition-all disabled:opacity-50 ${actionButtonClass}`}

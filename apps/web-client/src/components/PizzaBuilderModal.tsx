@@ -255,6 +255,7 @@ export function PizzaBuilderModal({
 
   return (
     <div
+      data-testid="pizza-builder-modal"
       role="dialog"
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto"
@@ -368,6 +369,12 @@ export function PizzaBuilderModal({
                   return (
                     <div
                       key={size.id}
+                      data-testid={`pizza-size-${size.name
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')}`}
+                      role="button"
+                      aria-label={`Tamanho ${size.name}`}
                       onClick={() => {
                         setSelectedSize(size);
                         if (flavorCount > size.maxFlavors) {
@@ -425,6 +432,7 @@ export function PizzaBuilderModal({
               {selectedSize && (
                 <div className="flex justify-end pt-4">
                   <Button
+                    data-testid="advance-to-flavors-btn"
                     variant="primary"
                     size="md"
                     onClick={() => setCurrentStep(2)}
@@ -468,6 +476,7 @@ export function PizzaBuilderModal({
                     return (
                       <button
                         key={count}
+                        data-testid={`split-${count}-flavors-btn`}
                         onClick={() => setFlavorCount(count)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                           isActive
@@ -851,6 +860,9 @@ export function PizzaBuilderModal({
                             return (
                               <div
                                 key={flavor.id}
+                                data-testid={`flavor-option-${flavor.id}`}
+                                role="button"
+                                aria-label={`Sabor ${flavor.name}`}
                                 onClick={() => handleSelectFlavorForActiveSlot(flavor)}
                                 className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                                   isAssignedToActive
@@ -912,6 +924,7 @@ export function PizzaBuilderModal({
                   Voltar para Tamanho
                 </Button>
                 <Button
+                  data-testid="advance-to-crust-btn"
                   variant="primary"
                   size="md"
                   onClick={() => setCurrentStep(3)}
@@ -948,6 +961,9 @@ export function PizzaBuilderModal({
                     return (
                       <div
                         key={crust.type}
+                        data-testid={`crust-option-${crust.type}`}
+                        role="button"
+                        aria-label={`Borda ${crust.name}`}
                         onClick={() => setSelectedCrust(crust)}
                         className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
                           isSelected
@@ -1065,6 +1081,7 @@ export function PizzaBuilderModal({
           {/* Strict Validation Button */}
           <div className="w-full sm:w-auto flex items-center gap-3">
             <Button
+              data-testid="add-pizza-to-cart-btn"
               variant="primary"
               size="lg"
               className="w-full sm:w-auto min-w-[220px]"

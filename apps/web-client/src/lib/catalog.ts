@@ -123,9 +123,9 @@ export const FALLBACK_PRODUCTS: Product[] = [
   {
     id: 'prod-diavola',
     categoryId: 'cat-salgadas-tradicionais',
-    name: 'Diavola Calabrese Piccante',
+    name: 'Calabresa Artesanal',
     description:
-      'Molho San Marzano, mozzarella fior di latte, salame calabrese piccante artesanal e gotas de mel de pimenta.',
+      'Molho San Marzano, mozzarella fior di latte, linguiça calabresa defumada fatiada e cebola roxa.',
     imageUrl:
       'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=800&q=80',
     isPizza: true,
@@ -141,7 +141,7 @@ export const FALLBACK_PRODUCTS: Product[] = [
   {
     id: 'prod-quattro-formaggi',
     categoryId: 'cat-especiais',
-    name: 'Quattro Formaggi Cremosi',
+    name: 'Quatro Queijos Cremosi',
     description:
       'Fior di latte, gorgonzola dolce DOP, queijo fontina e lascas generosas de parmigiano reggiano 24 meses.',
     imageUrl:
@@ -541,18 +541,21 @@ export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogDa
 
   const isNapoletana = cleanSlug.includes('napoletana');
   const isCorleone = cleanSlug.includes('corleone');
+  const isTeste = cleanSlug.includes('teste');
 
   const tenantName = isNapoletana
     ? 'Forneria Napoletana Artesanal'
     : isCorleone
       ? 'Don Corleone Pizzaria Gourmet'
-      : 'Pizzaria Bella Napoli';
+      : isTeste
+        ? 'Pizzaria Teste'
+        : 'Pizzaria Bella Napoli';
 
   const tenantColor = isNapoletana ? '#C1121F' : isCorleone ? '#1B4332' : '#FA6F29';
   const tenantSecColor = isNapoletana ? '#780000' : isCorleone ? '#2D6A4F' : '#23160F';
 
   const defaultTenant: TenantInfo = {
-    id: '11111111-1111-1111-1111-111111111111',
+    id: isTeste ? '33333333-3333-3333-3333-333333333333' : '11111111-1111-1111-1111-111111111111',
     slug: cleanSlug,
     businessName: tenantName,
     primaryColor: tenantColor,

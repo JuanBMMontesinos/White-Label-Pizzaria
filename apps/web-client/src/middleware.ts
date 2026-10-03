@@ -54,6 +54,11 @@ export async function middleware(request: NextRequest) {
   const { supabase, response } = createMiddlewareClient(request, initialResponse);
   await supabase.auth.getUser();
 
+  response.cookies.set('pizzaria_tenant_slug', tenant.slug, {
+    path: '/',
+    sameSite: 'lax',
+  });
+
   return response;
 }
 
