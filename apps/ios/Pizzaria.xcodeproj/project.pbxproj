@@ -21,8 +21,19 @@
 		AA10000C2C00000100000001 /* PizzaCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000C2C00000100000001 /* PizzaCardView.swift */; };
 		AA10000D2C00000100000001 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000D2C00000100000001 /* HomeViewModel.swift */; };
 		AA10000E2C00000100000001 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000E2C00000100000001 /* HomeView.swift */; };
+		AA1000302C00000100000001 /* ClientModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000302C00000100000001 /* ClientModels.swift */; };
+		AA1000312C00000100000001 /* ClientMockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000312C00000100000001 /* ClientMockData.swift */; };
+		AA1000322C00000100000001 /* PizzaSectorShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000322C00000100000001 /* PizzaSectorShape.swift */; };
+		AA1000332C00000100000001 /* ApplePayButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000332C00000100000001 /* ApplePayButton.swift */; };
+		AA1000342C00000100000001 /* CartViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000342C00000100000001 /* CartViewModel.swift */; };
+		AA1000352C00000100000001 /* PizzaBuilderViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000352C00000100000001 /* PizzaBuilderViewModel.swift */; };
+		AA1000362C00000100000001 /* MenuViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000362C00000100000001 /* MenuViewModel.swift */; };
+		AA1000372C00000100000001 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000372C00000100000001 /* MenuView.swift */; };
+		AA1000382C00000100000001 /* PizzaBuilderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000382C00000100000001 /* PizzaBuilderView.swift */; };
+		AA1000392C00000100000001 /* CartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000392C00000100000001 /* CartView.swift */; };
 		AA10000F2C00000100000001 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA3000012C00000100000001 /* Supabase */; };
 		AA1000102C00000100000001 /* KeychainManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000102C00000100000001 /* KeychainManagerTests.swift */; };
+		AA1000402C00000100000001 /* ClientModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000402C00000100000001 /* ClientModelsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,7 +52,18 @@
 		AA20000C2C00000100000001 /* PizzaCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaCardView.swift; sourceTree = "<group>"; };
 		AA20000D2C00000100000001 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
 		AA20000E2C00000100000001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		AA2000302C00000100000001 /* ClientModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ClientModels.swift; sourceTree = "<group>"; };
+		AA2000312C00000100000001 /* ClientMockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ClientMockData.swift; sourceTree = "<group>"; };
+		AA2000322C00000100000001 /* PizzaSectorShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/PizzaSectorShape.swift; sourceTree = "<group>"; };
+		AA2000332C00000100000001 /* ApplePayButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/ApplePayButton.swift; sourceTree = "<group>"; };
+		AA2000342C00000100000001 /* CartViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModels/CartViewModel.swift; sourceTree = "<group>"; };
+		AA2000352C00000100000001 /* PizzaBuilderViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModels/PizzaBuilderViewModel.swift; sourceTree = "<group>"; };
+		AA2000362C00000100000001 /* MenuViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModels/MenuViewModel.swift; sourceTree = "<group>"; };
+		AA2000372C00000100000001 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/MenuView.swift; sourceTree = "<group>"; };
+		AA2000382C00000100000001 /* PizzaBuilderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PizzaBuilderView.swift; sourceTree = "<group>"; };
+		AA2000392C00000100000001 /* CartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/CartView.swift; sourceTree = "<group>"; };
 		AA2000102C00000100000001 /* KeychainManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManagerTests.swift; sourceTree = "<group>"; };
+		AA2000402C00000100000001 /* ClientModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientModelsTests.swift; sourceTree = "<group>"; };
 		AA2000202C00000100000001 /* PizzariaMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PizzariaMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -118,6 +140,8 @@
 				AA2000062C00000100000001 /* Pizza.swift */,
 				AA2000072C00000100000001 /* Order.swift */,
 				AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */,
+				AA2000302C00000100000001 /* ClientModels.swift */,
+				AA2000312C00000100000001 /* ClientMockData.swift */,
 			);
 			path = Domain;
 			sourceTree = "<group>";
@@ -136,8 +160,16 @@
 				AA20000A2C00000100000001 /* MobileTheme.swift */,
 				AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */,
 				AA20000C2C00000100000001 /* PizzaCardView.swift */,
+				AA2000322C00000100000001 /* PizzaSectorShape.swift */,
+				AA2000332C00000100000001 /* ApplePayButton.swift */,
 				AA20000D2C00000100000001 /* HomeViewModel.swift */,
+				AA2000342C00000100000001 /* CartViewModel.swift */,
+				AA2000352C00000100000001 /* PizzaBuilderViewModel.swift */,
+				AA2000362C00000100000001 /* MenuViewModel.swift */,
 				AA20000E2C00000100000001 /* HomeView.swift */,
+				AA2000372C00000100000001 /* MenuView.swift */,
+				AA2000382C00000100000001 /* PizzaBuilderView.swift */,
+				AA2000392C00000100000001 /* CartView.swift */,
 			);
 			path = Presentation;
 			sourceTree = "<group>";
@@ -146,6 +178,7 @@
 			isa = PBXGroup;
 			children = (
 				AA2000102C00000100000001 /* KeychainManagerTests.swift */,
+				AA2000402C00000100000001 /* ClientModelsTests.swift */,
 			);
 			path = Tests/PizzariaMobileTests;
 			sourceTree = "<group>";
@@ -267,6 +300,16 @@
 				AA10000C2C00000100000001 /* PizzaCardView.swift in Sources */,
 				AA10000D2C00000100000001 /* HomeViewModel.swift in Sources */,
 				AA10000E2C00000100000001 /* HomeView.swift in Sources */,
+				AA1000302C00000100000001 /* ClientModels.swift in Sources */,
+				AA1000312C00000100000001 /* ClientMockData.swift in Sources */,
+				AA1000322C00000100000001 /* PizzaSectorShape.swift in Sources */,
+				AA1000332C00000100000001 /* ApplePayButton.swift in Sources */,
+				AA1000342C00000100000001 /* CartViewModel.swift in Sources */,
+				AA1000352C00000100000001 /* PizzaBuilderViewModel.swift in Sources */,
+				AA1000362C00000100000001 /* MenuViewModel.swift in Sources */,
+				AA1000372C00000100000001 /* MenuView.swift in Sources */,
+				AA1000382C00000100000001 /* PizzaBuilderView.swift in Sources */,
+				AA1000392C00000100000001 /* CartView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -275,6 +318,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA1000102C00000100000001 /* KeychainManagerTests.swift in Sources */,
+				AA1000402C00000100000001 /* ClientModelsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

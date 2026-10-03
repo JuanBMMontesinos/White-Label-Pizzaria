@@ -11,7 +11,18 @@ public struct PizzariaApp: App {
 
     public var body: some Scene {
         WindowGroup {
-            HomeView()
+            TabView {
+                MenuView()
+                    .tabItem {
+                        Label("Cardápio", systemImage: "fork.knife")
+                    }
+
+                HomeView()
+                    .tabItem {
+                        Label("Unidades", systemImage: "building.2")
+                    }
+            }
+            .tint(Color.Pizzaria.primary)
         }
     }
 }

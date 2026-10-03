@@ -1,0 +1,746 @@
+//
+//  CartView.swift
+//  PizzariaMobile
+//
+//  Carrinho e Preparação de Checkout Nativo em SwiftUI (Apple HIG)
+//  - Gestão de estado reativa com Swift @Observable
+//  - Edição de itens e cálculo dinâmico de frete
+//  - Botão nativo de Apple Pay integrado via PassKit (ou opção de Pix / Cartão)
+//
+
+import SwiftUI
+#if canImport(PassKit)
+import PassKit
+#endif
+
+public struct CartView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable public var viewModel: CartViewModel
+    @State private var showingCheckoutSuccess = false
+
+    public init(viewModel: CartViewModel = CartViewModel()) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                Color.Pizzaria.dynamicBackground
+                    .ignoresSafeArea()
+
+                if viewModel.items.isEmpty {
+                    emptyCartStateView
+                } else {
+                    ScrollView {
+                        VStack(spacing: 20) {
+                            // 1. Barra de Progresso de Frete Grátis Dinâmico
+                            shippingProgressBarCard
+
+                            // 2. Seletor de Modo de Entrega (Delivery vs Balcão)
+                            deliveryModeSelector
+
+                            // 3. Endereço de Entrega
+                            if viewModel.deliveryMode == .delivery {
+                                deliveryAddressCard
+                            }
+
+                            // 4. Lista de Itens do Pedido com Edição
+                            itemsListSection
+
+                            // 5. Cupom de Desconto
+                            couponSection
+
+                            // 6. Resumo Financeiro do Pedido
+                            orderFinancialSummary
+
+                            // 7. Seleção do Método de Pagamento
+                            paymentMethodSection
+
+                            // Espaço reservado para o botão fixo inferior
+                            Spacer()
+                                .frame(height: 120)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 24)
+                    }
+
+                    // 8. Barra Fixa Inferior de Checkout (com Apple Pay nativo)
+                    bottomCheckoutBar
+                }
+            }
+            .navigationTitle("Minha Sacola")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Voltar") {
+                        dismiss()
+                    }
+                    .foregroundStyle(Color.Pizzaria.primary)
+                }
+
+                if !viewModel.items.isEmpty {
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button("Limpar") {
+                            withAnimation(.spring()) {
+                                viewModel.clearCart()
+                            }
+                        }
+                        .foregroundStyle(Color.Pizzaria.error)
+                        .font(Font.Pizzaria.caption)
+                    }
+                }
+            }
+            .sheet(isPresented: $showingCheckoutSuccess) {
+                orderSuccessSheet
+            }
+        }
+    }
+
+    // MARK: - 1. Barra Dinâmica de Frete Grátis
+
+    private var shippingProgressBarCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: viewModel.isFreeShippingEligible ? "checkmark.seal.fill" : "shippingbox.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(viewModel.isFreeShippingEligible ? Color.Pizzaria.success : Color.Pizzaria.primary)
+
+                if viewModel.deliveryMode == .pickup {
+                    Text("Retirada no balcão sem taxa de entrega!")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                } else if viewModel.isFreeShippingEligible {
+                    Text("🎉 Parabéns! Você ganhou Frete Grátis!")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.success)
+                } else {
+                    HStack(spacing: 3) {
+                        Text("Adicione mais")
+                            .font(Font.Pizzaria.caption)
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                        Text(String(format: "R$ %.2f", viewModel.remainingForFreeShipping))
+                            .font(Font.Pizzaria.caption)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color.Pizzaria.primary)
+
+                        Text("para Frete Grátis")
+                            .font(Font.Pizzaria.caption)
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                    }
+                }
+
+                Spacer()
+            }
+
+            if viewModel.deliveryMode == .delivery {
+                // Progresso visual fluido
+                GeometryReader { geo in
+                    let progress = min(1.0, max(0.0, viewModel.subtotal / viewModel.freeShippingThreshold))
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.Pizzaria.borderLight)
+                            .frame(height: 6)
+
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.Pizzaria.primary, Color.Pizzaria.primaryLight],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: geo.size.width * CGFloat(progress), height: 6)
+                            .animation(.spring(response: 0.4, dampingFraction: 0.75), value: progress)
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+        )
+        .pizzaCardShadow()
+    }
+
+    // MARK: - 2. Seletor de Modo de Entrega
+
+    private var deliveryModeSelector: some View {
+        HStack(spacing: 8) {
+            ForEach(DeliveryMode.allCases) { mode in
+                let isSelected = mode == viewModel.deliveryMode
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                        viewModel.deliveryMode = mode
+                        HapticFeedback.selection()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: mode.iconName)
+                            .font(.system(size: 14, weight: .semibold))
+
+                        Text(mode.rawValue)
+                            .font(Font.Pizzaria.bodyBold)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextMain)
+                    .background(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                            .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicSurfaceCard)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                            .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+    }
+
+    // MARK: - 3. Endereço de Entrega
+
+    private var deliveryAddressCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "mappin.and.ellipse")
+                .font(.system(size: 20))
+                .foregroundStyle(Color.Pizzaria.primary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Entregar em:")
+                    .font(Font.Pizzaria.badge)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                Text(viewModel.deliveryAddress)
+                    .font(Font.Pizzaria.bodyBold)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                    .lineLimit(1)
+
+                Text(viewModel.deliveryComplement)
+                    .font(Font.Pizzaria.caption)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+            }
+
+            Spacer()
+
+            Button("Trocar") {
+                HapticFeedback.selection()
+            }
+            .font(Font.Pizzaria.caption)
+            .foregroundStyle(Color.Pizzaria.primary)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+        )
+    }
+
+    // MARK: - 4. Lista de Itens do Pedido
+
+    private var itemsListSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Itens Selecionados (\(viewModel.itemsCount))")
+                    .font(Font.Pizzaria.h3)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                Spacer()
+            }
+
+            ForEach(viewModel.items) { item in
+                cartItemRow(item: item)
+            }
+        }
+    }
+
+    private func cartItemRow(item: ClientCartItem) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                // Imagem
+                AsyncImage(url: URL(string: item.imageUrl)) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        Rectangle().fill(Color.Pizzaria.primarySubtle)
+                    }
+                }
+                .frame(width: 70, height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: PizzaCornerRadius.md))
+
+                // Detalhes
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                    // Frações e Sabores
+                    Text(item.flavorsSummary)
+                        .font(Font.Pizzaria.caption)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                        .lineLimit(2)
+
+                    // Borda
+                    HStack(spacing: 4) {
+                        Image(systemName: "circle.circle")
+                            .font(.system(size: 10))
+                        Text(item.crust.name)
+                            .font(.system(size: 11))
+                    }
+                    .foregroundStyle(Color.Pizzaria.primary)
+
+                    // Observações
+                    if !item.observationsSummary.isEmpty {
+                        Text("Obs: \(item.observationsSummary)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.Pizzaria.textMutedLight)
+                            .italic()
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                // Botão de Excluir
+                Button {
+                    withAnimation(.spring()) {
+                        viewModel.removeItem(id: item.id)
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.Pizzaria.textMutedLight)
+                }
+            }
+
+            Divider()
+
+            // Preço e Controle de Quantidade
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(format: "R$ %.2f", item.subtotal))
+                        .font(Font.Pizzaria.h3)
+                        .foregroundStyle(Color.Pizzaria.primary)
+
+                    Text("(Cobrado pelo sabor de maior valor)")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                }
+
+                Spacer()
+
+                // Stepper compacto
+                HStack(spacing: 10) {
+                    Button {
+                        viewModel.decrementQuantity(for: item.id)
+                    } label: {
+                        Image(systemName: item.quantity == 1 ? "trash" : "minus")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color.Pizzaria.primary)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.Pizzaria.primarySubtle))
+                    }
+
+                    Text("\(item.quantity)")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                        .frame(minWidth: 16)
+
+                    Button {
+                        viewModel.incrementQuantity(for: item.id)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color.Pizzaria.primary)
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color.Pizzaria.primarySubtle))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+        )
+        .pizzaCardShadow()
+    }
+
+    // MARK: - 5. Seção de Cupons
+
+    private var couponSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Cupom de Desconto")
+                .font(Font.Pizzaria.caption)
+                .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+            if let applied = viewModel.appliedCoupon {
+                HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tag.fill")
+                            .foregroundStyle(Color.Pizzaria.success)
+                        Text(applied)
+                            .font(Font.Pizzaria.bodyBold)
+                            .foregroundStyle(Color.Pizzaria.success)
+                        Text("(\(Int(viewModel.couponDiscountPercent))% OFF)")
+                            .font(Font.Pizzaria.caption)
+                            .foregroundStyle(Color.Pizzaria.success)
+                    }
+
+                    Spacer()
+
+                    Button("Remover") {
+                        withAnimation {
+                            viewModel.removeCoupon()
+                        }
+                    }
+                    .font(Font.Pizzaria.caption)
+                    .foregroundStyle(Color.Pizzaria.error)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                        .fill(Color.Pizzaria.OrderStatus.deliveredBgLight)
+                )
+            } else {
+                HStack(spacing: 8) {
+                    TextField("Digite PIZZA10 ou CHEF20", text: $viewModel.couponCode)
+                        .font(Font.Pizzaria.bodyMedium)
+                        .padding(10)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .fill(Color.Pizzaria.dynamicSurfaceCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+                        )
+
+                    Button("Aplicar") {
+                        withAnimation {
+                            viewModel.applyCoupon()
+                        }
+                    }
+                    .buttonStyle(PizzaPrimaryButtonStyle())
+                }
+
+                if let err = viewModel.errorMessage {
+                    Text(err)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.Pizzaria.error)
+                }
+            }
+        }
+    }
+
+    // MARK: - 6. Resumo Financeiro
+
+    private var orderFinancialSummary: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Subtotal")
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                Spacer()
+                Text(String(format: "R$ %.2f", viewModel.subtotal))
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+            }
+            .font(Font.Pizzaria.bodyMedium)
+
+            if viewModel.discountAmount > 0 {
+                HStack {
+                    Text("Desconto do Cupom")
+                        .foregroundStyle(Color.Pizzaria.success)
+                    Spacer()
+                    Text(String(format: "- R$ %.2f", viewModel.discountAmount))
+                        .foregroundStyle(Color.Pizzaria.success)
+                }
+                .font(Font.Pizzaria.bodyMedium)
+            }
+
+            HStack {
+                Text("Taxa de Entrega")
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                Spacer()
+                if viewModel.deliveryFee == 0 {
+                    Text("GRÁTIS")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.success)
+                } else {
+                    Text(String(format: "R$ %.2f", viewModel.deliveryFee))
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                }
+            }
+            .font(Font.Pizzaria.bodyMedium)
+
+            Divider()
+                .padding(.vertical, 4)
+
+            HStack {
+                Text("Total a Pagar")
+                    .font(Font.Pizzaria.h3)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                Spacer()
+
+                Text(String(format: "R$ %.2f", viewModel.total))
+                    .font(Font.Pizzaria.h1)
+                    .foregroundStyle(Color.Pizzaria.primary)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+        )
+        .pizzaCardShadow()
+    }
+
+    // MARK: - 7. Seleção de Método de Pagamento
+
+    private var paymentMethodSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Forma de Pagamento")
+                .font(Font.Pizzaria.h3)
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+            VStack(spacing: 8) {
+                ForEach(PaymentMethodType.allCases) { method in
+                    let isSelected = method == viewModel.selectedPaymentMethod
+                    Button {
+                        withAnimation(.spring()) {
+                            viewModel.selectedPaymentMethod = method
+                            HapticFeedback.selection()
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(isSelected ? Color.Pizzaria.primarySubtle : Color.Pizzaria.surfaceLightSubtle)
+                                    .frame(width: 38, height: 38)
+
+                                Image(systemName: method.iconName)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextSecondary)
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(method.displayName)
+                                    .font(Font.Pizzaria.bodyBold)
+                                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                                Text(method.subtitle)
+                                    .font(Font.Pizzaria.caption)
+                                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                            }
+
+                            Spacer()
+
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 18))
+                                .foregroundStyle(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder)
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                                .fill(isSelected ? Color.Pizzaria.primarySubtle.opacity(0.3) : Color.Pizzaria.dynamicSurfaceCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                                .stroke(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder.opacity(0.25), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+    }
+
+    // MARK: - 8. Barra Fixa Inferior com Apple Pay Nativo
+
+    private var bottomCheckoutBar: some View {
+        VStack(spacing: 8) {
+            Divider()
+
+            VStack(spacing: 10) {
+                if viewModel.selectedPaymentMethod == .applePay {
+                    // Botão Nativo de Apple Pay via PassKit
+                    ApplePayButton(type: .buy, style: .automatic) {
+                        triggerCheckout()
+                    }
+                    .frame(height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .shadow(color: Color.black.opacity(0.15), radius: 6, y: 3)
+                } else {
+                    // Botão Padrão para Pix ou Cartão
+                    Button {
+                        triggerCheckout()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if viewModel.isProcessingPayment {
+                                ProgressView()
+                                    .tint(Color.white)
+                            } else {
+                                Image(systemName: viewModel.selectedPaymentMethod.iconName)
+                                    .font(.system(size: 16, weight: .bold))
+                                Text(viewModel.selectedPaymentMethod == .pix ? "Gerar Pix • " : "Pagar • ")
+                                    .font(Font.Pizzaria.bodyBold)
+                                Text(String(format: "R$ %.2f", viewModel.total))
+                                    .font(Font.Pizzaria.bodyBold)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                    }
+                    .buttonStyle(PizzaPrimaryButtonStyle())
+                    .disabled(viewModel.isProcessingPayment)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+        }
+        .background(
+            Color.Pizzaria.dynamicSurface
+                .ignoresSafeArea(edges: .bottom)
+        )
+        .pizzaBottomSheetShadow()
+    }
+
+    private func triggerCheckout() {
+        Task {
+            await viewModel.processCheckout()
+            if viewModel.isPaymentSuccess {
+                showingCheckoutSuccess = true
+            }
+        }
+    }
+
+    // MARK: - Estado de Carrinho Vazio
+
+    private var emptyCartStateView: some View {
+        VStack(spacing: 18) {
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .fill(Color.Pizzaria.primarySubtle)
+                    .frame(width: 100, height: 100)
+
+                Image(systemName: "bag.badge.minus")
+                    .font(.system(size: 44))
+                    .foregroundStyle(Color.Pizzaria.primary)
+            }
+
+            Text("Sua sacola está vazia")
+                .font(Font.Pizzaria.h2)
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+            Text("Explore nosso cardápio de pizzas artesanais e monte combinações deliciosas.")
+                .font(Font.Pizzaria.bodyMedium)
+                .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+
+            Button("Explorar Cardápio") {
+                dismiss()
+            }
+            .buttonStyle(PizzaPrimaryButtonStyle())
+            .padding(.top, 8)
+
+            Spacer()
+        }
+    }
+
+    // MARK: - Sheet de Sucesso do Pedido
+
+    private var orderSuccessSheet: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .fill(Color.Pizzaria.OrderStatus.deliveredBgLight)
+                    .frame(width: 90, height: 90)
+
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 54))
+                    .foregroundStyle(Color.Pizzaria.success)
+            }
+
+            VStack(spacing: 6) {
+                Text("Pedido Confirmado!")
+                    .font(Font.Pizzaria.h1)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                if let orderNum = viewModel.lastCompletedOrderNumber {
+                    Text("Número do Pedido: \(orderNum)")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.primary)
+                }
+
+                Text("Já enviamos para a nossa cozinha e a massa já está sendo aberta!")
+                    .font(Font.Pizzaria.bodyMedium)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+
+            HStack(spacing: 16) {
+                VStack(spacing: 4) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.Pizzaria.primary)
+                    Text("No Forno a Lenha")
+                        .font(Font.Pizzaria.caption)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                }
+
+                Image(systemName: "arrow.right")
+                    .foregroundStyle(Color.Pizzaria.dynamicBorder)
+
+                VStack(spacing: 4) {
+                    Image(systemName: "bicycle")
+                        .font(.system(size: 20))
+                        .foregroundStyle(Color.Pizzaria.OrderStatus.inTransitBase)
+                    Text("Previsão: 35 min")
+                        .font(Font.Pizzaria.caption)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                    .fill(Color.Pizzaria.dynamicSurfaceCard)
+            )
+
+            Button("Concluir e Voltar") {
+                showingCheckoutSuccess = false
+                dismiss()
+            }
+            .buttonStyle(PizzaPrimaryButtonStyle())
+            .padding(.top, 12)
+
+            Spacer()
+        }
+        .padding(24)
+    }
+}
