@@ -1,0 +1,463 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA1000012C00000100000001 /* PizzariaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000012C00000100000001 /* PizzariaApp.swift */; };
+		AA1000022C00000100000001 /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA2000022C00000100000001 /* Info.plist */; };
+		AA1000032C00000100000001 /* KeychainManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000032C00000100000001 /* KeychainManager.swift */; };
+		AA1000042C00000100000001 /* SupabaseClientManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000042C00000100000001 /* SupabaseClientManager.swift */; };
+		AA1000052C00000100000001 /* UserSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000052C00000100000001 /* UserSession.swift */; };
+		AA1000062C00000100000001 /* Pizza.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000062C00000100000001 /* Pizza.swift */; };
+		AA1000072C00000100000001 /* Order.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000072C00000100000001 /* Order.swift */; };
+		AA1000082C00000100000001 /* PizzariaRepositoryProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */; };
+		AA1000092C00000100000001 /* PizzariaRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000092C00000100000001 /* PizzariaRepository.swift */; };
+		AA10000A2C00000100000001 /* MobileTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000A2C00000100000001 /* MobileTheme.swift */; };
+		AA10000B2C00000100000001 /* OrderStatusBadgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */; };
+		AA10000C2C00000100000001 /* PizzaCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000C2C00000100000001 /* PizzaCardView.swift */; };
+		AA10000D2C00000100000001 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000D2C00000100000001 /* HomeViewModel.swift */; };
+		AA10000E2C00000100000001 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000E2C00000100000001 /* HomeView.swift */; };
+		AA10000F2C00000100000001 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA3000012C00000100000001 /* Supabase */; };
+		AA1000102C00000100000001 /* KeychainManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000102C00000100000001 /* KeychainManagerTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		AA2000002C00000100000001 /* Pizzaria.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pizzaria.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA2000012C00000100000001 /* PizzariaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaApp.swift; sourceTree = "<group>"; };
+		AA2000022C00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA2000032C00000100000001 /* KeychainManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManager.swift; sourceTree = "<group>"; };
+		AA2000042C00000100000001 /* SupabaseClientManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseClientManager.swift; sourceTree = "<group>"; };
+		AA2000052C00000100000001 /* UserSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserSession.swift; sourceTree = "<group>"; };
+		AA2000062C00000100000001 /* Pizza.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pizza.swift; sourceTree = "<group>"; };
+		AA2000072C00000100000001 /* Order.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Order.swift; sourceTree = "<group>"; };
+		AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaRepositoryProtocol.swift; sourceTree = "<group>"; };
+		AA2000092C00000100000001 /* PizzariaRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaRepository.swift; sourceTree = "<group>"; };
+		AA20000A2C00000100000001 /* MobileTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileTheme.swift; sourceTree = "<group>"; };
+		AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderStatusBadgeView.swift; sourceTree = "<group>"; };
+		AA20000C2C00000100000001 /* PizzaCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaCardView.swift; sourceTree = "<group>"; };
+		AA20000D2C00000100000001 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
+		AA20000E2C00000100000001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		AA2000102C00000100000001 /* KeychainManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManagerTests.swift; sourceTree = "<group>"; };
+		AA2000202C00000100000001 /* PizzariaMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PizzariaMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AA4000012C00000100000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA10000F2C00000100000001 /* Supabase in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA4000022C00000100000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA5000012C00000100000001 = {
+			isa = PBXGroup;
+			children = (
+				AA5000022C00000100000001 /* Sources */,
+				AA5000092C00000100000001 /* Tests */,
+				AA5000102C00000100000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA5000022C00000100000001 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				AA5000032C00000100000001 /* PizzariaMobile */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		AA5000032C00000100000001 /* PizzariaMobile */ = {
+			isa = PBXGroup;
+			children = (
+				AA5000042C00000100000001 /* App */,
+				AA5000052C00000100000001 /* Core */,
+				AA5000062C00000100000001 /* Domain */,
+				AA5000072C00000100000001 /* Data */,
+				AA5000082C00000100000001 /* Presentation */,
+			);
+			path = PizzariaMobile;
+			sourceTree = "<group>";
+		};
+		AA5000042C00000100000001 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000012C00000100000001 /* PizzariaApp.swift */,
+				AA2000022C00000100000001 /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		AA5000052C00000100000001 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000032C00000100000001 /* KeychainManager.swift */,
+				AA2000042C00000100000001 /* SupabaseClientManager.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		AA5000062C00000100000001 /* Domain */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000052C00000100000001 /* UserSession.swift */,
+				AA2000062C00000100000001 /* Pizza.swift */,
+				AA2000072C00000100000001 /* Order.swift */,
+				AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */,
+			);
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		AA5000072C00000100000001 /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000092C00000100000001 /* PizzariaRepository.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		AA5000082C00000100000001 /* Presentation */ = {
+			isa = PBXGroup;
+			children = (
+				AA20000A2C00000100000001 /* MobileTheme.swift */,
+				AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */,
+				AA20000C2C00000100000001 /* PizzaCardView.swift */,
+				AA20000D2C00000100000001 /* HomeViewModel.swift */,
+				AA20000E2C00000100000001 /* HomeView.swift */,
+			);
+			path = Presentation;
+			sourceTree = "<group>";
+		};
+		AA5000092C00000100000001 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000102C00000100000001 /* KeychainManagerTests.swift */,
+			);
+			path = Tests/PizzariaMobileTests;
+			sourceTree = "<group>";
+		};
+		AA5000102C00000100000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AA2000002C00000100000001 /* Pizzaria.app */,
+				AA2000202C00000100000001 /* PizzariaMobileTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AA6000012C00000100000001 /* Pizzaria */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA7000012C00000100000001 /* Build configuration list for PBXNativeTarget "Pizzaria" */;
+			buildPhases = (
+				AA8000012C00000100000001 /* Sources */,
+				AA4000012C00000100000001 /* Frameworks */,
+				AA9000012C00000100000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Pizzaria;
+			packageProductDependencies = (
+				AA3000012C00000100000001 /* Supabase */,
+			);
+			productName = Pizzaria;
+			productReference = AA2000002C00000100000001 /* Pizzaria.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AA6000022C00000100000001 /* PizzariaMobileTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA7000022C00000100000001 /* Build configuration list for PBXNativeTarget "PizzariaMobileTests" */;
+			buildPhases = (
+				AA8000022C00000100000001 /* Sources */,
+				AA4000022C00000100000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PizzariaMobileTests;
+			productName = PizzariaMobileTests;
+			productReference = AA2000202C00000100000001 /* PizzariaMobileTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000012C00000100000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					AA6000012C00000100000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					AA6000022C00000100000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = AA7000002C00000100000001 /* Build configuration list for PBXProject "Pizzaria" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA5000012C00000100000001;
+			packageReferences = (
+				AA3000002C00000100000001 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
+			productRefGroup = AA5000102C00000100000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA6000012C00000100000001 /* Pizzaria */,
+				AA6000022C00000100000001 /* PizzariaMobileTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AA9000012C00000100000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA1000022C00000100000001 /* Info.plist in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AA8000012C00000100000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA1000012C00000100000001 /* PizzariaApp.swift in Sources */,
+				AA1000032C00000100000001 /* KeychainManager.swift in Sources */,
+				AA1000042C00000100000001 /* SupabaseClientManager.swift in Sources */,
+				AA1000052C00000100000001 /* UserSession.swift in Sources */,
+				AA1000062C00000100000001 /* Pizza.swift in Sources */,
+				AA1000072C00000100000001 /* Order.swift in Sources */,
+				AA1000082C00000100000001 /* PizzariaRepositoryProtocol.swift in Sources */,
+				AA1000092C00000100000001 /* PizzariaRepository.swift in Sources */,
+				AA10000A2C00000100000001 /* MobileTheme.swift in Sources */,
+				AA10000B2C00000100000001 /* OrderStatusBadgeView.swift in Sources */,
+				AA10000C2C00000100000001 /* PizzaCardView.swift in Sources */,
+				AA10000D2C00000100000001 /* HomeViewModel.swift in Sources */,
+				AA10000E2C00000100000001 /* HomeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA8000022C00000100000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA1000102C00000100000001 /* KeychainManagerTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AA3000002C00000100000001 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.26.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AA3000012C00000100000001 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA3000002C00000100000001 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
+
+/* Begin XCBuildConfiguration section */
+		AA7000032C00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		AA7000042C00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AA7000052C00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/PizzariaMobile/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA7000062C00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/PizzariaMobile/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.mobile;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AA7000072C00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.mobile.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pizzaria.app/Pizzaria";
+			};
+			name = Debug;
+		};
+		AA7000082C00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.mobile.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pizzaria.app/Pizzaria";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AA7000002C00000100000001 /* Build configuration list for PBXProject "Pizzaria" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA7000032C00000100000001 /* Debug */,
+				AA7000042C00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA7000012C00000100000001 /* Build configuration list for PBXNativeTarget "Pizzaria" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA7000052C00000100000001 /* Debug */,
+				AA7000062C00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA7000022C00000100000001 /* Build configuration list for PBXNativeTarget "PizzariaMobileTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA7000072C00000100000001 /* Debug */,
+				AA7000082C00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = AA0000012C00000100000001 /* Project object */;
+}
