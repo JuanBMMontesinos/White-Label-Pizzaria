@@ -17,6 +17,10 @@ public struct CartView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable public var viewModel: CartViewModel
     @State private var showingCheckoutSuccess = false
+    @State private var showingCheckoutSheet = false
+    @State private var showingOrderTracking = false
+    @State private var activeOrderId = UUID().uuidString
+    @State private var activeOrderNumber = "#1042"
 
     public init(viewModel: CartViewModel = CartViewModel()) {
         self.viewModel = viewModel
@@ -90,6 +94,37 @@ public struct CartView: View {
                         .font(Font.Pizzaria.caption)
                     }
                 }
+            }
+            .sheet(isPresented: $showingCheckoutSheet) {
+                CheckoutView(
+                    cartItems: viewModel.items,
+                    totalAmount: viewModel.total,
+                    deliveryFee: viewModel.deliveryFee,
+                    tenant: ClientMockData.defaultTenant,
+                    orderId: activeOrderId,
+                    orderNumber: activeOrderNumber,
+                    onPaymentCompleted: { paidId, paidNum in
+                        activeOrderId = paidId
+                        activeOrderNumber = paidNum
+                        viewModel.clearCart()
+                        showingCheckoutSheet = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            showingOrderTracking = true
+                        }
+                    }
+                )
+            }
+            .fullScreenCover(isPresented: $showingOrderTracking) {
+                OrderTrackingView(
+                    orderId: activeOrderId,
+                    orderNumber: activeOrderNumber,
+                    tenant: ClientMockData.defaultTenant,
+                    totalAmount: viewModel.total,
+                    onBackToMenu: {
+                        showingOrderTracking = false
+                        dismiss()
+                    }
+                )
             }
             .sheet(isPresented: $showingCheckoutSuccess) {
                 orderSuccessSheet
@@ -626,12 +661,9 @@ public struct CartView: View {
     }
 
     private func triggerCheckout() {
-        Task {
-            await viewModel.processCheckout()
-            if viewModel.isPaymentSuccess {
-                showingCheckoutSuccess = true
-            }
-        }
+        activeOrderId = UUID().uuidString
+        activeOrderNumber = "#\(Int.random(in: 1000...9999))"
+        showingCheckoutSheet = true
     }
 
     // MARK: - Estado de Carrinho Vazio

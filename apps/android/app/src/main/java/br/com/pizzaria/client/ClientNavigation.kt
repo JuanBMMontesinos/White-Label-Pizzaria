@@ -32,6 +32,14 @@ sealed class ClientScreenRoute {
     object Menu : ClientScreenRoute()
     data class PizzaBuilder(val initialFlavor: ClientPizzaFlavor? = null) : ClientScreenRoute()
     object Cart : ClientScreenRoute()
+    data class Checkout(
+        val orderId: String = java.util.UUID.randomUUID().toString(),
+        val orderNumber: String = "#${(1000..9999).random()}"
+    ) : ClientScreenRoute()
+    data class OrderTracking(
+        val orderId: String,
+        val orderNumber: String = "#1042"
+    ) : ClientScreenRoute()
 }
 
 /**
@@ -159,9 +167,36 @@ fun ClientAppNavigation(
                             }
                         },
                         onProceedToCheckout = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Redirecionando para o Checkout...")
-                            }
+                            val newOrderId = java.util.UUID.randomUUID().toString()
+                            val newOrderNum = "#${(1000..9999).random()}"
+                            currentRoute = ClientScreenRoute.Checkout(newOrderId, newOrderNum)
+                        }
+                    )
+                }
+
+                is ClientScreenRoute.Checkout -> {
+                    CheckoutScreen(
+                        cartItems = cartItems,
+                        tenant = tenant,
+                        orderId = route.orderId,
+                        orderNumber = route.orderNumber,
+                        onBack = {
+                            currentRoute = ClientScreenRoute.Cart
+                        },
+                        onPaymentSuccess = { paidOrderId, paidOrderNumber ->
+                            cartItems.clear()
+                            currentRoute = ClientScreenRoute.OrderTracking(paidOrderId, paidOrderNumber)
+                        }
+                    )
+                }
+
+                is ClientScreenRoute.OrderTracking -> {
+                    OrderTrackingScreen(
+                        orderId = route.orderId,
+                        orderNumber = route.orderNumber,
+                        tenant = tenant,
+                        onBackToMenu = {
+                            currentRoute = ClientScreenRoute.Menu
                         }
                     )
                 }
