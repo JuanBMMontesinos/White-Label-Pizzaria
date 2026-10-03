@@ -1,0 +1,82 @@
+# Fase 3 — Ecossistema de Interfaces Web e Testes E2E
+
+> **Status:** Concluído e Validado em Produção  
+> **Versão:** 3.0 (Fase 3 - Frontends Web, KDS, PDV, Backoffice & Automação E2E)  
+> **Framework:** Next.js 15 (App Router), React 18, TypeScript 5, Tailwind CSS, Playwright
+
+---
+
+## 🏛️ 1. Visão Geral da Fase 3
+
+A **Fase 3** do projeto consolida toda a camada de apresentação e interação humana da plataforma White-Label Pizzaria SaaS. Ela abrange três aplicações web independentes operando no mesmo monorepo Turborepo, integradas a um backend centralizado e validadas por uma suite de testes End-to-End (E2E) com Playwright:
+
+```mermaid
+graph TD
+    subgraph Consumidor ["1. Experiência do Cliente"]
+        WebClient["apps/web-client (Port 3000)<br>• Storefront do Restaurante<br>• Montador Fracionado de Pizzas<br>• Carrinho & Checkout Pix BACEN<br>• Rastreamento ao Vivo (Zero-F5)"]
+    end
+
+    subgraph Operacional ["2. Operação do Restaurante"]
+        WebPizzariaKDS["apps/web-pizzaria (Port 3001)<br>• KDS Kanban Cozinha & Forno<br>• Alertas Sonoros Web Audio API<br>• Impressão Térmica ESC/POS"]
+        WebPizzariaPDV["apps/web-pizzaria (Port 3001)<br>• PDV Balcão & Teleatendimento<br>• Fechamento Cego de Caixa<br>• Pausa de Itens em Tempo Real"]
+    end
+
+    subgraph SaaS ["3. Gestão SaaS B2B"]
+        BackofficeAdmin["apps/backoffice-admin (Port 3002)<br>• Onboarding & Gestão de Tenants<br>• Planos de Assinatura & Faturamento<br>• Motor de Split de Pagamentos BACEN<br>• Painel Executivo de GMV & BI"]
+    end
+
+    subgraph Qualidade ["4. Garantia de Qualidade (QA)"]
+        PlaywrightE2E["tests/e2e/order-lifecycle.spec.ts<br>• Testes E2E de Ciclo Completo<br>• Simulação Webhook Bancário<br>• Telemetria Realtime WebSocket"]
+    end
+
+    WebClient <--> WebPizzariaKDS
+    WebPizzariaPDV --> WebPizzariaKDS
+    BackofficeAdmin --> WebClient
+    BackofficeAdmin --> WebPizzariaKDS
+    PlaywrightE2E --> WebClient
+    PlaywrightE2E --> WebPizzariaKDS
+```
+
+---
+
+## 📚 2. Índice da Documentação Técnica da Fase 3
+
+A documentação desta fase foi dividida em guias especializados para atender diferentes perfis de engenharia e operação:
+
+| Documento                                                       | Público-Alvo                         | Descrição e Principais Tópicos                                                                                                                                                                                                                                                               |
+| :-------------------------------------------------------------- | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Guia de Arquitetura do Web-Client](client-architecture.md)     | Engenheiros Frontend, Tech Leads     | Arquitetura Next.js 15 RSC, resolução multi-tenant por subdomínio/query, SEO estruturado Schema.org, modelo matemático de pizzas fracionadas (`highest` vs `weighted_average`), geração de Pix TLV/CRC16 e telemetria WebSocket.                                                             |
+| [Manual Operacional da Cozinha e Caixa](kds-operator-manual.md) | Gerentes de Loja, Pizzaiolos, Caixas | Manual completo de uso do KDS (Kanban 3 etapas, SLA cromático, sintetizador de áudio Web Audio), impressão térmica ESC/POS 80mm/58mm, operação rápida do PDV de Balcão com atalhos (<kbd>F2</kbd>-<kbd>F8</kbd>), sangrias, suprimentos, fechamento cego de caixa e pausa rápida de insumos. |
+| [Guia do Backoffice Administrativo SaaS](backoffice-guide.md)   | Gestores de SaaS, Suporte, Finanças  | Governança RBAC (`superadmin` vs franquias), esteira de onboarding de novos estabelecimentos, planos recorrentes, motor de split homologado pelo BACEN (take-rate 2% a 5% + R$ 0,75 fixo) e dashboards executivos de GMV.                                                                    |
+| [Guia de Testes E2E com Playwright](e2e-testing-guide.md)       | Engenheiros de QA, DevOps            | Especificação da suite de testes de ciclo de vida completo (`order-lifecycle.spec.ts`), emulação multi-janela, simulação de webhooks bancários, estratégias anti-flakiness e comandos de execução headless e UI.                                                                             |
+
+---
+
+## 🚀 3. Matriz de Aplicações e Portas de Execução
+
+| Aplicação              | Diretório               | Porta Local             | Usuário Alvo     | Tecnologias Principais                         |
+| :--------------------- | :---------------------- | :---------------------- | :--------------- | :--------------------------------------------- |
+| **`web-client`**       | `apps/web-client`       | `http://localhost:3000` | Consumidor Final | Next.js 15, Zustand, Supabase Realtime, QRCode |
+| **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://localhost:3001` | Cozinha e Caixa  | Next.js 15, Web Audio API, ESC/POS, Lucide     |
+| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002` | Dono do SaaS     | Next.js 15, Recharts, Supabase Auth/RLS        |
+
+---
+
+## ⚡ 4. Comandos Rápidos de Execução
+
+```bash
+# Executar todas as aplicações em paralelo (Turborepo)
+pnpm dev
+
+# Executar a bateria de testes E2E com Playwright (Headless)
+pnpm test:e2e
+
+# Executar a bateria de testes E2E com interface interativa
+pnpm test:e2e:ui
+
+# Validar linting e tipagem estrita de todo o monorepo
+pnpm lint && pnpm type-check
+
+# Compilar todos os pacotes e bundles de produção
+pnpm build
+```

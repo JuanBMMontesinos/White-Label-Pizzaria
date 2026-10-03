@@ -134,3 +134,114 @@ Corte de papel automático (ESC/POS GS V 0)
 1. **Destaque de Observações:** Quaisquer restrições alimentares ou pedidos de clientes (ex: alergias, _sem queijo_, _sem cebola_) são impressos entre linhas destacadas com asteriscos e fonte aumentada.
 2. **Frações Explícitas:** Pizzas fracionadas sempre destacam a proporção exata (`1/2`, `1/3`, `1/4`) antes do nome de cada sabor.
 3. **QR Code de Rastreabilidade:** Código escaneável pelo leitor de código de barras do empacotador para confirmar a expedição rápida.
+
+---
+
+## 6. Operação de Frente de Caixa e Ponto de Venda (PDV Balcão & Telefone)
+
+O módulo de **Ponto de Venda (PDV)** em `apps/web-pizzaria/src/app/caixa/pdv` foi concebido para atendentes de balcão e operadores de teleatendimento. A interface prioriza digitação ultrarrápida, eliminando a dependência do mouse.
+
+```text
+┌─────────────────────────────────────────────────────────────┬─────────────────────────────────┐
+│ [F2] Buscar Produtos | [F3] Buscar Cliente | Categoria: [▼] │ 🛒 RESUMO DO PEDIDO BALCÃO      │
+├─────────────────────────────────────────────────────────────┼─────────────────────────────────┤
+│ [Cardápio de Pizzas, Bebidas e Sobremesas com Fotos/Preços] │ 1x Pizza Grande (1/2 Cal/4Queij)│
+│                                                             │    + Borda Catupiry    R$ 69,00 │
+│ [🍕 Calabresa]    [🍕 Quatro Queijos]  [🍕 Margherita]     │ 1x Coca-Cola 2L        R$ 14,00 │
+│ [🍕 Portuguesa]   [🍕 Frango Catupiry] [🍕 Pepperoni]       │ ------------------------------- │
+│ [🥤 Coca-Cola 2L] [🥤 Guaraná 2L]      [🍺 Heineken 330ml]  │ Subtotal:              R$ 83,00 │
+│                                                             │ Taxa Entrega:           R$ 0,00 │
+│ Tipo: [🔘 Balcão]  [🔘 Retirada]  [🔘 Delivery (+R$ 8,00)]  │ TOTAL:                 R$ 83,00 │
+│                                                             │ [F4] FINALIZAR PAGAMENTO        │
+└─────────────────────────────────────────────────────────────┴─────────────────────────────────┘
+```
+
+### 6.1 Atalhos de Teclado de Alta Velocidade no PDV
+
+| Tecla de Atalho | Função Operacional                | Comportamento no Sistema                                                                 |
+| :-------------- | :-------------------------------- | :--------------------------------------------------------------------------------------- |
+| <kbd>F2</kbd>   | **Buscar Produto no Catálogo**    | Posiciona e seleciona o texto na barra de busca de produtos instantaneamente.            |
+| <kbd>F3</kbd>   | **Localizar Cliente / Telefone**  | Foca no campo de telefone; busca clientes cadastrados e preenche endereço para delivery. |
+| <kbd>F4</kbd>   | **Abrir Modal de Pagamento**      | Abre a tela de recebimento (Dinheiro, Cartão, Pix) caso haja itens no carrinho.          |
+| <kbd>F8</kbd>   | **Limpar / Resetar Pedido**       | Descarta o carrinho atual e zera os campos para um novo atendimento.                     |
+| <kbd>Esc</kbd>  | **Fechar Modais / Cancelar Ação** | Fecha modais de fatiamento, pagamento ou impressão sem perder os itens digitados.        |
+
+### 6.2 Montagem de Pedidos e Fracionamento no Caixa
+
+1. **Seleção Rápida de Produto:** Ao clicar em um sabor de pizza ou teclar <kbd>Enter</kbd> na busca, o modal de montagem de pizza abre instantaneamente.
+2. **Definição de Tamanho:** Escolha entre Broto (4F), Média (6F), Grande (8F) ou Família (12F).
+3. **Divisão Meio a Meio:** Selecione a opção "Meio a Meio (2 Sabores)" e escolha o segundo sabor na lista suspensa com cálculo automático da regra do estabelecimento (`highest` ou `weighted_average`).
+4. **Bordas Recheadas e Observações:** Inclusão de borda Catupiry/Cheddar/Chocolate e digitação de observações específicas que serão impressas na comanda da cozinha.
+5. **Tipos de Atendimento:**
+   - **Balcão:** Consumo no local ou retirada imediata (sem taxa de entrega).
+   - **Retirada (Takeaway):** Cliente retira embalado no balcão no horário agendado.
+   - **Delivery:** Exige preenchimento de endereço e adiciona automaticamente a taxa de entrega calculada.
+
+### 6.3 Recebimento e Modalidades de Pagamento
+
+Ao acionar <kbd>F4</kbd>, o operador define a modalidade de liquidação da venda:
+
+- 💵 **Dinheiro:** O operador digita o valor recebido (`cashGiven`). O sistema calcula automaticamente o **Troco para o Cliente** em tempo real e exibe em tipografia verde de alto contraste.
+- 💳 **Cartão de Débito / Crédito:** Seleção da maquineta física correspondente (ex: _"Stone Balcão 1"_, _"PagBank Balcão 2"_ ou _"Cielo Móvel 3"_).
+- 📱 **Pix Balcão:** Apresentação do QR Code dinâmico na tela ou chave de transferência rápida para conferência no extrato.
+- **Conclusão:** Ao clicar em **"Finalizar Pedido"**, o pedido é gravado no banco de dados, a comanda é transmitida instantaneamente via WebSocket para a tela do KDS da cozinha e o cupom de conferência do cliente é enviado para a impressora térmica.
+
+---
+
+## 7. Gestão Financeira de Caixa: Sangria, Suprimento e Fechamento Cego
+
+A rotina de controle de caixa (`apps/web-pizzaria/src/app/caixa/fechamento`) protege o estabelecimento contra desvios, quebras de troco e discrepâncias financeiras entre turnos.
+
+### 7.1 Abertura de Caixa e Fundo de Troco
+
+No início de cada turno operacional (ex: 17h00 para o turno da noite), o operador inicia a sessão com o **Fundo Fixo de Troco** (ex: R\$ 200,00 em moedas e notas miúdas).
+
+### 7.2 Movimentações de Turno (Sangria e Suprimento)
+
+Durante a operação, o operador pode registrar movimentações com auditoria completa:
+
+- **Sangria (Retirada de Segurança):** Retirada periódica do excesso de dinheiro em espécie da gaveta para o cofre da gerência.
+  - _Campos Obrigatórios:_ Valor em R\$, Motivo detalhado (ex: _"Excesso de notas de R$ 50/100 para o cofre"_) e Nome do Operador Responsável.
+- **Suprimento (Aporte de Troco):** Entrada emergencial de dinheiro na gaveta para atender à demanda de troco.
+  - _Campos Obrigatórios:_ Valor em R\$, Justificativa (ex: _"Troca de cédulas no banco por R$ 100 em moedas de R$ 1 e R$ 0,50"_).
+
+### 7.3 Fechamento Cego de Turno (_Blind Cash Count_)
+
+Para evitar que operadores manipulem a contagem para maquiar faltas ou sobras, o sistema aplica o método de **Conferência Cega**:
+
+1. O sistema **não revela** o total esperado em dinheiro antes da contagem física.
+2. O operador retira as notas e moedas da gaveta, realiza a contagem física e digita o valor no campo **"Total Físico Contado na Gaveta (R$)"**.
+3. Ao submeter, o sistema compara a contagem física com o total calculado pelo motor financeiro:
+   $$\text{Saldo Esperado} = \text{Fundo Inicial} + \sum(\text{Vendas em Dinheiro}) + \sum(\text{Suprimentos}) - \sum(\text{Sangrias})$$
+4. **Apuração de Divergência:**
+   - 🟢 **Caixa Batido (Divergência = R\$ 0,00):** Contagem física idêntica ao saldo teórico.
+   - 🟡 **Sobra de Caixa (Divergência Positiva):** Dinheiro em gaveta maior que as vendas registradas.
+   - 🔴 **Quebra de Caixa (Divergência Negativa):** Dinheiro em gaveta menor que as vendas registradas.
+5. **Reconciliação Multimodal:** O relatório final consolida:
+   - Total em Dinheiro
+   - Total em Cartão de Débito (conferido pelo lote do POS)
+   - Total em Cartão de Crédito (conferido pelo lote do POS)
+   - Total em Pix Instantâneo
+   - Total de Pedidos Faturados e Ticket Médio do Turno
+
+---
+
+## 8. Gestão de Cardápio e Disponibilidade em Tempo Real
+
+A página `/cardapio/disponibilidade` permite à gerência e ao chefe de cozinha desativar itens do cardápio em **um clique** (_1-Click Pause_):
+
+### 8.1 Cenários de Uso Crítico
+
+- **Ruptura de Estoque:** Acabou a rúcula hidropônica fresca, a alcachofra ou o Catupiry original no meio do expediente de sábado à noite.
+- **Sobrecarga de Forno:** Forno a lenha com fila excessiva de pizzas doces; pausa temporária na categoria de sobremesas.
+- **Problema de Fornecedor:** Indisponibilidade de cerveja artesanal ou refrigerante em embalagem de 2 litros.
+
+### 8.2 Propagação Reativa Imediata
+
+Ao desativar um produto no interruptor (_toggle switch_) de disponibilidade:
+
+1. O status `active = false` é persistido no banco de dados Supabase.
+2. O canal WebSocket transmite a alteração instantaneamente.
+3. O item fica **automaticamente indisponível** para seleção tanto no **PDV do Balcão** quanto na **Vitrine Online do Consumidor** (`web-client`).
+4. Evita-se o cancelamento constrangedor de pedidos e o retrabalho do suporte ao cliente.
+5. No início do dia seguinte, o operador pode clicar em **"Reativar Todos os Itens"** para restaurar o catálogo completo com um único toque.

@@ -65,15 +65,23 @@ graph TD
 │   └── pre-commit                 # Git hook acionando lint-staged
 ├── apps/
 │   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Webhooks)
-│   ├── web-client/                # Portal Web do Cliente (Next.js 14+)
-│   ├── web-pizzaria/              # Portal Operacional da Pizzaria / Cozinha (Next.js 14+)
-│   └── backoffice-admin/          # Painel Superadmin e Franquias (Next.js 14+)
+│   ├── web-client/                # Portal Web do Consumidor (Next.js 15 App Router)
+│   ├── web-pizzaria/              # Portal da Pizzaria: KDS, PDV Balcão & Caixa (Next.js 15)
+│   └── backoffice-admin/          # Painel Superadmin, Franquias & Split BACEN (Next.js 15)
 ├── packages/
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
 │   ├── database/                  # Cliente Supabase, migrações SQL e políticas RLS
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
+├── tests/
+│   └── e2e/                       # Testes End-to-End integrados com Playwright
 ├── docs/
+│   ├── web/                       # Documentação técnica e operacional das interfaces Web (Fase 3)
+│   │   ├── README.md              # Índice mestre e visão geral da arquitetura web
+│   │   ├── client-architecture.md # Arquitetura do web-client, SEO e montador fracionado
+│   │   ├── kds-operator-manual.md # Manual da Cozinha (KDS), Frente de Caixa (PDV) e Impressoras
+│   │   ├── backoffice-guide.md    # Guia administrativo do SaaS, split BACEN e assinaturas
+│   │   └── e2e-testing-guide.md   # Guia da suite de testes E2E com Playwright
 │   ├── backend/
 │   │   ├── architecture.md        # Arquitetura modular, injeção de dependências e HTTP lifecycle
 │   │   ├── order-state-machine.md # Diagrama de estados FSM, regras RBAC e SLA de pedidos
@@ -92,6 +100,7 @@ graph TD
 ├── .lintstagedrc.json             # Regras para validação pré-commit
 ├── .prettierrc.json               # Configurações de formatação de código
 ├── eslint.config.mjs              # Linter estrito com eslint-plugin-security
+├── playwright.config.ts           # Configuração da suite de testes E2E Playwright
 ├── pnpm-workspace.yaml            # Configuração do pnpm workspaces
 ├── tsconfig.base.json             # Configuração estrita do TypeScript 5+
 ├── turbo.json                     # Pipeline otimizado do Turborepo
@@ -157,17 +166,19 @@ Aplicações disponíveis:
 
 ## ⚡ 5. Comandos e Scripts do Monorepo
 
-| Comando               | Descrição                                                            |
-| :-------------------- | :------------------------------------------------------------------- |
-| `pnpm dev`            | Executa todas as aplicações em modo de desenvolvimento em tempo real |
-| `pnpm build`          | Compila todos os pacotes e gera os bundles de produção com Turborepo |
-| `pnpm type-check`     | Executa a verificação estrita de tipos TypeScript (`tsc --noEmit`)   |
-| `pnpm lint`           | Analisa todos os arquivos com ESLint e regras de cibersegurança      |
-| `pnpm lint:fix`       | Corrige problemas automáticos de linting em todo o monorepo          |
-| `pnpm test`           | Executa a suíte de testes unitários e de integração                  |
-| `pnpm format`         | Formata todo o código-fonte de acordo com o padrão Prettier          |
-| `pnpm format:check`   | Valida se todos os arquivos estão em conformidade com o Prettier     |
-| `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`) |
+| Comando               | Descrição                                                             |
+| :-------------------- | :-------------------------------------------------------------------- |
+| `pnpm dev`            | Executa todas as aplicações em modo de desenvolvimento em tempo real  |
+| `pnpm build`          | Compila todos os pacotes e gera os bundles de produção com Turborepo  |
+| `pnpm type-check`     | Executa a verificação estrita de tipos TypeScript (`tsc --noEmit`)    |
+| `pnpm lint`           | Analisa todos os arquivos com ESLint e regras de cibersegurança       |
+| `pnpm lint:fix`       | Corrige problemas automáticos de linting em todo o monorepo           |
+| `pnpm test`           | Executa a suíte de testes unitários e de integração                   |
+| `pnpm test:e2e`       | Executa a suíte completa de testes E2E com Playwright (modo headless) |
+| `pnpm test:e2e:ui`    | Executa os testes E2E com interface gráfica interativa do Playwright  |
+| `pnpm format`         | Formata todo o código-fonte de acordo com o padrão Prettier           |
+| `pnpm format:check`   | Valida se todos os arquivos estão em conformidade com o Prettier      |
+| `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`)  |
 
 ---
 
@@ -199,3 +210,26 @@ O pacote `@pizzaria/design-tokens` centraliza todas as definições visuais extr
 - **Android:** Exportado em Jetpack Compose (`MobileTheme.kt`).
 - **iOS:** Exportado em SwiftUI (`MobileTheme.swift`).
 - Consulte a documentação completa em [`docs/design-system.md`](docs/design-system.md).
+
+---
+
+## 🌐 8. Interfaces Web & Automação E2E (Fase 3)
+
+A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validação de ponta a ponta:
+
+1. **`web-client` ([docs/web/client-architecture.md](docs/web/client-architecture.md)):**
+   - Storefront multi-tenant por subdomínio/query param (`?tenant=pizzaria-teste`).
+   - Montador fracionado de pizzas com divisão vetorial SVG (1 a 4 sabores) e precificação dinâmica (`highest` ou `weighted_average`).
+   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16) e rastreamento reativo WebSocket.
+2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
+   - **KDS de Cozinha:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
+   - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.
+   - **Controle de Caixa:** Sangrias, suprimentos e Fechamento Cego de Turno com auditoria de quebra/sobra.
+   - **Disponibilidade em 1 Clique:** Pausa instantânea de sabores ou insumos em falta com sincronização imediata no cliente.
+3. **`backoffice-admin` ([docs/web/backoffice-guide.md](docs/web/backoffice-guide.md)):**
+   - Torre de controle SaaS B2B para o Superadmin com gestão de tenants, planos e motor de split BACEN.
+4. **Suite de Testes E2E com Playwright ([docs/web/e2e-testing-guide.md](docs/web/e2e-testing-guide.md)):**
+   - Cobertura integrada entre cliente e cozinha com simulação de webhooks de pagamento Pix e telemetria em tempo real.
+   - Execute com `pnpm test:e2e` ou visualize no painel interativo com `pnpm test:e2e:ui`.
+
+- Consulte o índice mestre da documentação em [`docs/web/README.md`](docs/web/README.md).
