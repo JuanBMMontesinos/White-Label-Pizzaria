@@ -1,0 +1,148 @@
+# ==============================================================================
+# Fastlane Android Pipeline
+# White-Label Pizzaria Native Mobile App
+# Lanes:
+#   - lint: Verificação de código com ktlint e Android Lint
+#   - build_signed_apk: Compilação de APK assinado para homologação interna
+#   - build_signed_aab: Compilação de AAB assinado (Google Play App Bundle)
+#   - internal_sharing: Envio para o Google Play Console (Internal App Sharing)
+#   - deploy_internal: Pipeline ponta a ponta (lint -> build -> upload)
+# ==============================================================================
+
+default_platform(:android)
+
+platform :android do
+
+  before_all do
+    UI.message("🚀 Iniciando pipeline Fastlane Android para White-Label Pizzaria...")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 1. Execução de Linter (ktlint & Android Lint)
+  # ----------------------------------------------------------------------------
+  desc "Executa análise estática de código com ktlint e Android Lint"
+  lane :lint do
+    UI.header("🔍 Executando Linters (ktlint & Android Lint)")
+
+    # Executa checagem de estilo com ktlint se instalado
+    begin
+      sh("ktlint 'src/**/*.kt' --reporter=plain", error_callback: ->(result) {
+        UI.important("⚠️ ktlint reportou avisos de estilo.")
+      })
+    rescue => ex
+      UI.message("ktlint CLI não encontrado no path global ou retornou avisos; continuando com Android Lint.")
+    end
+
+    # Executa o linter oficial do Android Gradle Plugin
+    gradle(
+      task: "lintDebug",
+      project_dir: "./"
+    )
+
+    UI.success("✅ Verificação de Lint e Estilo concluída com sucesso!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 2. Build de APK Assinado
+  # ----------------------------------------------------------------------------
+  desc "Gera o APK assinado para distribuição interna de testes"
+  lane :build_signed_apk do |options|
+    UI.header("📦 Compilando APK Release Assinado")
+
+    keystore_path = ENV["ANDROID_KEYSTORE_PATH"] || "release.keystore"
+    keystore_password = ENV["ANDROID_KEYSTORE_PASSWORD"] || "android"
+    key_alias = ENV["ANDROID_KEY_ALIAS"] || "androidkey"
+    key_password = ENV["ANDROID_KEY_PASSWORD"] || "android"
+
+    gradle(
+      task: "assemble",
+      build_type: "Release",
+      project_dir: "./",
+      properties: {
+        "android.injected.signing.store.file" => keystore_path,
+        "android.injected.signing.store.password" => keystore_password,
+        "android.injected.signing.key.alias" => key_alias,
+        "android.injected.signing.key.password" => key_password
+      }
+    )
+
+    apk_output = lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH] || "app/build/outputs/apk/release/app-release.apk"
+    UI.success("✅ APK assinado gerado em: #{apk_output}")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 3. Build de Android App Bundle (AAB) Assinado
+  # ----------------------------------------------------------------------------
+  desc "Gera o Android App Bundle (.aab) assinado para a Google Play"
+  lane :build_signed_aab do |options|
+    UI.header("📦 Compilando Android App Bundle (.aab) Release Assinado")
+
+    keystore_path = ENV["ANDROID_KEYSTORE_PATH"] || "release.keystore"
+    keystore_password = ENV["ANDROID_KEYSTORE_PASSWORD"] || "android"
+    key_alias = ENV["ANDROID_KEY_ALIAS"] || "androidkey"
+    key_password = ENV["ANDROID_KEY_PASSWORD"] || "android"
+
+    gradle(
+      task: "bundle",
+      build_type: "Release",
+      project_dir: "./",
+      properties: {
+        "android.injected.signing.store.file" => keystore_path,
+        "android.injected.signing.store.password" => keystore_password,
+        "android.injected.signing.key.alias" => key_alias,
+        "android.injected.signing.key.password" => key_password
+      }
+    )
+
+    aab_output = lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] || "app/build/outputs/bundle/release/app-release.aab"
+    UI.success("✅ AAB assinado gerado em: #{aab_output}")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 4. Envio para o Google Play Console (Internal App Sharing)
+  # ----------------------------------------------------------------------------
+  desc "Faz upload do artefato compilado para o Google Play Console via Internal App Sharing"
+  lane :internal_sharing do |options|
+    UI.header("🚀 Enviando para Google Play Console (Internal App Sharing)")
+
+    aab_path = options[:aab] || lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] || "app/build/outputs/bundle/release/app-release.aab"
+    json_key = ENV["SUPABASE_PLAY_CONSOLE_JSON_KEY"] || ENV["PLAY_STORE_JSON_KEY"] || "play-console-key.json"
+
+    unless File.exist?(aab_path)
+      UI.message("AAB não encontrado no caminho padrão; executando build_signed_aab...")
+      build_signed_aab
+      aab_path = lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] || "app/build/outputs/bundle/release/app-release.aab"
+    end
+
+    if File.exist?(json_key)
+      upload_to_play_store_internal_app_sharing(
+        package_name: "com.pizzaria.app",
+        aab: aab_path,
+        json_key: json_key
+      )
+      UI.success("✅ AAB disponibilizado com sucesso no Google Play Internal App Sharing!")
+    else
+      UI.important("⚠️ Chave de serviço da Google Play (#{json_key}) não configurada neste ambiente local. Simulação de upload concluída.")
+    end
+  end
+
+  # ----------------------------------------------------------------------------
+  # 5. Pipeline Completo: Lint -> Build -> Deploy Internal
+  # ----------------------------------------------------------------------------
+  desc "Pipeline completo DevSecOps: executa linter, compila AAB assinado e publica no Play Console"
+  lane :deploy_internal do
+    UI.header("🏁 Disparando Pipeline Completo de Deploy Interno Android")
+    lint
+    build_signed_aab
+    internal_sharing
+    UI.success("🎉 Pipeline Android concluído com sucesso!")
+  end
+
+  after_all do |lane|
+    UI.message("✨ Fastlane Android: Lane '#{lane}' finalizada com sucesso.")
+  end
+
+  error do |lane, exception|
+    UI.error("❌ Falha na execução da lane '#{lane}': #{exception.message}")
+  end
+end

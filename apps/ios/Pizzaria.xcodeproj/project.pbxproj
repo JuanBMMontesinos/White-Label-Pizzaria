@@ -39,6 +39,8 @@
 		AA1000432C00000100000001 /* CheckoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000432C00000100000001 /* CheckoutView.swift */; };
 		AA1000442C00000100000001 /* OrderTrackingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000442C00000100000001 /* OrderTrackingView.swift */; };
 		AA1000452C00000100000001 /* CheckoutAndTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */; };
+		AA1000462C00000100000001 /* PizzaBuilderViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */; };
+		AA1000472C00000100000001 /* PizzaBuilderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000472C00000100000001 /* PizzaBuilderUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -74,6 +76,8 @@
 		AA2000432C00000100000001 /* CheckoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/CheckoutView.swift; sourceTree = "<group>"; };
 		AA2000442C00000100000001 /* OrderTrackingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/OrderTrackingView.swift; sourceTree = "<group>"; };
 		AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckoutAndTrackingTests.swift; sourceTree = "<group>"; };
+		AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaBuilderViewTests.swift; sourceTree = "<group>"; };
+		AA2000472C00000100000001 /* PizzaBuilderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaBuilderUITests.swift; sourceTree = "<group>"; };
 		AA2000202C00000100000001 /* PizzariaMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PizzariaMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -194,6 +198,8 @@
 				AA2000102C00000100000001 /* KeychainManagerTests.swift */,
 				AA2000402C00000100000001 /* ClientModelsTests.swift */,
 				AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */,
+				AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */,
+				AA2000472C00000100000001 /* PizzaBuilderUITests.swift */,
 			);
 			path = Tests/PizzariaMobileTests;
 			sourceTree = "<group>";
@@ -339,6 +345,8 @@
 				AA1000102C00000100000001 /* KeychainManagerTests.swift in Sources */,
 				AA1000402C00000100000001 /* ClientModelsTests.swift in Sources */,
 				AA1000452C00000100000001 /* CheckoutAndTrackingTests.swift in Sources */,
+				AA1000462C00000100000001 /* PizzaBuilderViewTests.swift in Sources */,
+				AA1000472C00000100000001 /* PizzaBuilderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

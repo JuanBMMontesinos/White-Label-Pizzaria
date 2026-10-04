@@ -1,0 +1,6 @@
+# ==============================================================================
+# Fastlane Appfile - Android Configuration
+# ==============================================================================
+
+json_key_file(ENV["SUPABASE_PLAY_CONSOLE_JSON_KEY"] || ENV["PLAY_STORE_JSON_KEY"] || "play-console-key.json")
+package_name("com.pizzaria.app")

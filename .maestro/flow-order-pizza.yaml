@@ -1,0 +1,156 @@
+# ==============================================================================
+# Maestro E2E Test Suite - Fluxo Completo de Pedido de Pizza
+# Flow: Abrir App ➔ Selecionar Pizza ➔ Escolher Endereço ➔ Selecionar Pix ➔ Validar QR Code
+# Arquivo: .maestro/flow-order-pizza.yaml
+# ==============================================================================
+appId: com.pizzaria.app
+tags:
+  - e2e
+  - checkout
+  - pix
+  - mobile
+---
+# ------------------------------------------------------------------------------
+# 1. Abertura do Aplicativo & Carregamento Inicial
+# ------------------------------------------------------------------------------
+- launchApp:
+    clearState: true
+
+# Aguarda a transição da Splash Screen para a tela inicial / cardápio
+- extendedWaitUntil:
+    visible: '.*Bella Napoli.*|.*Cardápio.*|.*Monte sua Pizza.*'
+    timeout: 10000
+
+# ------------------------------------------------------------------------------
+# 2. Seleção de Pizza Fracionada no Montador Interativo
+# ------------------------------------------------------------------------------
+# Toca no banner do Montador ou no primeiro sabor de pizza do cardápio
+- runFlow:
+    when:
+      visible: '.*Montar Pizza.*|.*Monte sua Pizza.*'
+    commands:
+      - tapOn:
+          text: '.*Montar Pizza.*|.*Monte sua Pizza.*'
+
+# Se o cardápio já estiver aberto na lista direta, clica no primeiro card
+- runFlow:
+    when:
+      notVisible: '.*VISUALIZADOR DA PIZZA.*|.*Montar Pizza Artesanal.*'
+    commands:
+      - tapOn:
+          text: '.*Calabresa.*'
+
+# Valida que estamos na tela do Montador de Pizza
+- extendedWaitUntil:
+    visible: '.*VISUALIZADOR DA PIZZA.*|.*Montar Pizza Artesanal.*|.*Escolha o sabor.*'
+    timeout: 8000
+
+# Seleciona o 1º sabor: Calabresa Artesanal
+- scrollUntilVisible:
+    element:
+      text: '.*Calabresa Artesanal.*'
+    direction: DOWN
+    timeout: 5000
+
+- tapOn:
+    text: '.*Calabresa Artesanal.*'
+
+# Seleciona o 2º sabor: Margherita ou Parma
+- scrollUntilVisible:
+    element:
+      text: '.*Margherita Especial.*|.*Parma com Rúcula.*'
+    direction: DOWN
+    timeout: 5000
+
+- tapOn:
+    text: '.*Margherita Especial.*|.*Parma com Rúcula.*'
+
+# Valida o cálculo dinâmico e clica em Adicionar ao Carrinho
+- extendedWaitUntil:
+    visible: 'Adicionar ao Carrinho'
+    timeout: 5000
+
+- tapOn: 'Adicionar ao Carrinho'
+
+# ------------------------------------------------------------------------------
+# 3. Carrinho de Compras & Escolha de Endereço de Entrega
+# ------------------------------------------------------------------------------
+# Se a transição abrir o Carrinho automaticamente ou precisar abrir a sacola
+- runFlow:
+    when:
+      visible: '.*Ver Sacola.*|.*Ver Carrinho.*'
+    commands:
+      - tapOn: '.*Ver Sacola.*|.*Ver Carrinho.*'
+
+# Valida que estamos na tela do Carrinho
+- extendedWaitUntil:
+    visible: '.*Meu Carrinho.*|.*Carrinho de Compras.*|.*Avançar para Checkout.*'
+    timeout: 8000
+
+# Confirma avanço para o Checkout
+- tapOn:
+    text: '.*Avançar para Checkout.*|.*Finalizar Pedido.*'
+
+# ------------------------------------------------------------------------------
+# 4. Seleção e Confirmação de Endereço de Entrega
+# ------------------------------------------------------------------------------
+- extendedWaitUntil:
+    visible: '.*Endereço de Entrega.*|.*Dados de Entrega.*|.*Rua.*'
+    timeout: 8000
+
+# Se houver opção para selecionar o endereço salvo ou preenchimento padrão
+- runFlow:
+    when:
+      visible: '.*Rua das Laranjeiras.*'
+    commands:
+      - tapOn: '.*Rua das Laranjeiras.*'
+
+# ------------------------------------------------------------------------------
+# 5. Seleção da Forma de Pagamento Pix
+# ------------------------------------------------------------------------------
+# Rola até a seção de formas de pagamento e seleciona a aba Pix
+- scrollUntilVisible:
+    element:
+      text: '.*Pix.*'
+    direction: DOWN
+    timeout: 6000
+
+- tapOn:
+    text: 'Pix'
+
+# Clica no botão para Gerar / Confirmar o Pix
+- scrollUntilVisible:
+    element:
+      text: '.*Confirmar Pagamento Pix.*|.*Gerar Pix.*|.*Pagar com Pix.*'
+    direction: DOWN
+    timeout: 6000
+
+- tapOn:
+    text: '.*Confirmar Pagamento Pix.*|.*Gerar Pix.*|.*Pagar com Pix.*'
+
+# ------------------------------------------------------------------------------
+# 6. Validação da Tela de QR Code Pix e Código Copia-e-Cola
+# ------------------------------------------------------------------------------
+# Aguarda a renderização do QR Code dinâmico do Banco Central
+- extendedWaitUntil:
+    visible: '.*Copiar Código Pix.*|.*QR Code.*|.*Pague via Pix.*'
+    timeout: 10000
+
+# Asserções críticas da tela do QR Code Pix
+- assertVisible:
+    text: '.*Copiar Código Pix.*'
+
+- assertVisible:
+    text: '.*Pix.*'
+
+# Testa a ação de copiar o código Pix para a área de transferência
+- tapOn:
+    text: '.*Copiar Código Pix.*'
+
+# Valida feedback visual de cópia efetuada com sucesso
+- extendedWaitUntil:
+    visible: '.*Copiado.*|.*Código Pix Copiado.*'
+    timeout: 5000
+
+- assertVisible:
+    text: '.*Copiado.*|.*Código Pix Copiado.*'

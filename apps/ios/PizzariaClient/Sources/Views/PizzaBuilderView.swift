@@ -265,6 +265,7 @@ public struct PizzaBuilderView: View {
                         )
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .accessibilityIdentifier("size_\(size.id)")
                 }
             }
         }
@@ -321,6 +322,7 @@ public struct PizzaBuilderView: View {
                             )
                         }
                         .buttonStyle(PlainButtonStyle())
+                        .accessibilityIdentifier("slot_\(index)")
                     }
                 }
             }
@@ -454,6 +456,7 @@ public struct PizzaBuilderView: View {
                         )
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .accessibilityIdentifier("flavor_\(flavor.id)")
                 }
             }
         }
@@ -626,6 +629,7 @@ public struct PizzaBuilderView: View {
                     Text(String(format: "R$ %.2f", viewModel.totalPrice))
                         .font(Font.Pizzaria.h2)
                         .foregroundStyle(Color.Pizzaria.primary)
+                        .accessibilityIdentifier("total_price")
                 }
 
                 Spacer()
@@ -639,13 +643,15 @@ public struct PizzaBuilderView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "bag.badge.plus")
                             .font(.system(size: 14, weight: .bold))
-                        Text("Adicionar")
+                        Text(viewModel.isAllFlavorsSelected ? "Adicionar ao Carrinho" : "Escolha todos os sabores")
                             .font(Font.Pizzaria.bodyBold)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
                 }
                 .buttonStyle(PizzaPrimaryButtonStyle())
+                .disabled(!viewModel.isAllFlavorsSelected)
+                .accessibilityIdentifier("checkout_button")
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)

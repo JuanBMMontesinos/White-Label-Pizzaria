@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -254,6 +255,7 @@ fun PizzaBuilderScreen(
             // =================================================================
             LazyColumn(
                 modifier = Modifier
+                    .testTag("builder_lazy_column")
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(16.dp),
@@ -313,6 +315,7 @@ fun PizzaBuilderScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .testTag("slot_chip_$index")
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             if (isActive) brandPrimary.copy(alpha = 0.2f) else Color(0xFF1E1714)
@@ -384,6 +387,7 @@ fun PizzaBuilderScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .testTag("size_option_${size.id}")
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (isSelected) brandPrimary else cardBg)
                                         .border(
@@ -466,6 +470,7 @@ fun PizzaBuilderScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .testTag("flavor_count_$count")
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(if (isSelected) brandPrimary else cardBg)
                                         .border(
@@ -596,6 +601,7 @@ fun PizzaBuilderScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .testTag("flavor_card_${flavor.id}")
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(
                                             if (isChosenForActiveSlot) Color(0xFF3D271D) else Color(0xFF1F1714)
@@ -681,6 +687,7 @@ fun PizzaBuilderScreen(
                                                 activeSlotIndex = nextEmpty.slotIndex
                                             }
                                         },
+                                        modifier = Modifier.testTag("flavor_choose_btn_${flavor.id}"),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (isChosenForActiveSlot) brandPrimary else Color(0xFF362721),
                                             contentColor = Color.White
@@ -859,12 +866,14 @@ fun PizzaBuilderScreen(
                                 text = String.format(Locale("pt", "BR"), "R$ %.2f", calculatedPrice),
                                 color = Color.White,
                                 fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.testTag("total_price_text")
                             )
                         }
 
                         // Botão Adicionar ao Carrinho
                         Button(
+                            modifier = Modifier.testTag("add_to_cart_button"),
                             onClick = {
                                 if (isAllFlavorsSelected) {
                                     val flavorSummary = slots.joinToString(" + ") {

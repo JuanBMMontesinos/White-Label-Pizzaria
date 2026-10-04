@@ -36,8 +36,11 @@ public final class PizzaBuilderViewModel {
         self.selectedSize = size
         self.selectedCrust = ClientMockData.availableCrusts[0] // Padrão: Tradicional
 
-        let starter = initialFlavor ?? ClientMockData.flavors[0]
-        setupSlots(maxFlavors: size.maxFlavors, defaultFlavor: starter)
+        setupSlots(maxFlavors: size.maxFlavors, defaultFlavor: initialFlavor)
+    }
+
+    public var isAllFlavorsSelected: Bool {
+        !slots.isEmpty && slots.allSatisfy { $0.flavor != nil }
     }
 
     // MARK: - Filtro de Sabores
@@ -147,12 +150,12 @@ public final class PizzaBuilderViewModel {
     // MARK: - Gestão de Fatias / Slots
 
     private func updateSlotsForSelectedSize() {
-        let currentFirstFlavor = slots.first?.flavor ?? ClientMockData.flavors[0]
+        let currentFirstFlavor = slots.first?.flavor
         setupSlots(maxFlavors: selectedSize.maxFlavors, defaultFlavor: currentFirstFlavor)
         selectedSlotIndex = 0
     }
 
-    private func setupSlots(maxFlavors: Int, defaultFlavor: ClientPizzaFlavor) {
+    private func setupSlots(maxFlavors: Int, defaultFlavor: ClientPizzaFlavor?) {
         var newSlots: [FractionSlot] = []
 
         switch maxFlavors {
@@ -160,16 +163,16 @@ public final class PizzaBuilderViewModel {
             newSlots.append(FractionSlot(slotIndex: 0, fractionLabel: "Inteira", flavor: defaultFlavor))
         case 2:
             newSlots.append(FractionSlot(slotIndex: 0, fractionLabel: "1/2", flavor: defaultFlavor))
-            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/2", flavor: ClientMockData.flavors[1]))
+            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/2", flavor: nil))
         case 3:
             newSlots.append(FractionSlot(slotIndex: 0, fractionLabel: "1/3", flavor: defaultFlavor))
-            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/3", flavor: ClientMockData.flavors[1]))
-            newSlots.append(FractionSlot(slotIndex: 2, fractionLabel: "1/3", flavor: ClientMockData.flavors[2]))
+            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/3", flavor: nil))
+            newSlots.append(FractionSlot(slotIndex: 2, fractionLabel: "1/3", flavor: nil))
         case 4:
             newSlots.append(FractionSlot(slotIndex: 0, fractionLabel: "1/4", flavor: defaultFlavor))
-            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/4", flavor: ClientMockData.flavors[1]))
-            newSlots.append(FractionSlot(slotIndex: 2, fractionLabel: "1/4", flavor: ClientMockData.flavors[2]))
-            newSlots.append(FractionSlot(slotIndex: 3, fractionLabel: "1/4", flavor: ClientMockData.flavors[5]))
+            newSlots.append(FractionSlot(slotIndex: 1, fractionLabel: "1/4", flavor: nil))
+            newSlots.append(FractionSlot(slotIndex: 2, fractionLabel: "1/4", flavor: nil))
+            newSlots.append(FractionSlot(slotIndex: 3, fractionLabel: "1/4", flavor: nil))
         default:
             newSlots.append(FractionSlot(slotIndex: 0, fractionLabel: "Inteira", flavor: defaultFlavor))
         }

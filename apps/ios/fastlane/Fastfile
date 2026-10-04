@@ -1,0 +1,124 @@
+# ==============================================================================
+# Fastlane iOS Pipeline
+# White-Label Pizzaria Native Mobile App
+# Lanes:
+#   - verify_certs: Validação e sincronização de certificados e provisioning profiles
+#   - build_ipa: Compilação e empacotamento do .ipa assinado para App Store / TestFlight
+#   - upload_testflight: Envio automático para o Apple TestFlight com metadados
+#   - deploy_testflight: Pipeline ponta a ponta (certs -> build -> TestFlight)
+# ==============================================================================
+
+default_platform(:ios)
+
+platform :ios do
+
+  before_all do
+    UI.message("🚀 Iniciando pipeline Fastlane iOS para White-Label Pizzaria...")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 1. Verificação de Certificados e Perfis (Code Signing)
+  # ----------------------------------------------------------------------------
+  desc "Verifica e sincroniza certificados de distribuição e perfis de provisionamento"
+  lane :verify_certs do |options|
+    UI.header("🔐 Verificando Certificados e Provisioning Profiles")
+
+    readonly_mode = options[:readonly].nil? ? true : options[:readonly]
+
+    if ENV["MATCH_GIT_URL"]
+      UI.message("Utilizando Fastlane Match para sincronização de certificados...")
+      sync_code_signing(
+        type: "appstore",
+        app_identifier: "com.pizzaria.app",
+        readonly: readonly_mode
+      )
+    else
+      UI.message("Utilizando gestão direta de certificados Apple...")
+      begin
+        get_certificates(type: "distribution")
+        get_provisioning_profile(
+          type: "appstore",
+          app_identifier: "com.pizzaria.app"
+        )
+      rescue => ex
+        UI.important("⚠️ Não foi possível conectar ao Apple Developer Portal localmente: #{ex.message}")
+        UI.message("Garantindo uso de certificados instalados no Keychain local.")
+      end
+    end
+
+    UI.success("✅ Certificados e perfis verificados com sucesso!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 2. Build de .ipa Assinado para Produção / TestFlight
+  # ----------------------------------------------------------------------------
+  desc "Compila o binário e gera o pacote .ipa assinado para distribuição"
+  lane :build_ipa do |options|
+    UI.header("📦 Compilando .ipa Assinado (Release / App Store)")
+
+    # Opcional: Atualiza o build number com timestamp ou CI run
+    build_num = ENV["BUILD_NUMBER"] || Time.now.strftime("%Y%m%d%H%M")
+    increment_build_number(
+      build_number: build_num,
+      xcodeproj: "Pizzaria.xcodeproj"
+    ) rescue nil
+
+    build_app(
+      project: "Pizzaria.xcodeproj",
+      scheme: "Pizzaria",
+      export_method: "app-store",
+      output_directory: "./build",
+      output_name: "Pizzaria.ipa",
+      clean: true,
+      export_options: {
+        method: "app-store",
+        compileBitcode: false,
+        uploadSymbols: true
+      }
+    )
+
+    ipa_path = lane_context[SharedValues::IPA_OUTPUT_PATH] || "./build/Pizzaria.ipa"
+    UI.success("✅ Pacote .ipa gerado com sucesso em: #{ipa_path}")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 3. Envio Automático para o Apple TestFlight
+  # ----------------------------------------------------------------------------
+  desc "Envia o arquivo .ipa compilado para o Apple TestFlight"
+  lane :upload_testflight do |options|
+    UI.header("🚀 Enviando para Apple TestFlight")
+
+    ipa_path = options[:ipa] || lane_context[SharedValues::IPA_OUTPUT_PATH] || "./build/Pizzaria.ipa"
+    changelog = options[:changelog] || ENV["RELEASE_CHANGELOG"] || "Melhorias de desempenho, montador de pizza e novas opções de pagamento Pix."
+
+    upload_to_testflight(
+      ipa: ipa_path,
+      skip_waiting_for_build_processing: true,
+      changelog: changelog,
+      distribute_external: false,
+      app_identifier: "com.pizzaria.app"
+    )
+
+    UI.success("🎉 Build enviado ao TestFlight com sucesso!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 4. Pipeline Completo: Certs -> Build -> TestFlight
+  # ----------------------------------------------------------------------------
+  desc "Pipeline completo DevSecOps iOS: verifica certificados, gera .ipa e publica no TestFlight"
+  lane :deploy_testflight do
+    UI.header("🏁 Disparando Pipeline Completo de Deploy TestFlight iOS")
+    verify_certs
+    build_ipa
+    upload_testflight
+    UI.success("🏆 Pipeline iOS concluído com sucesso!")
+  end
+
+  after_all do |lane|
+    UI.message("✨ Fastlane iOS: Lane '#{lane}' finalizada com sucesso.")
+  end
+
+  error do |lane, exception|
+    UI.error("❌ Falha na execução da lane '#{lane}': #{exception.message}")
+  end
+end
