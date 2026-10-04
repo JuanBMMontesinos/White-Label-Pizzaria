@@ -96,6 +96,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    // Firebase Cloud Messaging (FCM)
+    implementation(libs.firebase.messaging)
+
     // Testes Unitários e Instrumentados
     testImplementation(libs.junit)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

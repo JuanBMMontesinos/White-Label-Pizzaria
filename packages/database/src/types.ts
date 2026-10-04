@@ -579,6 +579,100 @@ export interface Database {
         };
         Relationships: [];
       };
+      user_devices: {
+        Row: {
+          id: string;
+          user_id: string;
+          tenant_id: string;
+          platform: 'android' | 'ios' | 'web';
+          fcm_token: string | null;
+          apns_token: string | null;
+          device_name: string | null;
+          device_model: string | null;
+          os_version: string | null;
+          app_version: string | null;
+          is_active: boolean;
+          last_active_at: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          tenant_id: string;
+          platform: 'android' | 'ios' | 'web';
+          fcm_token?: string | null;
+          apns_token?: string | null;
+          device_name?: string | null;
+          device_model?: string | null;
+          os_version?: string | null;
+          app_version?: string | null;
+          is_active?: boolean;
+          last_active_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          tenant_id?: string;
+          platform?: 'android' | 'ios' | 'web';
+          fcm_token?: string | null;
+          apns_token?: string | null;
+          device_name?: string | null;
+          device_model?: string | null;
+          os_version?: string | null;
+          app_version?: string | null;
+          is_active?: boolean;
+          last_active_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      notification_logs: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          order_id: string | null;
+          user_id: string;
+          platform: string;
+          title: string;
+          body: string;
+          channel_id: string;
+          payload: Json;
+          status: 'sent' | 'failed' | 'delivered';
+          error_message: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          order_id?: string | null;
+          user_id: string;
+          platform: string;
+          title: string;
+          body: string;
+          channel_id?: string;
+          payload?: Json;
+          status?: 'sent' | 'failed' | 'delivered';
+          error_message?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          order_id?: string | null;
+          user_id?: string;
+          platform?: string;
+          title?: string;
+          body?: string;
+          channel_id?: string;
+          payload?: Json;
+          status?: 'sent' | 'failed' | 'delivered';
+          error_message?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

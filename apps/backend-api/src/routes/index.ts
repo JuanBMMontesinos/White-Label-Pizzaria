@@ -5,6 +5,7 @@ import { authRoutes } from './auth.routes.js';
 import { catalogRoutes } from '../modules/catalog/routes/catalog.routes.js';
 import { orderRoutes } from '../modules/orders/routes/order.routes.js';
 import { paymentRoutes } from '../modules/payments/routes/payment.routes.js';
+import { deviceRoutes } from '../modules/notifications/routes/device.routes.js';
 
 export const registerRoutes: FastifyPluginAsync = async (app) => {
   // Healthcheck & Metrics
@@ -19,6 +20,8 @@ export const registerRoutes: FastifyPluginAsync = async (app) => {
       await v1.register(catalogRoutes, { prefix: '/catalog' });
       await v1.register(orderRoutes, { prefix: '/orders' });
       await v1.register(paymentRoutes, { prefix: '/payments' });
+      await v1.register(deviceRoutes, { prefix: '/devices' });
+      await v1.register(deviceRoutes, { prefix: '/notifications' });
     },
     { prefix: '/api/v1' },
   );

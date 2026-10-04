@@ -7,6 +7,9 @@ import SwiftUI
 
 @main
 public struct PizzariaApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var pushManager = PushNotificationManager.shared
+
     public init() {}
 
     public var body: some Scene {
@@ -23,6 +26,10 @@ public struct PizzariaApp: App {
                     }
             }
             .tint(Color.Pizzaria.primary)
+            .environmentObject(pushManager)
+            .onAppear {
+                pushManager.clearBadgeCount()
+            }
         }
     }
 }

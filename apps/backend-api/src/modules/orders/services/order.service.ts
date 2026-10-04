@@ -34,6 +34,8 @@ import { UUID_V4_REGEX } from '../schemas/order.schemas.js';
 
 import type { IRealtimeService } from '../../../services/realtime.service.js';
 import { realtimeService } from '../../../services/realtime.service.js';
+import { logger } from '../../../lib/logger.js';
+import { pushNotificationService } from '../../notifications/services/push-notification.service.js';
 
 export interface IOrderService {
   createOrder(params: {
@@ -299,6 +301,24 @@ export class OrderService implements IOrderService {
       trackingPayload,
     );
 
+    // 10. Disparo Automático de Push Notification Inicial (Android & iOS)
+    if (initialStatus === 'received') {
+      await pushNotificationService
+        .notifyOrderStatusChanged({
+          tenantId,
+          orderId: createdDetailedOrder.order.id,
+          newStatus: initialStatus,
+          previousStatus: null,
+          orderNumber: createdDetailedOrder.order.order_number,
+        })
+        .catch((err) => {
+          logger.warn(
+            { err, orderId: createdDetailedOrder.order.id },
+            '[OrderService] Falha ao enviar notificação push inicial (não bloqueante)',
+          );
+        });
+    }
+
     return this.formatCreateOrderResponse(createdDetailedOrder);
   }
 
@@ -398,6 +418,23 @@ export class OrderService implements IOrderService {
         const kdsPayload = this.realtime.sanitizeKdsPayload(updatedDetailed);
         await this.realtime.publishToKds(tenantId, 'NEW_ORDER', kdsPayload);
       }
+
+      // 3. Disparo Automático de Push Notification Nativo para Celulares do Cliente (FCM & APNs)
+      await pushNotificationService
+        .notifyOrderStatusChanged({
+          tenantId,
+          orderId,
+          newStatus: payload.status,
+          previousStatus: result.previousStatus,
+          reason: payload.reason ?? null,
+          orderNumber: updatedDetailed.order.order_number,
+        })
+        .catch((err) => {
+          logger.warn(
+            { err, orderId, newStatus: payload.status },
+            '[OrderService] Falha ao enviar notificação push de transição (não bloqueante)',
+          );
+        });
     }
 
     return {

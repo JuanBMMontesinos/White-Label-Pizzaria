@@ -32,6 +32,7 @@ class SecureStorage(private val context: Context) {
         private const val KEY_EXPIRES_AT = "jwt_expires_at"
         private const val KEY_TENANT_SLUG = "tenant_slug"
         private const val KEY_USER_SESSION = "user_session_payload"
+        private const val KEY_FCM_TOKEN = "fcm_device_token"
 
         private const val DEFAULT_TENANT_SLUG = "bella-napoli"
 
@@ -154,6 +155,21 @@ class SecureStorage(private val context: Context) {
 
     fun getTenantSlug(): String {
         return sharedPreferences.getString(KEY_TENANT_SLUG, null) ?: DEFAULT_TENANT_SLUG
+    }
+
+    // ========================================================================
+    // FCM PUSH NOTIFICATION TOKEN
+    // ========================================================================
+
+    @Synchronized
+    fun saveFcmToken(token: String) {
+        sharedPreferences.edit()
+            .putString(KEY_FCM_TOKEN, token.trim())
+            .apply()
+    }
+
+    fun getFcmToken(): String? {
+        return sharedPreferences.getString(KEY_FCM_TOKEN, null)
     }
 
     // ========================================================================

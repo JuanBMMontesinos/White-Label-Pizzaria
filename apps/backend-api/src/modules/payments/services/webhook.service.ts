@@ -7,6 +7,7 @@ import { env } from '../../../config/env.js';
 import { sha256 } from '@pizzaria/security';
 import { logger } from '../../../lib/logger.js';
 import { BadRequestError } from '../../../lib/errors.js';
+import { pushNotificationService } from '../../notifications/services/push-notification.service.js';
 
 export interface HandleWebhookInput {
   gateway: string;
@@ -157,6 +158,21 @@ export class WebhookService {
           status: 'received',
           timestamp: new Date().toISOString(),
         });
+
+        // Trigger native push notification to customer (FCM & APNs)
+        await pushNotificationService
+          .notifyOrderStatusChanged({
+            tenantId: payment.tenant_id,
+            orderId: payment.order_id,
+            newStatus: 'received',
+            previousStatus: 'pending_payment',
+          })
+          .catch((err) => {
+            logger.warn(
+              { err, orderId: payment.order_id },
+              '[WebhookService] Falha ao despachar push de pagamento aprovado',
+            );
+          });
       } else if (orderId) {
         matchedOrderId = orderId;
         logger.warn(
