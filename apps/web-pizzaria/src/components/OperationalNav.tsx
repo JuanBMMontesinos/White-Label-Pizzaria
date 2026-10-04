@@ -63,6 +63,7 @@ export function OperationalNav({
       icon: 'pause_circle',
       badge: 'Estoque',
     },
+    { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
     { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
   ];
 

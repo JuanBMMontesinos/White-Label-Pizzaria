@@ -256,6 +256,9 @@ importers:
       '@fastify/sensible':
         specifier: ^5.5.0
         version: 5.6.0
+      '@pizzaria/ai-engine':
+        specifier: workspace:*
+        version: link:../../packages/ai-engine
       '@pizzaria/api-contracts':
         specifier: workspace:*
         version: link:../../packages/api-contracts
@@ -430,6 +433,9 @@ importers:
 
   apps/web-pizzaria:
     dependencies:
+      '@pizzaria/ai-engine':
+        specifier: workspace:*
+        version: link:../../packages/ai-engine
       '@pizzaria/api-contracts':
         specifier: workspace:*
         version: link:../../packages/api-contracts

@@ -22,6 +22,7 @@
     "@fastify/multipart": "^8.3.1",
     "@fastify/rate-limit": "^9.1.0",
     "@fastify/sensible": "^5.5.0",
+    "@pizzaria/ai-engine": "workspace:*",
     "@pizzaria/api-contracts": "workspace:*",
     "@pizzaria/database": "workspace:*",
     "@pizzaria/security": "workspace:*",

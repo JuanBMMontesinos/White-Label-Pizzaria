@@ -43,6 +43,26 @@ export function cleanSchemaForGemini(rawSchema: unknown): GeminiSchemaObject {
   delete schema['definitions'];
   delete schema['$defs'];
 
+  // Gemini's OpenAPI subset does NOT support exclusiveMinimum or exclusiveMaximum
+  if ('exclusiveMinimum' in schema) {
+    const exMin = schema['exclusiveMinimum'];
+    if (typeof exMin === 'number' && schema['type'] === 'integer') {
+      schema['minimum'] = exMin + 1;
+    } else if (typeof exMin === 'number') {
+      schema['minimum'] = exMin;
+    }
+    delete schema['exclusiveMinimum'];
+  }
+  if ('exclusiveMaximum' in schema) {
+    const exMax = schema['exclusiveMaximum'];
+    if (typeof exMax === 'number' && schema['type'] === 'integer') {
+      schema['maximum'] = exMax - 1;
+    } else if (typeof exMax === 'number') {
+      schema['maximum'] = exMax;
+    }
+    delete schema['exclusiveMaximum'];
+  }
+
   // Gemini works best with explicit additionalProperties: false on objects
   if (schema['type'] === 'object') {
     schema['additionalProperties'] = false;
@@ -83,7 +103,11 @@ export function zodToGeminiSchema<T extends z.ZodTypeAny>(schema: T): GeminiSche
  * Robustly parses and validates raw text output from Gemini against a Zod schema.
  * Handles markdown code fences (```json ... ```) and whitespace safely.
  */
-export function parseAndValidateStructuredOutput<T>(rawText: string, schema: z.ZodType<T>): T {
+export function parseAndValidateStructuredOutput<
+  T,
+  TDef extends z.ZodTypeDef = z.ZodTypeDef,
+  TInput = unknown,
+>(rawText: string, schema: z.ZodType<T, TDef, TInput>): T {
   if (!rawText || typeof rawText !== 'string') {
     throw new StructuredOutputValidationError(
       'Gemini returned an empty or invalid response string',

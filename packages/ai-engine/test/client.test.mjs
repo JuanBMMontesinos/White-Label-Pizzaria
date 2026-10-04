@@ -1,12 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import {
-  AiEngineClient,
-  GEMINI_MODELS,
-  MODEL_PRESETS,
-  getAiEngineClient,
-} from '../dist/index.js';
+import { AiEngineClient, GEMINI_MODELS, MODEL_PRESETS, getAiEngineClient } from '../dist/index.js';
 
 describe('@pizzaria/ai-engine - AiEngineClient Integration', () => {
   describe('1. Initialization & Configuration', () => {

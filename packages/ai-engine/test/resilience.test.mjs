@@ -14,7 +14,7 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
     test('parses and deduplicates primary and fallback keys correctly', () => {
       const { primaryKey, fallbackApiKeys, allKeys } = parseAndValidateApiKeys(
         'key-primary',
-        'key-fallback-1, key-fallback-2; key-primary'
+        'key-fallback-1, key-fallback-2; key-primary',
       );
 
       assert.strictEqual(primaryKey, 'key-primary');
@@ -23,10 +23,7 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
     });
 
     test('throws error when no valid keys are supplied', () => {
-      assert.throws(
-        () => parseAndValidateApiKeys('', []),
-        /No valid Gemini API keys found/
-      );
+      assert.throws(() => parseAndValidateApiKeys('', []), /No valid Gemini API keys found/);
     });
 
     test('masks sensitive API keys in diagnostic output', () => {
@@ -86,15 +83,27 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
       const quotaError = { status: 429, message: 'ResourceExhausted' };
 
       // Fail 1
-      await assert.rejects(() => cb.execute(async () => { throw quotaError; }));
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw quotaError;
+        }),
+      );
       assert.strictEqual(cb.getState(), 'CLOSED');
 
       // Fail 2
-      await assert.rejects(() => cb.execute(async () => { throw quotaError; }));
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw quotaError;
+        }),
+      );
       assert.strictEqual(cb.getState(), 'CLOSED');
 
       // Fail 3 -> trips to OPEN
-      await assert.rejects(() => cb.execute(async () => { throw quotaError; }));
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw quotaError;
+        }),
+      );
       assert.strictEqual(cb.getState(), 'OPEN');
 
       // 4th call must fail fast without executing action!
@@ -109,7 +118,7 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
           assert.ok(err instanceof CircuitBreakerOpenError);
           assert.strictEqual(err.state, 'OPEN');
           return true;
-        }
+        },
       );
 
       assert.strictEqual(executedAction, false);
@@ -123,8 +132,16 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
       });
 
       // Trip circuit
-      await assert.rejects(() => cb.execute(async () => { throw { status: 503 }; }));
-      await assert.rejects(() => cb.execute(async () => { throw { status: 503 }; }));
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw { status: 503 };
+        }),
+      );
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw { status: 503 };
+        }),
+      );
       assert.strictEqual(cb.getState(), 'OPEN');
 
       // Wait for reset timeout
@@ -145,8 +162,16 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
       const cb = new CircuitBreaker({ failureThreshold: 2 });
       const clientValidationError = new Error('Invalid pizza size requested');
 
-      await assert.rejects(() => cb.execute(async () => { throw clientValidationError; }));
-      await assert.rejects(() => cb.execute(async () => { throw clientValidationError; }));
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw clientValidationError;
+        }),
+      );
+      await assert.rejects(() =>
+        cb.execute(async () => {
+          throw clientValidationError;
+        }),
+      );
 
       // Circuit must remain CLOSED because validation errors are caller errors, not upstream outages
       assert.strictEqual(cb.getState(), 'CLOSED');
@@ -170,7 +195,7 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
           initialDelayMs: 10,
           maxDelayMs: 50,
           jitter: false,
-        }
+        },
       );
 
       assert.strictEqual(result, 'recovered_payload');
@@ -187,12 +212,12 @@ describe('@pizzaria/ai-engine - Resilience, Circuit Breaker & Credential Rotatio
               attempts += 1;
               throw { status: 400, message: 'Invalid field syntax' };
             },
-            { maxRetries: 3, initialDelayMs: 10 }
+            { maxRetries: 3, initialDelayMs: 10 },
           ),
         (err) => {
           assert.strictEqual(err.status, 400);
           return true;
-        }
+        },
       );
 
       assert.strictEqual(attempts, 1);

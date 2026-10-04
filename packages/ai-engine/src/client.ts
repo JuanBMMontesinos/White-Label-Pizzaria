@@ -11,9 +11,13 @@ import {
 } from './security/index.js';
 import { parseAndValidateStructuredOutput, zodToGeminiSchema } from './structured/index.js';
 
-export interface GenerateStructuredParams<T> {
+export interface GenerateStructuredParams<
+  T,
+  TDef extends z.ZodTypeDef = z.ZodTypeDef,
+  TInput = unknown,
+> {
   /** The Zod validation schema that guarantees the exact response shape */
-  schema: z.ZodType<T>;
+  schema: z.ZodType<T, TDef, TInput>;
   /** The prompt or text content to pass to Gemini */
   prompt: string;
   /** Optional custom system instruction */
@@ -32,6 +36,11 @@ export interface GenerateStructuredParams<T> {
   maxOutputTokens?: number;
   /** Per-call retry overrides */
   retryOverrides?: RetryOptions;
+  /** Optional multimodal media (images/PDFs) passed as base64 with mime-type */
+  media?: Array<{
+    mimeType: string;
+    data: string;
+  }>;
 }
 
 export interface GenerateStructuredResult<T> {
@@ -51,9 +60,9 @@ export interface GenerateStructuredResult<T> {
   };
 }
 
-export interface ProcessOcrParams<T> {
+export interface ProcessOcrParams<T, TDef extends z.ZodTypeDef = z.ZodTypeDef, TInput = unknown> {
   /** Zod schema for the extracted OCR document fields */
-  schema: z.ZodType<T>;
+  schema: z.ZodType<T, TDef, TInput>;
   /** The raw OCR text (from receipt, invoice, cupom fiscal, etc.) */
   ocrText: string;
   /** Document type hint (e.g. 'cupom_fiscal', 'nf_e', 'fornecedor_insumos') */
@@ -64,9 +73,13 @@ export interface ProcessOcrParams<T> {
   model?: GeminiModelIdentifier;
 }
 
-export interface ExecuteReasoningParams<T> {
+export interface ExecuteReasoningParams<
+  T,
+  TDef extends z.ZodTypeDef = z.ZodTypeDef,
+  TInput = unknown,
+> {
   /** Zod schema for the analytical decision / prediction */
-  schema: z.ZodType<T>;
+  schema: z.ZodType<T, TDef, TInput>;
   /** Prompt describing the reasoning problem (stock forecast, recipe cost) */
   prompt: string;
   /** Domain data context (e.g. inventory levels, past sales, weather) */
@@ -117,8 +130,8 @@ export class AiEngineClient {
    * Generates strictly typed structured JSON output using Gemini's native responseSchema.
    * Defends against prompt injection via sanitizer and untrusted XML containment.
    */
-  public async generateStructured<T>(
-    params: GenerateStructuredParams<T>,
+  public async generateStructured<T, TDef extends z.ZodTypeDef = z.ZodTypeDef, TInput = unknown>(
+    params: GenerateStructuredParams<T, TDef, TInput>,
   ): Promise<GenerateStructuredResult<T>> {
     const {
       schema,
@@ -131,6 +144,7 @@ export class AiEngineClient {
       temperature = 0.1,
       maxOutputTokens,
       retryOverrides,
+      media,
     } = params;
 
     // 1. Prompt Injection Sanitization
@@ -153,14 +167,30 @@ export class AiEngineClient {
     // 4. Convert Zod Schema to Strict Gemini JSON Schema
     const responseSchema = zodToGeminiSchema(schema);
 
-    // 5. Execute with multi-tier resilience (Circuit Breaker + Key Rotation + Backoff)
+    // 5. Build contents with multimodal parts if media is present
+    const contentsPayload: unknown =
+      media && media.length > 0
+        ? [
+            ...media.map((m) => ({
+              inlineData: {
+                mimeType: m.mimeType,
+                data: m.data,
+              },
+            })),
+            { text: contentToProcess },
+          ]
+        : contentToProcess;
+
+    // 6. Execute with multi-tier resilience (Circuit Breaker + Key Rotation + Backoff)
     return this.resilience.execute(
       async (activeApiKey) => {
         const client = this.getGenAi(activeApiKey);
 
         const response = await client.models.generateContent({
           model,
-          contents: contentToProcess,
+          contents: contentsPayload as Parameters<
+            typeof client.models.generateContent
+          >[0]['contents'],
           config: {
             responseMimeType: 'application/json',
             responseSchema,
@@ -199,8 +229,8 @@ export class AiEngineClient {
    * Specialized high-speed parser for OCR text (Receipts, Invoices, Delivery Slips).
    * Defaults to gemini-1.5-flash for minimal latency and cost.
    */
-  public async processOcrDocument<T>(
-    params: ProcessOcrParams<T>,
+  public async processOcrDocument<T, TDef extends z.ZodTypeDef = z.ZodTypeDef, TInput = unknown>(
+    params: ProcessOcrParams<T, TDef, TInput>,
   ): Promise<GenerateStructuredResult<T>> {
     const {
       schema,
@@ -218,7 +248,7 @@ Extract line items, quantities, prices, taxes, totals, CNPJ, dates, and order no
 Do NOT hallucinate missing values.
 `.trim();
 
-    return this.generateStructured<T>({
+    return this.generateStructured<T, TDef, TInput>({
       schema,
       prompt: ocrText,
       systemInstruction: baseSystemPrompt,
@@ -234,8 +264,8 @@ Do NOT hallucinate missing values.
    * Specialized analytical engine for complex multi-step reasoning.
    * Defaults to gemini-1.5-pro for deep inventory modeling and code reasoning.
    */
-  public async executeReasoning<T>(
-    params: ExecuteReasoningParams<T>,
+  public async executeReasoning<T, TDef extends z.ZodTypeDef = z.ZodTypeDef, TInput = unknown>(
+    params: ExecuteReasoningParams<T, TDef, TInput>,
   ): Promise<GenerateStructuredResult<T>> {
     const {
       schema,

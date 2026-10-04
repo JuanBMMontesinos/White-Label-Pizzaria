@@ -26,6 +26,11 @@
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js",
       "default": "./dist/config.js"
+    },
+    "./menu-ocr": {
+      "types": "./dist/menu-ocr/index.d.ts",
+      "import": "./dist/menu-ocr/index.js",
+      "default": "./dist/menu-ocr/index.js"
     }
   },
   "files": [

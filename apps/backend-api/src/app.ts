@@ -44,11 +44,11 @@ export async function buildApp() {
   // Sensible HTTP utilities
   await app.register(sensible);
 
-  // File Uploads (Multipart/Form-Data) - Max 2MB per file
+  // File Uploads (Multipart/Form-Data) - Max 15MB per file, up to 5 files for Menu OCR
   await app.register(multipart, {
     limits: {
-      fileSize: 2 * 1024 * 1024,
-      files: 1,
+      fileSize: 15 * 1024 * 1024,
+      files: 5,
     },
     attachFieldsToBody: false,
   });

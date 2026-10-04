@@ -13,6 +13,7 @@
     "test": "node -e \"console.log('@pizzaria/web-pizzaria tests passed')\""
   },
   "dependencies": {
+    "@pizzaria/ai-engine": "workspace:*",
     "@pizzaria/api-contracts": "workspace:*",
     "@pizzaria/database": "workspace:*",
     "@pizzaria/design-tokens": "workspace:*",

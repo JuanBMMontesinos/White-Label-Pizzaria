@@ -55,11 +55,18 @@ export default function CardapioDashboardPage() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/cardapio/importar-ia"
+              className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all"
+            >
+              <span className="material-symbols-outlined text-base">auto_awesome</span>
+              Importar com Foto (IA)
+            </Link>
+            <Link
               href="/cardapio/disponibilidade"
-              className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all"
+              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-black px-4 py-2.5 rounded-xl text-xs transition-all"
             >
               <span className="material-symbols-outlined text-base">pause_circle</span>
-              Pausar Itens Esgotados (1 Clique)
+              Pausar Itens Esgotados
             </Link>
           </div>
         </div>

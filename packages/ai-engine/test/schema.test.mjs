@@ -37,7 +37,7 @@ describe('@pizzaria/ai-engine - Structured Output & Schema Conversion', () => {
             description: z.string(),
             quantity: z.number().int(),
             unitPrice: z.number(),
-          })
+          }),
         ),
         notes: z.string().optional(),
       });
@@ -103,7 +103,7 @@ describe('@pizzaria/ai-engine - Structured Output & Schema Conversion', () => {
           assert.ok(err instanceof StructuredOutputValidationError);
           assert.ok(err.message.includes('Failed to parse model response as JSON'));
           return true;
-        }
+        },
       );
     });
 
@@ -122,7 +122,7 @@ describe('@pizzaria/ai-engine - Structured Output & Schema Conversion', () => {
           assert.ok(err.message.includes('violated the strict Zod schema'));
           assert.ok(err.zodIssues && err.zodIssues.length >= 2);
           return true;
-        }
+        },
       );
     });
   });
