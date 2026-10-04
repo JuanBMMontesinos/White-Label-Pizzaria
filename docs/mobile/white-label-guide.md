@@ -1,0 +1,398 @@
+# 🏷️ Guia Prático de White-Labeling Mobile (Android & iOS)
+
+> **Classificação**: Manual Prático de Engenharia Mobile  
+> **Sistema**: Plataforma White-Label de Pizzarias — Geração de Apps Customizados  
+> **Projetos Alvo**: [`apps/android`](file:///d:/IAProjects/Pizzaria/apps/android) e [`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios)  
+> **Versão**: 1.0 (Baseline de Produção)
+
+---
+
+## 📑 Sumário
+
+1. [Visão Geral da Arquitetura White-Label](#1-visão-geral-da-arquitetura-white-label)
+2. [Estratégia de Identificadores (ApplicationId & Bundle Identifier)](#2-estratégia-de-identificadores-applicationid--bundle-identifier)
+   - 2.1 [Android: `applicationId` e Product Flavors](#21-android-applicationid-e-product-flavors)
+   - 2.2 [iOS: `bundleId` e Xcode Targets/Schemes](#22-ios-bundleid-e-xcode-targetsschemes)
+3. [Injeção do Slug do Tenant (`X-Tenant-Slug`)](#3-injeção-do-slug-do-tenant-x-tenant-slug)
+   - 3.1 [Injeção no Android via `BuildConfig`](#31-injeção-no-android-via-buildconfig)
+   - 3.2 [Injeção no iOS via `Info.plist` / `Build Settings`](#32-injeção-no-ios-via-infoplist--build-settings)
+4. [Substituição de Assets Visuais (Ícones e Splash Screen)](#4-substituição-de-assets-visuais-ícones-e-splash-screen)
+   - 4.1 [Ícones Adaptativos no Android (Adaptive Icons)](#41-ícones-adaptativos-no-android-adaptive-icons)
+   - 4.2 [Ícone de App no iOS (`AppIcon.appiconset`)](#42-ícone-de-app-no-ios-appiconappiconset)
+   - 4.3 [Splash Screen Nativa (Android 12+ e iOS UILaunchScreen)](#43-splash-screen-nativa-android-12-e-ios-uilaunchscreen)
+5. [Customização do Tema e Design Tokens (Cores e Tipografia)](#5-customização-do-tema-e-design-tokens-cores-e-tipografia)
+6. [Automação com Fastlane para Geração de Builds Assinados](#6-automação-com-fastlane-para-geração-de-builds-assinados)
+7. [Passo a Passo Prático: Caso de Uso "Pizzaria Forno Nobre"](#7-passo-a-passo-prático-caso-de-uso-pizzaria-forno-nobre)
+8. [Checklist Pré-Build de Validação White-Label](#8-checklist-pré-build-de-validação-white-label)
+
+---
+
+## 1. Visão Geral da Arquitetura White-Label
+
+A plataforma White-Label de Pizzarias suporta dois modelos operacionais complementares:
+
+```mermaid
+graph LR
+    subgraph Multi_Tenant["Modelo A: Container Multi-Tenant"]
+        App_A["App Global da Plataforma<br/>(Seletor dinâmico de pizzarias)"]
+        App_A -->|"X-Tenant-Slug: bella-napoli"| Supabase
+        App_A -->|"X-Tenant-Slug: forno-nobre"| Supabase
+    end
+
+    subgraph Dedicated_WhiteLabel["Modelo B: Aplicativo Dedicado White-Label"]
+        App_Bella["App Bella Napoli<br/>br.com.bellanapoli.app"] -->|"X-Tenant-Slug: bella-napoli"| Supabase
+        App_Forno["App Forno Nobre<br/>br.com.fornonobre.app"] -->|"X-Tenant-Slug: forno-nobre"| Supabase
+    end
+```
+
+- **Modelo A (Container Multi-Tenant)**: Um único binário distribuído nas lojas onde o cliente escolhe a pizzaria favorita ou o tenant é definido via deep link / geolocalização.
+- **Modelo B (Aplicativo Dedicado White-Label)**: Um binário customizado exclusivo para um restaurante ou franquia parceira, com identidade visual própria, ícone na Home do cliente e publicação sob conta de desenvolvedor própria ou da plataforma.
+
+Este guia orienta a geração rápida e reproduzível de binários do **Modelo B** a partir da mesma base de código nativa.
+
+---
+
+## 2. Estratégia de Identificadores (ApplicationId & Bundle Identifier)
+
+Cada aplicativo dedicado publicado nas lojas Google Play e Apple App Store precisa de um identificador global exclusivo em formato de domínio reverso (`reverse-domain notation`).
+
+### 2.1 Android: `applicationId` e Product Flavors
+
+No Android, a separação de marcas é gerenciada elegantemente por meio de **Product Flavors** no Gradle ([`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts)).
+
+Adicione a dimensão `brand` no bloco `android`:
+
+```kotlin
+android {
+    namespace = "com.pizzaria.app"
+    compileSdk = 34
+
+    // Dimensão de marca para White-Label
+    flavorDimensions += "brand"
+
+    productFlavors {
+        create("pizzariaDefault") {
+            dimension = "brand"
+            applicationId = "com.pizzaria.app"
+            versionCode = 1
+            versionName = "1.0.0"
+            manifestPlaceholders["appName"] = "Pizzaria"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"bella-napoli\"")
+        }
+
+        create("fornoNobre") {
+            dimension = "brand"
+            applicationId = "br.com.fornonobre.app"
+            versionCode = 100
+            versionName = "1.0.0"
+            manifestPlaceholders["appName"] = "Forno Nobre"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"forno-nobre\"")
+        }
+    }
+}
+```
+
+> [!NOTE]
+> O `namespace` interno permanece `com.pizzaria.app` (mantendo referências da classe `R` e imports de código intactos), enquanto o `applicationId` público muda conforme o flavor gerado.
+
+No arquivo [`AndroidManifest.xml`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/AndroidManifest.xml), substitua o rótulo fixo pelo placeholder:
+
+```xml
+<application
+    android:name=".PizzariaApplication"
+    android:label="${appName}"
+    ...>
+```
+
+### 2.2 iOS: `bundleId` e Xcode Targets/Schemes
+
+No iOS ([`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios)), gerencie os identificadores utilizando **Build Configurations** (`.xcconfig`) ou adicionando um Scheme dedicado no Xcode:
+
+1. **Definição de Bundle ID**:
+   - Padrão: `com.pizzaria.app`
+   - White-Label Forno Nobre: `br.com.fornonobre.app`
+2. **Parametrização via `.xcconfig`**:
+   Crie `apps/ios/Configurations/FornoNobre.xcconfig`:
+   ```xcconfig
+   PRODUCT_BUNDLE_IDENTIFIER = br.com.fornonobre.app
+   PRODUCT_NAME = Forno Nobre
+   APP_DISPLAY_NAME = Forno Nobre
+   DEFAULT_TENANT_SLUG = forno-nobre
+   ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-FornoNobre
+   ```
+3. No arquivo [`Info.plist`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/App/Info.plist), configure o display name e o tenant:
+   ```xml
+   <key>CFBundleDisplayName</key>
+   <string>$(APP_DISPLAY_NAME)</string>
+   <key>CFBundleIdentifier</key>
+   <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+   <key>TenantSlug</key>
+   <string>$(DEFAULT_TENANT_SLUG)</string>
+   ```
+
+---
+
+## 3. Injeção do Slug do Tenant (`X-Tenant-Slug`)
+
+O slug do tenant instrui o backend sobre qual catálogo carregar, qual conta bancária Stripe Connect aplicar no split e qual webhook do Pix emitir.
+
+### 3.1 Injeção no Android via `BuildConfig`
+
+Habilite a geração de campos de build em [`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts):
+
+```kotlin
+android {
+    buildFeatures {
+        compose = true
+        buildConfig = true // Habilita a geração da classe BuildConfig
+    }
+}
+```
+
+No [`PizzariaApplication.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/com/pizzaria/app/PizzariaApplication.kt), inicialize o tenant padrão a partir do `BuildConfig`:
+
+```kotlin
+class PizzariaApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+
+        // Injeta o slug do tenant definido em tempo de compilação se nenhum estiver salvo
+        val currentSaved = secureStorage.getTenantSlug()
+        if (currentSaved.isBlank() || currentSaved == "default") {
+            secureStorage.saveTenantSlug(BuildConfig.DEFAULT_TENANT_SLUG)
+        }
+    }
+}
+```
+
+### 3.2 Injeção no iOS via `Info.plist` / `Build Settings`
+
+No [`PizzariaApp.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/App/PizzariaApp.swift), faça a leitura segura do `Info.plist`:
+
+```swift
+@main
+struct PizzariaApp: App {
+    init() {
+        if let configuredTenant = Bundle.main.object(forInfoDictionaryKey: "TenantSlug") as? String,
+           !configuredTenant.isEmpty {
+            SupabaseClientManager.shared.setTenantSlug(configuredTenant)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            HomeView()
+        }
+    }
+}
+```
+
+---
+
+## 4. Substituição de Assets Visuais (Ícones e Splash Screen)
+
+### 4.1 Ícones Adaptativos no Android (Adaptive Icons)
+
+O Android utiliza o formato adaptativo para suportar máscaras de ícones circulares, esquilo, quadrado arredondado ou gota em diferentes fabricantes:
+
+1. **Estrutura de Pastas do Flavor**:
+
+   ```
+   apps/android/app/src/
+   ├── main/res/mipmap-* (Ícone padrão)
+   └── fornoNobre/res/
+       ├── mipmap-anydpi-v26/
+       │   ├── ic_launcher.xml
+       │   └── ic_launcher_round.xml
+       ├── mipmap-hdpi/
+       │   ├── ic_launcher_foreground.png (162x162 px)
+       │   └── ic_launcher_background.png
+       ├── mipmap-xhdpi/ (216x216 px)
+       ├── mipmap-xxhdpi/ (324x324 px)
+       └── mipmap-xxxhdpi/ (432x432 px)
+   ```
+
+2. **Definição XML (`ic_launcher.xml`)**:
+   ```xml
+   <?xml version="1.0" encoding="utf-8"?>
+   <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+       <background android:drawable="@color/brand_primary" />
+       <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+   </adaptive-icon>
+   ```
+
+### 4.2 Ícone de App no iOS (`AppIcon.appiconset`)
+
+No iOS, os ícones devem ser fornecidos em formato PNG quadrado sem transparência (canal alfa) e sem cantos arredondados (o iOS aplica a máscara automaticamente):
+
+1. **Assets do Xcode**:
+   - Crie um novo Asset Catalog ou conjunto de ícones: `apps/ios/Sources/PizzariaMobile/Resources/Assets.xcassets/AppIcon-FornoNobre.appiconset`
+2. **Resoluções Necessárias**:
+   - **Ícone Universal da App Store**: `1024x1024 px` (Obrigatório para submissão).
+   - **iPhone App**: `120x120 px` (@2x) e `180x180 px` (@3x).
+   - **Spotlight Search**: `80x80 px` (@2x) e `120x120 px` (@3x).
+   - **Settings**: `58x58 px` (@2x) e `87x87 px` (@3x).
+   - **Notificações**: `40x40 px` (@2x) e `60x60 px` (@3x).
+
+### 4.3 Splash Screen Nativa (Android 12+ e iOS UILaunchScreen)
+
+#### Android:
+
+Utiliza a API de Splash Screen nativa do Android 12+ em `res/values/themes.xml`:
+
+```xml
+<style name="Theme.App.Starting" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/brand_surface</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_brand_logo</item>
+    <item name="postSplashScreenTheme">@style/Theme.PizzariaMobile</item>
+</style>
+```
+
+#### iOS:
+
+Utiliza a chave `UILaunchScreen` declarada no [`Info.plist`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/App/Info.plist):
+
+```xml
+<key>UILaunchScreen</key>
+<dict>
+    <key>UIColorName</key>
+    <string>BrandBackground</string>
+    <key>UIImageName</key>
+    <string>SplashLogo</string>
+    <key>UIImageRespectsSafeAreaInsets</key>
+    <true/>
+</dict>
+```
+
+---
+
+## 5. Customização do Tema e Design Tokens (Cores e Tipografia)
+
+Para que o aplicativo reflita a identidade visual da marca parceira, altere os tokens visuais:
+
+### Android: [`MobileTheme.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/com/pizzaria/app/presentation/theme/MobileTheme.kt)
+
+```kotlin
+// Sobrescrita de paleta por flavor ou injeção dinâmica
+data class BrandThemeConfig(
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val surfaceColor: Color
+)
+
+val FornoNobreTheme = BrandThemeConfig(
+    primaryColor = Color(0xFFC0392B),   // Vermelho Forno Nobre
+    secondaryColor = Color(0xFFF39C12), // Dourado
+    surfaceColor = Color(0xFF1E1410)    // Fundo escuro amadeirado
+)
+```
+
+### iOS: [`MobileTheme.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Presentation/Theme/MobileTheme.swift)
+
+```swift
+public struct BrandThemePalette {
+    public let primary: Color
+    public let secondary: Color
+    public let background: Color
+}
+
+public extension BrandThemePalette {
+    static let fornoNobre = BrandThemePalette(
+        primary: Color(hex: "C0392B"),
+        secondary: Color(hex: "F39C12"),
+        background: Color(hex: "1E1410")
+    )
+}
+```
+
+---
+
+## 6. Automação com Fastlane para Geração de Builds Assinados
+
+Os pipelines do Fastlane permitem compilar pacotes assinados informando os parâmetros do White-Label em linha de comando ou via variáveis de ambiente.
+
+### Android Fastlane ([`apps/android/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/android/fastlane/Fastfile)):
+
+```bash
+# Compilação do AAB assinado para o flavor fornoNobre
+cd apps/android
+fastlane bundle_flavor flavor:fornoNobre
+```
+
+### iOS Fastlane ([`apps/ios/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/ios/fastlane/Fastfile)):
+
+```bash
+# Compilação do .ipa para o scheme FornoNobre
+cd apps/ios
+fastlane build_ipa scheme:"FornoNobre" app_identifier:"br.com.fornonobre.app"
+```
+
+---
+
+## 7. Passo a Passo Prático: Caso de Uso "Pizzaria Forno Nobre"
+
+Vamos executar a criação completa de um aplicativo dedicado para a pizzaria parceira **"Forno Nobre"**:
+
+| Parâmetro                  | Valor Configurado          |
+| :------------------------- | :------------------------- |
+| **Nome Comercial**         | Pizzaria Forno Nobre       |
+| **Tenant Slug**            | `forno-nobre`              |
+| **Android Application ID** | `br.com.fornonobre.app`    |
+| **iOS Bundle Identifier**  | `br.com.fornonobre.app`    |
+| **Cor Primária**           | `#C0392B` (Vermelho Bordô) |
+| **Cor de Fundo Splash**    | `#1A100C`                  |
+
+### Passo 1: Criar o Flavor no Android
+
+1. No arquivo [`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts), declare o flavor `fornoNobre`.
+2. Crie o diretório `apps/android/app/src/fornoNobre/res/values/strings.xml`:
+   ```xml
+   <resources>
+       <string name="app_name">Forno Nobre</string>
+   </resources>
+   ```
+3. Coloque os ícones adaptativos em `apps/android/app/src/fornoNobre/res/mipmap-*/`.
+
+### Passo 2: Configurar o Target no iOS
+
+1. No Xcode, duplique o target `PizzariaMobile` e renomeie para `FornoNobre`.
+2. Altere o `Bundle Identifier` para `br.com.fornonobre.app`.
+3. Adicione o catálogo de ícones `AppIcon-FornoNobre` com o logo oficial da pizzaria.
+4. Defina no `Info.plist` do target a chave `TenantSlug = forno-nobre`.
+
+### Passo 3: Configurar os Serviços Push (FCM / APNs)
+
+1. No Firebase Console da pizzaria ou no projeto unificado, registre o pacote `br.com.fornonobre.app` e baixe o novo `google-services.json` em `apps/android/app/src/fornoNobre/google-services.json`.
+2. No Apple Developer Portal, habilite Push Notifications para o App ID `br.com.fornonobre.app`.
+
+### Passo 4: Validar e Compilar
+
+```bash
+# Teste de compilação Android do flavor novo
+./gradlew assembleFornoNobreRelease
+
+# Teste de empacotamento iOS
+xcodebuild -workspace Pizzaria.xcworkspace -scheme FornoNobre -configuration Release clean archive
+```
+
+---
+
+## 8. Checklist Pré-Build de Validação White-Label
+
+Antes de submeter o novo binário às lojas, execute esta verificação:
+
+- [ ] **Identificador Exclusivo**: `applicationId` e `bundleId` validados contra conflitos nas lojas.
+- [ ] **Slug do Tenant**: Confirmado que as chamadas de rede carregam o header `X-Tenant-Slug: <novo-slug>`.
+- [ ] **Google Services**: O arquivo `google-services.json` contém exatamente o novo `package_name`.
+- [ ] **Ícone e Splash**: O ícone do app na tela inicial do celular exibe o logotipo da pizzaria correta (sem artefatos de corte).
+- [ ] **Nome de Exibição**: O nome abaixo do ícone não ultrapassa 12 caracteres para evitar truncamento (`Forno Nobre`).
+- [ ] **Keystore & Provisioning Profile**: O binário foi assinado com a chave de produção correspondente ao novo identificador.
+- [ ] **Deep Links / Universal Links**: O scheme customizado ou domínio associado aponta para a URL do novo tenant (ex: `https://fornonobre.pizzaria.app`).
+
+---
+
+> **Documentos Relacionados**:
+>
+> - [Arquitetura Técnica Mobile](file:///d:/IAProjects/Pizzaria/docs/mobile/architecture.md)
+> - [Setup de Notificações Push FCM e APNs](file:///d:/IAProjects/Pizzaria/docs/mobile/push-notifications-setup.md)
+> - [Checklist de Submissão para Lojas Google Play e App Store](file:///d:/IAProjects/Pizzaria/docs/mobile/store-submission-checklist.md)
