@@ -1,0 +1,12 @@
+/**
+ * @pizzaria/ai-engine
+ * Shared AI Engine with Google Gen AI SDK (Gemini), Structured Outputs,
+ * Prompt Injection Protection, Quota Resilience, and Circuit Breaking.
+ */
+
+export * from './models.js';
+export * from './config.js';
+export * from './security/index.js';
+export * from './structured/index.js';
+export * from './resilience/index.js';
+export * from './client.js';

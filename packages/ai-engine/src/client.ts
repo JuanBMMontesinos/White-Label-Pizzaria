@@ -1,0 +1,303 @@
+import { GoogleGenAI } from '@google/genai';
+import { z } from 'zod';
+import { AiEngineConfig, AiEngineConfigInput, loadAiEngineConfigFromEnv } from './config.js';
+import { GEMINI_MODELS, GeminiModelIdentifier } from './models.js';
+import { KeyManager, ResiliencePipeline, RetryOptions } from './resilience/index.js';
+import {
+  buildGuardedSystemInstruction,
+  SanitizationResult,
+  sanitizePromptInput,
+  wrapUntrustedContent,
+} from './security/index.js';
+import { parseAndValidateStructuredOutput, zodToGeminiSchema } from './structured/index.js';
+
+export interface GenerateStructuredParams<T> {
+  /** The Zod validation schema that guarantees the exact response shape */
+  schema: z.ZodType<T>;
+  /** The prompt or text content to pass to Gemini */
+  prompt: string;
+  /** Optional custom system instruction */
+  systemInstruction?: string;
+  /** Model to use: defaults to config.defaultModel (gemini-1.5-flash) */
+  model?: GeminiModelIdentifier;
+  /** Whether to sanitize the prompt against prompt injections (default: true) */
+  sanitizePrompt?: boolean;
+  /** Whether to wrap the prompt in untrusted containment XML tags (default: true) */
+  wrapUntrusted?: boolean;
+  /** Custom tag name for untrusted containment (default: 'untrusted_input') */
+  untrustedTagName?: string;
+  /** Sampling temperature: default 0.1 for high deterministic structured accuracy */
+  temperature?: number;
+  /** Maximum response tokens */
+  maxOutputTokens?: number;
+  /** Per-call retry overrides */
+  retryOverrides?: RetryOptions;
+}
+
+export interface GenerateStructuredResult<T> {
+  /** The guaranteed type-safe data matching the Zod schema */
+  data: T;
+  /** The model identifier used */
+  model: string;
+  /** The raw JSON text output received from Gemini */
+  rawText: string;
+  /** Sanitization diagnostics if prompt sanitization was enabled */
+  sanitization?: SanitizationResult;
+  /** Token usage statistics if provided by Gemini */
+  usage?: {
+    promptTokens?: number;
+    candidatesTokens?: number;
+    totalTokens?: number;
+  };
+}
+
+export interface ProcessOcrParams<T> {
+  /** Zod schema for the extracted OCR document fields */
+  schema: z.ZodType<T>;
+  /** The raw OCR text (from receipt, invoice, cupom fiscal, etc.) */
+  ocrText: string;
+  /** Document type hint (e.g. 'cupom_fiscal', 'nf_e', 'fornecedor_insumos') */
+  documentType?: string;
+  /** Optional specific instructions for extraction rules */
+  customInstructions?: string;
+  /** Model override: defaults to gemini-1.5-flash for speed & low cost */
+  model?: GeminiModelIdentifier;
+}
+
+export interface ExecuteReasoningParams<T> {
+  /** Zod schema for the analytical decision / prediction */
+  schema: z.ZodType<T>;
+  /** Prompt describing the reasoning problem (stock forecast, recipe cost) */
+  prompt: string;
+  /** Domain data context (e.g. inventory levels, past sales, weather) */
+  contextData?: Record<string, unknown> | string;
+  /** Optional system instruction */
+  systemInstruction?: string;
+  /** Model override: defaults to gemini-1.5-pro for complex reasoning */
+  model?: GeminiModelIdentifier;
+}
+
+/**
+ * Main AI Engine Client for Pizzaria White-Label Monorepo.
+ * Centralizes Google Gen AI SDK (Gemini), Structured Outputs,
+ * Prompt Injection Protection, Quota Management, and Circuit Breaking.
+ */
+export class AiEngineClient {
+  public readonly config: AiEngineConfig;
+  public readonly keyManager: KeyManager;
+  public readonly resilience: ResiliencePipeline;
+
+  private readonly genAiInstances = new Map<string, GoogleGenAI>();
+
+  constructor(customConfig?: Partial<AiEngineConfigInput>) {
+    this.config = loadAiEngineConfigFromEnv(customConfig);
+
+    this.keyManager = new KeyManager(this.config.primaryApiKey, this.config.fallbackApiKeys);
+
+    this.resilience = new ResiliencePipeline(this.keyManager, {
+      circuitBreaker: this.config.circuitBreaker,
+      retry: this.config.retry,
+      timeoutMs: this.config.circuitBreaker.callTimeoutMs,
+    });
+  }
+
+  /**
+   * Retrieves or instantiates a cached GoogleGenAI client for the given API key.
+   */
+  private getGenAi(apiKey: string): GoogleGenAI {
+    let client = this.genAiInstances.get(apiKey);
+    if (!client) {
+      client = new GoogleGenAI({ apiKey });
+      this.genAiInstances.set(apiKey, client);
+    }
+    return client;
+  }
+
+  /**
+   * Generates strictly typed structured JSON output using Gemini's native responseSchema.
+   * Defends against prompt injection via sanitizer and untrusted XML containment.
+   */
+  public async generateStructured<T>(
+    params: GenerateStructuredParams<T>,
+  ): Promise<GenerateStructuredResult<T>> {
+    const {
+      schema,
+      prompt,
+      systemInstruction = 'You are an enterprise AI assistant for a premier Pizzaria platform. Extract and respond strictly according to the schema.',
+      model = this.config.defaultModel,
+      sanitizePrompt = true,
+      wrapUntrusted = true,
+      untrustedTagName = 'untrusted_input',
+      temperature = 0.1,
+      maxOutputTokens,
+      retryOverrides,
+    } = params;
+
+    // 1. Prompt Injection Sanitization
+    let contentToProcess = prompt;
+    let sanitizationReport: SanitizationResult | undefined;
+
+    if (sanitizePrompt) {
+      sanitizationReport = sanitizePromptInput(prompt);
+      contentToProcess = sanitizationReport.cleanText;
+    }
+
+    // 2. Untrusted Content Boundary Containment
+    if (wrapUntrusted) {
+      contentToProcess = wrapUntrustedContent(contentToProcess, untrustedTagName);
+    }
+
+    // 3. Build Guarded System Instruction
+    const guardedSystemInstruction = buildGuardedSystemInstruction(systemInstruction);
+
+    // 4. Convert Zod Schema to Strict Gemini JSON Schema
+    const responseSchema = zodToGeminiSchema(schema);
+
+    // 5. Execute with multi-tier resilience (Circuit Breaker + Key Rotation + Backoff)
+    return this.resilience.execute(
+      async (activeApiKey) => {
+        const client = this.getGenAi(activeApiKey);
+
+        const response = await client.models.generateContent({
+          model,
+          contents: contentToProcess,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema,
+            systemInstruction: guardedSystemInstruction,
+            temperature,
+            maxOutputTokens,
+          },
+        });
+
+        const rawText = response.text || '';
+
+        // 6. Strict Validation against Zod Schema
+        const validatedData = parseAndValidateStructuredOutput(rawText, schema);
+
+        const usageMetadata = response.usageMetadata;
+
+        return {
+          data: validatedData,
+          model,
+          rawText,
+          sanitization: sanitizationReport,
+          usage: usageMetadata
+            ? {
+                promptTokens: usageMetadata.promptTokenCount,
+                candidatesTokens: usageMetadata.candidatesTokenCount,
+                totalTokens: usageMetadata.totalTokenCount,
+              }
+            : undefined,
+        };
+      },
+      { retry: retryOverrides },
+    );
+  }
+
+  /**
+   * Specialized high-speed parser for OCR text (Receipts, Invoices, Delivery Slips).
+   * Defaults to gemini-1.5-flash for minimal latency and cost.
+   */
+  public async processOcrDocument<T>(
+    params: ProcessOcrParams<T>,
+  ): Promise<GenerateStructuredResult<T>> {
+    const {
+      schema,
+      ocrText,
+      documentType = 'receipt',
+      customInstructions = '',
+      model = GEMINI_MODELS.FLASH,
+    } = params;
+
+    const baseSystemPrompt = `
+You are a high-precision OCR Document Parser specialized in Pizzaria receipts, invoices (NF-e, NFC-e), and supplier tickets.
+Document Category: ${documentType}.
+${customInstructions}
+Extract line items, quantities, prices, taxes, totals, CNPJ, dates, and order notes with 100% precision.
+Do NOT hallucinate missing values.
+`.trim();
+
+    return this.generateStructured<T>({
+      schema,
+      prompt: ocrText,
+      systemInstruction: baseSystemPrompt,
+      model,
+      sanitizePrompt: true,
+      wrapUntrusted: true,
+      untrustedTagName: 'ocr_extracted_text',
+      temperature: 0.0, // Absolute determinism for receipt numbers and prices
+    });
+  }
+
+  /**
+   * Specialized analytical engine for complex multi-step reasoning.
+   * Defaults to gemini-1.5-pro for deep inventory modeling and code reasoning.
+   */
+  public async executeReasoning<T>(
+    params: ExecuteReasoningParams<T>,
+  ): Promise<GenerateStructuredResult<T>> {
+    const {
+      schema,
+      prompt,
+      contextData,
+      systemInstruction = 'You are an advanced operations and inventory reasoning AI for a restaurant chain.',
+      model = GEMINI_MODELS.PRO,
+    } = params;
+
+    let fullPrompt = prompt;
+    if (contextData) {
+      const serializedContext =
+        typeof contextData === 'string' ? contextData : JSON.stringify(contextData, null, 2);
+      fullPrompt = `[DOMAIN CONTEXT DATA]:\n${serializedContext}\n\n[ANALYTICAL OBJECTIVE]:\n${prompt}`;
+    }
+
+    return this.generateStructured<T>({
+      schema,
+      prompt: fullPrompt,
+      systemInstruction,
+      model,
+      sanitizePrompt: true,
+      wrapUntrusted: true,
+      untrustedTagName: 'reasoning_context_data',
+      temperature: 0.2,
+    });
+  }
+
+  /**
+   * Observability helper to retrieve current circuit breaker and key rotation state.
+   */
+  public getHealth() {
+    return this.resilience.getStatus();
+  }
+
+  /**
+   * Manually rotate to the next available credential key.
+   */
+  public rotateKey(): string {
+    return this.keyManager.rotate();
+  }
+
+  /**
+   * Reset circuit breaker to CLOSED manually.
+   */
+  public resetCircuitBreaker(): void {
+    this.resilience.circuitBreaker.reset();
+  }
+}
+
+/**
+ * Convenience singleton helper for fast access using environment variables.
+ */
+let defaultClientInstance: AiEngineClient | null = null;
+
+export function getAiEngineClient(overrides?: Partial<AiEngineConfigInput>): AiEngineClient {
+  if (!defaultClientInstance || overrides) {
+    const client = new AiEngineClient(overrides);
+    if (!overrides) {
+      defaultClientInstance = client;
+    }
+    return client;
+  }
+  return defaultClientInstance;
+}
