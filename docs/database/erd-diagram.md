@@ -91,6 +91,12 @@ erDiagram
     tenants ||--o{ order_status_history : "1:N histórico de transições (tenant_id)"
     tenants ||--o{ payments : "1:N transações financeiras e split (tenant_id)"
     tenants ||--o{ audit_logs : "1:N logs de auditoria LGPD (tenant_id)"
+    tenants ||--o{ user_devices : "1:N dispositivos móveis cadastrados (tenant_id)"
+    tenants ||--o{ notification_logs : "1:N auditoria de notificações push (tenant_id)"
+    tenants ||--o{ inventory_items : "1:N insumos cadastrados BOM (tenant_id)"
+    tenants ||--o{ stock_prediction_reports : "1:N relatórios preditivos semanais (tenant_id)"
+    tenants ||--o| dynamic_pricing_configs : "1:1 parâmetros de precificação dinâmica (tenant_id)"
+    tenants ||--o{ dynamic_pricing_events : "1:N eventos de promoção e picos (tenant_id)"
 
     categories ||--o{ products : "1:N agrupa produtos (category_id)"
     products ||--o| pizza_flavors : "1:1 define preço adicional de sabor (product_id)"
@@ -98,10 +104,13 @@ erDiagram
     profiles ||--o{ orders : "1:N histórico de compras do cliente (customer_profile_id)"
     profiles ||--o{ order_status_history : "0:N ator da transição de status (changed_by)"
     profiles ||--o{ audit_logs : "0:N autor da ação auditada (actor_id)"
+    profiles ||--o{ user_devices : "1:N dispositivos cadastrados (user_id)"
+    profiles ||--o{ notification_logs : "1:N destinatário de notificações (user_id)"
 
     orders ||--o{ order_items : "1:N composição do pedido (order_id)"
     orders ||--o{ order_status_history : "1:N trilha cronológica do pedido (order_id)"
     orders ||--o{ payments : "1:N cobranças e liquidação (order_id)"
+    orders ||--o{ notification_logs : "0:N notificações emitidas para o pedido (order_id)"
 
     products ||--o{ order_items : "1:N produto base do item (product_id)"
     pizza_sizes ||--o{ order_items : "0:N tamanho da pizza (size_id)"
@@ -163,6 +172,7 @@ erDiagram
         text description "Ingredientes e descrição"
         text image_url "URL da fotografia do prato"
         boolean is_pizza "Identifica se aceita multi-sabores"
+        numeric min_cost_price "Preço de custo mínimo p/ guardrail"
         boolean active "Disponibilidade para venda"
         timestamptz created_at
         timestamptz updated_at
@@ -262,6 +272,80 @@ erDiagram
         text event_type "Tipo de notificação"
         text payload_hash "Hash SHA-256 de verificação"
         timestamptz processed_at "Processamento único"
+    }
+
+    user_devices {
+        uuid id PK "Identificador do aparelho"
+        uuid user_id FK "Usuário titular"
+        uuid tenant_id FK "Tenant contextual"
+        text platform "android, ios, web"
+        text fcm_token "Token Firebase FCM"
+        text apns_token "Device token Apple APNs"
+        text device_name "Nome do dispositivo"
+        boolean is_active "Status de recepção de push"
+        timestamptz last_active_at "Última atividade"
+    }
+
+    notification_logs {
+        uuid id PK "Identificador da notificação"
+        uuid tenant_id FK "Tenant emissor"
+        uuid order_id FK "Pedido correlacionado"
+        uuid user_id FK "Destinatário"
+        text platform "android, ios"
+        text title "Título da mensagem"
+        text body "Corpo do push"
+        text status "sent, failed, delivered"
+        timestamptz created_at "Horário do disparo"
+    }
+
+    inventory_items {
+        uuid id PK "Identificador do insumo"
+        uuid tenant_id FK "Tenant proprietário"
+        text key "Chave técnica no motor BOM"
+        text name "Nome do insumo (Farinha, Queijo...)"
+        text unit "kg, litros, unidades"
+        numeric current_stock "Estoque físico atual"
+        numeric minimum_stock "Ponto de pedido mínimo"
+        numeric cost_per_unit "Custo unitário"
+        timestamptz updated_at
+    }
+
+    stock_prediction_reports {
+        uuid id PK "Identificador do relatório"
+        uuid tenant_id FK "Tenant analisado"
+        date period_start "Data início do fim de semana"
+        date period_end "Data término do fim de semana"
+        int projected_pizzas "Pizzas projetadas"
+        jsonb forecast_details_json "Métricas dia a dia"
+        jsonb comparison_items_json "Lista de compras e déficit"
+        text executive_summary "Parecer da IA"
+        text whatsapp_status "Status envio WhatsApp"
+        timestamptz created_at
+    }
+
+    dynamic_pricing_configs {
+        uuid id PK "Identificador da config"
+        uuid tenant_id FK,UK "Tenant proprietário"
+        int nominal_capacity_per_hour "Capacidade nominal pizzas/hora"
+        numeric idle_capacity_threshold "Limiar ocioso (0.20 = 20%)"
+        numeric idle_discount_percent "Desconto Flash Sale (%)"
+        int idle_duration_minutes "Duração do desconto (minutos)"
+        int peak_oven_threshold "Gatilho de pico no forno"
+        int peak_wait_minutes_threshold "Fila de espera de pico (minutos)"
+        numeric peak_delivery_surcharge "Sobretaxa de entrega no pico"
+        text promotion_mode "AUTOMATIC ou MANAGER_APPROVAL"
+    }
+
+    dynamic_pricing_events {
+        uuid id PK "Identificador do evento"
+        uuid tenant_id FK "Tenant associado"
+        text event_type "FLASH_SALE_IDLE, PEAK_MODULATION..."
+        text status "ACTIVE, EXPIRED, RESOLVED..."
+        jsonb metrics_snapshot_json "Métricas da cozinha"
+        numeric discount_percent "Desconto praticado"
+        numeric delivery_surcharge "Sobretaxa praticada"
+        timestamptz activated_at "Momento de ativação"
+        timestamptz expires_at "Expiração do evento"
     }
 ```
 
@@ -455,6 +539,94 @@ Tabela de controle de idempotência e defesa contra ataques de repetição em we
 
 ---
 
+### 4.6 Dispositivos Nativos e Mensageria Push (Mobile & Notifications - Fase 4)
+
+#### Tabela `public.user_devices`
+
+Armazena os tokens de push notification de dispositivos móveis Android (FCM) e iOS (APNs) dos usuários e operadores.
+
+- **`id`** (`UUID`, PK): Identificador único universal do dispositivo.
+- **`user_id`** (`UUID`, NOT NULL, FK -> `auth.users(id)` ON DELETE CASCADE): Usuário dono do dispositivo.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Organização onde o app está conectado.
+- **`platform`** (`TEXT`, NOT NULL): Sistema operacional (`android`, `ios`, `web`).
+- **`fcm_token`** (`TEXT`, NULL): Token de registro do Firebase Cloud Messaging (Android).
+- **`apns_token`** (`TEXT`, NULL): Token de registro do Apple Push Notification service (iOS).
+- **`device_name`** (`TEXT`, NULL): Nome de apresentação do aparelho.
+- **`is_active`** (`BOOLEAN`, NOT NULL): Indica se o aparelho está apto a receber alertas push.
+- **`last_active_at`** (`TIMESTAMPTZ`, NOT NULL): Momento da última requisição do aparelho.
+
+#### Tabela `public.notification_logs`
+
+Auditoria e log de envio de notificações móveis aos clientes.
+
+- **`id`** (`UUID`, PK): Identificador da notificação emitida.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Loja emissora.
+- **`order_id`** (`UUID`, NULL, FK -> `orders(id)` ON DELETE SET NULL): Pedido correlacionado.
+- **`user_id`** (`UUID`, NULL, FK -> `auth.users(id)` ON DELETE CASCADE): Usuário notificado.
+- **`platform`** (`TEXT`, NOT NULL): Plataforma de destino (`android`, `ios`, `web`).
+- **`title`** (`TEXT`, NOT NULL): Título exibido no alerta push.
+- **`body`** (`TEXT`, NOT NULL): Conteúdo textual do alerta.
+- **`status`** (`TEXT`, NOT NULL): Situação do disparo (`sent`, `failed`, `delivered`).
+
+---
+
+### 4.7 Estoque Preditivo, Precificação Dinâmica e IA (AI Layer - Fase 5)
+
+#### Tabela `public.inventory_items`
+
+Cadastro de estoque físico e insumos gastronômicos da lista técnica de materiais (BOM).
+
+- **`id`** (`UUID`, PK): Identificador do insumo.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Tenant proprietário.
+- **`key`** (`TEXT`, NOT NULL): Chave técnica para o motor BOM (`cheese`, `flour`, `sauce`, etc.).
+- **`name`** (`TEXT`, NOT NULL): Descrição amigável do insumo.
+- **`unit`** (`TEXT`, NOT NULL): Unidade métrica (`kg`, `litros`, `unidades`).
+- **`current_stock`** (`NUMERIC(10,2)`, NOT NULL): Estoque atual em prateleira.
+- **`minimum_stock`** (`NUMERIC(10,2)`, NOT NULL): Limiar de segurança do estoque.
+- **`cost_per_unit`** (`NUMERIC(10,2)`, NOT NULL): Custo unitário de aquisição.
+
+#### Tabela `public.stock_prediction_reports`
+
+Relatórios de compras e previsões semanais de estoque calculadas pelo motor de IA.
+
+- **`id`** (`UUID`, PK): Identificador único do relatório.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Tenant analisado.
+- **`period_start`** e **`period_end`** (`DATE`, NOT NULL): Datas de cobertura da previsão.
+- **`projected_pizzas`** (`INTEGER`, NOT NULL): Demanda de pizzas projetada no período.
+- **`forecast_details_json`** (`JSONB`, NOT NULL): Projeções diárias com multiplicadores exógenos.
+- **`comparison_items_json`** (`JSONB`, NOT NULL): Itens analisados com déficits e urgências.
+- **`executive_summary`** (`TEXT`, NOT NULL): Síntese executiva formatada pela IA.
+- **`whatsapp_status`** (`TEXT`, NOT NULL): Status de despacho do relatório para mensageria.
+
+#### Tabela `public.dynamic_pricing_configs`
+
+Configurações de capacidade operacional e parâmetros de precificação dinâmica por tenant.
+
+- **`id`** (`UUID`, PK): Identificador da configuração.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE, UK): Organização dona.
+- **`nominal_capacity_per_hour`** (`INTEGER`, NOT NULL): Capacidade nominal em pizzas/hora.
+- **`idle_capacity_threshold`** (`NUMERIC(4,2)`, NOT NULL): Limiar de ociosidade (padrão 0.20 = 20%).
+- **`idle_discount_percent`** (`NUMERIC(5,2)`, NOT NULL): Desconto das promoções relâmpago.
+- **`peak_oven_threshold`** (`INTEGER`, NOT NULL): Quantidade de pizzas no forno para disparo de pico.
+- **`peak_wait_minutes_threshold`** (`INTEGER`, NOT NULL): Fila em minutos para ativação de pico.
+- **`peak_delivery_surcharge`** (`NUMERIC(10,2)`, NOT NULL): Sobretaxa temporária de frete no pico.
+- **`promotion_mode`** (`TEXT`, NOT NULL): Modo de operação (`AUTOMATIC` ou `MANAGER_APPROVAL`).
+
+#### Tabela `public.dynamic_pricing_events`
+
+Histórico de auditoria e controle de ciclo de vida de promoções relâmpago e modulações de pico.
+
+- **`id`** (`UUID`, PK): Identificador único do evento.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Tenant do evento.
+- **`event_type`** (`TEXT`, NOT NULL): Tipo do evento (`FLASH_SALE_IDLE`, `PEAK_MODULATION`, etc.).
+- **`status`** (`TEXT`, NOT NULL): Estado (`ACTIVE`, `PENDING_APPROVAL`, `EXPIRED`, `RESOLVED`).
+- **`metrics_snapshot_json`** (`JSONB`, NOT NULL): Fotografia das métricas da cozinha na ativação.
+- **`discount_percent`** (`NUMERIC(5,2)`, NULL): Desconto efetivo praticado.
+- **`delivery_surcharge`** (`NUMERIC(10,2)`, NULL): Sobretaxa praticada no frete.
+- **`activated_at`** e **`expires_at`** (`TIMESTAMPTZ`): Janela de vigência do evento dinâmico.
+
+---
+
 ## 5. Estratégia de Índices e Otimização para RLS
 
 No modelo de banco compartilhado com Row Level Security (RLS), **toda consulta SQL executada pelo PostgreSQL inclui implicitamente a cláusula `WHERE tenant_id = current_user_tenant_id()`**.
@@ -463,25 +635,33 @@ Se as tabelas não possuírem índices compostos iniciando por `tenant_id`, o ot
 
 A tabela a seguir consolida todos os índices implementados e suas justificativas técnicas:
 
-| Nome do Índice                   | Tabela                        | Colunas Indexadas                        | Tipo            | Finalidade Arquitetural                                                                 |
-| :------------------------------- | :---------------------------- | :--------------------------------------- | :-------------- | :-------------------------------------------------------------------------------------- |
-| `idx_tenants_slug`               | `public.tenants`              | `(slug)`                                 | B-Tree          | Resolução ultra-rápida de tenant no Edge Middleware via subdomínio/URL.                 |
-| `idx_profiles_tenant_role`       | `public.profiles`             | `(tenant_id, role)`                      | B-Tree Composto | Filtragem imediata de colaboradores por cargo (ex: listar pizzaiolos da cozinha).       |
-| `idx_categories_tenant_sort`     | `public.categories`           | `(tenant_id, sort_order)`                | B-Tree Composto | Ordenação eficiente das seções da vitrine do cardápio sem custo de sort em memória.     |
-| `idx_products_tenant_cat`        | `public.products`             | `(tenant_id, category_id, active)`       | B-Tree Composto | Consulta principal do cardápio público: filtra itens ativos de cada seção da loja.      |
-| `idx_pizza_sizes_tenant`         | `public.pizza_sizes`          | `(tenant_id, active)`                    | B-Tree Composto | Listagem rápida de tamanhos habilitados durante a montagem da pizza no modal.           |
-| `idx_pizza_flavors_tenant`       | `public.pizza_flavors`        | `(tenant_id, product_id)`                | B-Tree Composto | Associação rápida entre o produto escolhido e sua precificação adicional de sabor.      |
-| `idx_orders_tenant_status`       | `public.orders`               | `(tenant_id, status)`                    | B-Tree Composto | Alimentação da tela do KDS de Cozinha (pedidos em fila `received` e forno `preparing`). |
-| `idx_orders_customer`            | `public.orders`               | `(customer_profile_id, created_at DESC)` | B-Tree Composto | Consulta da aba "Meus Pedidos" do cliente consumidor em ordem cronológica decrescente.  |
-| `idx_order_items_order`          | `public.order_items`          | `(order_id)`                             | B-Tree          | Junção rápida (JOIN) entre cabeçalho de pedido e itens no detalhamento do checkout/KDS. |
-| `idx_order_items_tenant`         | `public.order_items`          | `(tenant_id)`                            | B-Tree          | Suporte ao predicado RLS obrigatório para consultas diretas na tabela de itens.         |
-| `idx_order_status_history_order` | `public.order_status_history` | `(order_id)`                             | B-Tree          | Renderização da linha do tempo do pedido na tela de acompanhamento do cliente.          |
-| `idx_payments_tenant_order`      | `public.payments`             | `(tenant_id, order_id)`                  | B-Tree Composto | Consulta de transações financeiras vinculadas ao pedido do estabelecimento.             |
-| `idx_payments_gateway_external`  | `public.payments`             | `(gateway, external_reference)`          | B-Tree Composto | Conciliação ultra-rápida de webhooks de pagamento por referência externa.               |
-| `idx_payments_status`            | `public.payments`             | `(tenant_id, status)`                    | B-Tree Composto | Filtragem de relatórios financeiros por status de liquidação.                           |
-| `idx_processed_events_lookup`    | `public.processed_events`     | `(gateway, event_id)`                    | B-Tree Único    | Verificação instantânea de idempotência para evitar duplo processamento de webhooks.    |
-| `idx_audit_logs_tenant_ts`       | `public.audit_logs`           | `(tenant_id, timestamp DESC)`            | B-Tree Composto | Consultas de auditoria e segurança filtradas por loja em ordem temporal reversa.        |
-| `idx_audit_logs_actor`           | `public.audit_logs`           | `(actor_id)`                             | B-Tree          | Rastreamento forense de todas as operações realizadas por uma conta específica.         |
+| Nome do Índice                             | Tabela                            | Colunas Indexadas                        | Tipo            | Finalidade Arquitetural                                                                 |
+| :----------------------------------------- | :-------------------------------- | :--------------------------------------- | :-------------- | :-------------------------------------------------------------------------------------- |
+| `idx_tenants_slug`                         | `public.tenants`                  | `(slug)`                                 | B-Tree          | Resolução ultra-rápida de tenant no Edge Middleware via subdomínio/URL.                 |
+| `idx_profiles_tenant_role`                 | `public.profiles`                 | `(tenant_id, role)`                      | B-Tree Composto | Filtragem imediata de colaboradores por cargo (ex: listar pizzaiolos da cozinha).       |
+| `idx_categories_tenant_sort`               | `public.categories`               | `(tenant_id, sort_order)`                | B-Tree Composto | Ordenação eficiente das seções da vitrine do cardápio sem custo de sort em memória.     |
+| `idx_products_tenant_cat`                  | `public.products`                 | `(tenant_id, category_id, active)`       | B-Tree Composto | Consulta principal do cardápio público: filtra itens ativos de cada seção da loja.      |
+| `idx_pizza_sizes_tenant`                   | `public.pizza_sizes`              | `(tenant_id, active)`                    | B-Tree Composto | Listagem rápida de tamanhos habilitados durante a montagem da pizza no modal.           |
+| `idx_pizza_flavors_tenant`                 | `public.pizza_flavors`            | `(tenant_id, product_id)`                | B-Tree Composto | Associação rápida entre o produto escolhido e sua precificação adicional de sabor.      |
+| `idx_orders_tenant_status`                 | `public.orders`                   | `(tenant_id, status)`                    | B-Tree Composto | Alimentação da tela do KDS de Cozinha (pedidos em fila `received` e forno `preparing`). |
+| `idx_orders_customer`                      | `public.orders`                   | `(customer_profile_id, created_at DESC)` | B-Tree Composto | Consulta da aba "Meus Pedidos" do cliente consumidor em ordem cronológica decrescente.  |
+| `idx_order_items_order`                    | `public.order_items`              | `(order_id)`                             | B-Tree          | Junção rápida (JOIN) entre cabeçalho de pedido e itens no detalhamento do checkout/KDS. |
+| `idx_order_items_tenant`                   | `public.order_items`              | `(tenant_id)`                            | B-Tree          | Suporte ao predicado RLS obrigatório para consultas diretas na tabela de itens.         |
+| `idx_order_status_history_order`           | `public.order_status_history`     | `(order_id)`                             | B-Tree          | Renderização da linha do tempo do pedido na tela de acompanhamento do cliente.          |
+| `idx_payments_tenant_order`                | `public.payments`                 | `(tenant_id, order_id)`                  | B-Tree Composto | Consulta de transações financeiras vinculadas ao pedido do estabelecimento.             |
+| `idx_payments_gateway_external`            | `public.payments`                 | `(gateway, external_reference)`          | B-Tree Composto | Conciliação ultra-rápida de webhooks de pagamento por referência externa.               |
+| `idx_payments_status`                      | `public.payments`                 | `(tenant_id, status)`                    | B-Tree Composto | Filtragem de relatórios financeiros por status de liquidação.                           |
+| `idx_processed_events_lookup`              | `public.processed_events`         | `(gateway, event_id)`                    | B-Tree Único    | Verificação instantânea de idempotência para evitar duplo processamento de webhooks.    |
+| `idx_audit_logs_tenant_ts`                 | `public.audit_logs`               | `(tenant_id, timestamp DESC)`            | B-Tree Composto | Consultas de auditoria e segurança filtradas por loja em ordem temporal reversa.        |
+| `idx_audit_logs_actor`                     | `public.audit_logs`               | `(actor_id)`                             | B-Tree          | Rastreamento forense de todas as operações realizadas por uma conta específica.         |
+| `idx_user_devices_user_tenant`             | `public.user_devices`             | `(tenant_id, user_id, is_active)`        | B-Tree Composto | Localização imediata de tokens push ativos para despacho de notificações móveis.        |
+| `idx_user_devices_fcm_token`               | `public.user_devices`             | `(tenant_id, user_id, fcm_token)`        | B-Tree Único    | Prevenção de duplicidade de registro de tokens Firebase Android.                        |
+| `idx_user_devices_apns_token`              | `public.user_devices`             | `(tenant_id, user_id, apns_token)`       | B-Tree Único    | Prevenção de duplicidade de registro de tokens Apple APNs iOS.                          |
+| `idx_notification_logs_tenant_order`       | `public.notification_logs`        | `(tenant_id, order_id)`                  | B-Tree Composto | Auditoria de push notifications disparados por pedido.                                  |
+| `idx_inventory_items_tenant`               | `public.inventory_items`          | `(tenant_id)`                            | B-Tree          | Consulta e cálculo em lote de insumos físicos para reconciliação BOM.                   |
+| `idx_stock_reports_tenant_created`         | `public.stock_prediction_reports` | `(tenant_id, created_at DESC)`           | B-Tree Composto | Listagem dos relatórios preditivos gerados para o tenant em ordem cronológica.          |
+| `idx_dynamic_pricing_configs_tenant`       | `public.dynamic_pricing_configs`  | `(tenant_id)`                            | B-Tree          | Resolução das regras de capacidade e precificação dinâmica da loja.                     |
+| `idx_dynamic_pricing_events_tenant_active` | `public.dynamic_pricing_events`   | `(tenant_id, status)`                    | B-Tree Composto | Verificação em tempo real de promoções relâmpago ativas e modulações de pico.           |
 
 ---
 

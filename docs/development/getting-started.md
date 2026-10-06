@@ -34,16 +34,19 @@
 
 O monorepo da **Pizzaria White-Label** organiza todo o ecossistema de software em um único repositório orquestrado com **Turborepo** e **pnpm Workspaces**:
 
-- **4 Aplicações do Monorepo**:
-  - `apps/backend-api` (Porta 3333): API REST Fastify v4 & WebSockets (Catálogo, Motor de Pedidos, Split e Webhooks).
+- **6 Aplicações do Monorepo**:
+  - `apps/backend-api` (Porta 3333): API REST Fastify v4 & WebSockets (Catálogo, Motor de Pedidos, Split, Push Notifications, IA e Self-Healing).
   - `apps/web-client` (Porta 3000): Storefront do consumidor final (Next.js 15 App Router).
-  - `apps/web-pizzaria` (Porta 3001): Painel da pizzaria: KDS (Cozinha/Forno), Balcão, Caixa e PDV (Next.js 15).
-  - `apps/backoffice-admin` (Porta 3002): Painel do Superadmin SaaS para onboarding de franquias, planos e split BACEN (Next.js 15).
-- **4 Pacotes Compartilhados**:
-  - `packages/api-contracts`: Schemas Zod, DTOs tipados e validações RFC 7807.
-  - `packages/database`: Cliente Supabase tipado, 5 migrações SQL e políticas RLS Zero-Trust.
-  - `packages/design-tokens`: Tokens de cores, espaçamentos e preset Tailwind (Web, Android e iOS).
+  - `apps/web-pizzaria` (Porta 3001): Painel da pizzaria: KDS (Cozinha/Forno), Balcão, Caixa (PDV), Estoque Preditivo e Gestor (Next.js 15).
+  - `apps/backoffice-admin` (Porta 3002): Painel do Superadmin SaaS para onboarding de franquias, planos e governança global (Next.js 15).
+  - `apps/mobile-android`: Aplicativo móvel nativo em Kotlin e Jetpack Compose com suporte a push notifications (FCM) e offline cache.
+  - `apps/mobile-ios`: Aplicativo móvel nativo em Swift e SwiftUI (iOS 17+) com suporte a push notifications (APNs).
+- **5 Pacotes Compartilhados**:
+  - `packages/api-contracts`: Schemas Zod, DTOs tipados, contratos de push e validações RFC 7807.
+  - `packages/database`: Cliente Supabase tipado, 8 migrações SQL e políticas RLS Zero-Trust.
+  - `packages/design-tokens`: Tokens de cores, tipografia e espaçamentos (Web, Android Compose e iOS SwiftUI).
   - `packages/security`: Middleware Next.js com Strict CSP, Nonce dinâmico, Rate Limiting e Blind Indexing.
+  - `packages/ai-engine`: Motor unificado de IA (Google Gemini 1.5 Flash para OCR de cardápios, algoritmo WMA de previsão de insumos, precificação dinâmica e triagem de erros de produção).
 
 ---
 
@@ -58,6 +61,9 @@ Antes de iniciar, certifique-se de ter os seguintes binários instalados em seu 
 | **Docker & Compose** | `v24.x+` / Compose `v2.x+` | Contêineres de apoio (Redis 7, Mailpit, Supabase) | `docker compose version` |
 | **Supabase CLI**     |         `v1.140+`          | Gerenciador de migrações e banco PostgreSQL local | `npx supabase --version` |
 | **Git**              |          `v2.40+`          | Controle de versão e automação de hooks Husky     | `git --version`          |
+| **JDK (Java SDK)**   |       `17.x` ou `21`       | Compilação do aplicativo móvel Android            | `javac -version`         |
+| **Android Studio**   |     `Giraffe+ / Koala`     | IDE e SDK de desenvolvimento Android (Compose)    | Android Studio About     |
+| **Xcode (macOS)**    |          `15.x+`           | Compilação do aplicativo móvel iOS (SwiftUI)      | `xcodebuild -version`    |
 
 ---
 
@@ -76,7 +82,7 @@ cd White-Label-Pizzaria
 pnpm install
 ```
 
-> **Nota para Agentes e Desenvolvedores**: O pnpm fará o link automático de todos os pacotes internos (`@pizzaria/api-contracts`, `@pizzaria/database`, etc.) usando `workspace:*`.
+> **Nota para Agentes e Desenvolvedores**: O pnpm fará o link automático de todos os pacotes internos (`@pizzaria/api-contracts`, `@pizzaria/database`, `@pizzaria/ai-engine`, etc.) usando `workspace:*`.
 
 ---
 
@@ -109,6 +115,13 @@ cp .env.example apps/backoffice-admin/.env.local
 | `REDIS_URL`                        | `redis://127.0.0.1:6379`                                  | Cache, idempotência e rate-limiting.                                      |
 | `JWT_SECRET`                       | `super_secret_jwt_random_token_min_32_characters_long`    | Chave secreta de alta entropia para tokens e sessões.                     |
 | `PAYMENT_WEBHOOK_SECRET`           | `whsec_dummy_webhook_secret_key`                          | Chave HMAC-SHA256 para validar webhooks de pagamento.                     |
+| `GEMINI_API_KEY`                   | `AIzaSy... (chave Google GenAI)`                          | Chave de API para o Google Gemini 1.5 Flash (OCR de Cardápio).            |
+| `MOCK_AI_OCR`                      | `false`                                                   | Flag para simular resposta do OCR sem consumir quota em testes locais.    |
+| `FIREBASE_PROJECT_ID`              | `pizzaria-white-label`                                    | ID do projeto Firebase para despacho de Push FCM.                         |
+| `FIREBASE_CLIENT_EMAIL`            | `firebase-adminsdk@...iam.gserviceaccount.com`            | E-mail da conta de serviço para o Firebase Admin SDK.                     |
+| `FIREBASE_PRIVATE_KEY`             | `-----BEGIN PRIVATE KEY-----\n...`                        | Chave privada RSA para autenticação com o FCM v1.                         |
+| `SELF_HEALING_GITHUB_TOKEN`        | `ghp_... (personal access token)`                         | Token com escopo de repositório para disparar o pipeline de auto-reparo.  |
+| `SELF_HEALING_REPO`                | `JuanBMMontesinos/White-Label-Pizzaria`                   | Repositório alvo do dispatch do workflow de Self-Healing.                 |
 
 ---
 
@@ -147,7 +160,10 @@ O comando `npx supabase db reset` executa em ordem cronológica:
 3. `packages/database/supabase/migrations/00003_order_engine_lifecycle.sql`: Normaliza o ciclo de vida dos pedidos para compatibilidade total com a máquina de estados FSM.
 4. `packages/database/supabase/migrations/00004_payment_gateway_split.sql`: Cria as tabelas `payments` (transações e split), `processed_events` (idempotência e defesa contra replay de webhooks) e adiciona configurações de split e gateway na tabela `tenant_settings`.
 5. `packages/database/supabase/migrations/00005_realtime_order_events.sql`: Cria a tabela imutável `order_status_history` e triggers para transmissão em tempo real via Supabase Realtime CDC.
-6. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, tamanhos, pedidos e contas de usuário de teste com senhas criptografadas.
+6. `packages/database/supabase/migrations/00006_user_devices_and_push_notifications.sql`: Cria as tabelas `user_devices` (tokens FCM/APNs) e `notification_logs` (auditoria de push).
+7. `packages/database/supabase/migrations/00007_inventory_and_stock_prediction.sql`: Cria as tabelas `inventory_items` e `stock_prediction_reports` para a esteira preditiva WMA.
+8. `packages/database/supabase/migrations/00008_dynamic_pricing_and_peak_management.sql`: Adiciona coluna `products.min_cost_price` e cria tabelas `dynamic_pricing_configs` e `dynamic_pricing_events`.
+9. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, insumos e contas de teste.
 
 ---
 
@@ -255,20 +271,24 @@ O arquivo `seed.sql` pré-configura as seguintes credenciais operacionais:
 
 ## 6. Scripts e Comandos do Monorepo
 
-| Comando               | Descrição                                                                               |
-| :-------------------- | :-------------------------------------------------------------------------------------- |
-| `pnpm dev`            | Inicia todos os apps em desenvolvimento com Turborepo.                                  |
-| `pnpm build`          | Gera bundles de produção de todos os pacotes e aplicações.                              |
-| `pnpm type-check`     | Executa validação estrita de tipos TypeScript (`tsc --noEmit`) em todo o monorepo.      |
-| `pnpm lint`           | Analisa todo o código com ESLint e regras de cibersegurança (`eslint-plugin-security`). |
-| `pnpm lint:fix`       | Corrige problemas automáticos de formatação e linting.                                  |
-| `pnpm test`           | Executa a suíte de testes unitários e de integração (Vitest).                           |
-| `pnpm test:e2e`       | Executa a suíte de testes End-to-End com Playwright (modo headless).                    |
-| `pnpm test:e2e:ui`    | Executa a suíte E2E com o painel gráfico interativo do Playwright.                      |
-| `pnpm format`         | Formata o código com Prettier em conformidade com o padrão do projeto.                  |
-| `pnpm format:check`   | Verifica se algum arquivo viola o padrão do Prettier.                                   |
-| `pnpm security:audit` | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`).                   |
-| `pnpm clean`          | Limpa diretórios `.next`, `dist` e caches temporários.                                  |
+| Comando                                              | Descrição                                                                               |
+| :--------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| `pnpm dev`                                           | Inicia todos os apps em desenvolvimento com Turborepo.                                  |
+| `pnpm build`                                         | Gera bundles de produção de todos os pacotes e aplicações (10 workspaces).              |
+| `pnpm type-check`                                    | Executa validação estrita de tipos TypeScript (`tsc --noEmit`) em todo o monorepo.      |
+| `pnpm lint`                                          | Analisa todo o código com ESLint e regras de cibersegurança (`eslint-plugin-security`). |
+| `pnpm lint:fix`                                      | Corrige problemas automáticos de formatação e linting.                                  |
+| `pnpm test`                                          | Executa a suíte de testes unitários e de integração (Vitest).                           |
+| `pnpm test:e2e`                                      | Executa a suíte de testes End-to-End com Playwright (modo headless).                    |
+| `pnpm test:e2e:ui`                                   | Executa a suíte E2E com o painel gráfico interativo do Playwright.                      |
+| `pnpm format`                                        | Formata o código com Prettier em conformidade com o padrão do projeto.                  |
+| `pnpm format:check`                                  | Verifica se algum arquivo viola o padrão do Prettier.                                   |
+| `pnpm security:audit`                                | Executa auditoria de vulnerabilidades de dependências (`pnpm audit`).                   |
+| `pnpm ai:self-heal`                                  | Dispara localmente o agente autônomo de autocorreção de bugs via IA.                    |
+| `pnpm --filter @pizzaria/ai-engine test`             | Executa a suíte completa de testes unitários do motor de IA (OCR, WMA e Self-Healing).  |
+| `cd apps/mobile-android && ./gradlew assembleDebug`  | Compila o APK de desenvolvimento Android (Compose).                                     |
+| `cd apps/mobile-ios && xcodebuild -scheme MobileApp` | Compila o projeto nativo iOS para simulador ou dispositivo.                             |
+| `pnpm clean`                                         | Limpa diretórios `.next`, `dist` e caches temporários.                                  |
 
 ---
 

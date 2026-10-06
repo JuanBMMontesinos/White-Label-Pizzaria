@@ -9,28 +9,32 @@
 ```mermaid
 graph TD
     subgraph Apps ["Aplicações (apps/)"]
-        BackendApi["backend-api (Port 3333)<br>API REST Fastify v4 & WebSockets"]
-        WebClient["web-client (Port 3000)<br>Portal Web do Consumidor"]
-        WebPizzaria["web-pizzaria (Port 3001)<br>Portal Operacional (KDS, PDV & Caixa)"]
+        BackendApi["backend-api (Port 3333)<br>Fastify v4, WebSockets & AI Hooks"]
+        WebClient["web-client (Port 3000)<br>Portal Web do Consumidor (Next.js 15)"]
+        WebPizzaria["web-pizzaria (Port 3001)<br>KDS Cozinha, PDV Caixa & Estoque"]
         Admin["backoffice-admin (Port 3002)<br>Superadmin SaaS & Franquias"]
+        MobileAndroid["mobile-android<br>Kotlin Jetpack Compose & FCM"]
+        MobileIOS["mobile-ios<br>Swift SwiftUI & APNs"]
     end
 
     subgraph Packages ["Pacotes Compartilhados (packages/)"]
-        Tokens["@pizzaria/design-tokens<br>Tokens Visuais & Tailwind Preset"]
+        Tokens["@pizzaria/design-tokens<br>Tokens Visuais & Multiplatform Theme"]
         Contracts["@pizzaria/api-contracts<br>Esquemas Zod & DTOs Tipados"]
-        Database["@pizzaria/database<br>Supabase Client, Migrations & RLS"]
-        Security["@pizzaria/security<br>Sanitização, Headers & Rate Limiting"]
+        Database["@pizzaria/database<br>Supabase Client, 8 Migrations & RLS"]
+        Security["@pizzaria/security<br>Sanitização, CSP & Rate Limiting"]
+        AiEngine["@pizzaria/ai-engine<br>Gemini OCR, WMA Stock & Self-Healing"]
     end
 
     subgraph Infra ["Infraestrutura (infrastructure/) & CI/CD"]
         SupabaseLocal["Supabase Local (PostgreSQL 15)"]
         RedisLocal["Redis 7 (Cache & Rate Limit)"]
-        Workflows[".github/workflows<br>CI, SAST & Supabase Verify"]
+        Workflows[".github/workflows<br>CI, SAST & Self-Healing CI"]
     end
 
     BackendApi --> Contracts
     BackendApi --> Database
     BackendApi --> Security
+    BackendApi --> AiEngine
 
     WebClient --> Tokens
     WebClient --> Contracts
@@ -47,6 +51,11 @@ graph TD
     Admin --> Database
     Admin --> Security
 
+    MobileAndroid --> Tokens
+    MobileAndroid --> Contracts
+    MobileIOS --> Tokens
+    MobileIOS --> Contracts
+
     Database --> SupabaseLocal
 ```
 
@@ -60,22 +69,38 @@ graph TD
 │   └── workflows/
 │       ├── ci.yml                 # Matriz de lint, type-check, testes e builds
 │       ├── security-scan.yml      # SAST: Gitleaks, pnpm audit, Trivy e CodeQL
-│       └── supabase-verify.yml    # Validação de migrações e auditoria RLS Zero-Trust
+│       ├── supabase-verify.yml    # Validação de migrações e auditoria RLS Zero-Trust
+│       └── self-healing.yml       # Execução autônoma de correção de bugs em produção
 ├── .husky/
 │   └── pre-commit                 # Git hook acionando lint-staged
 ├── apps/
-│   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Webhooks)
+│   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Push, IA)
 │   ├── web-client/                # Portal Web do Consumidor (Next.js 15 App Router)
 │   ├── web-pizzaria/              # Portal da Pizzaria: KDS, PDV Balcão & Caixa (Next.js 15)
-│   └── backoffice-admin/          # Painel Superadmin, Franquias & Split BACEN (Next.js 15)
+│   ├── backoffice-admin/          # Painel Superadmin, Franquias & Split BACEN (Next.js 15)
+│   ├── mobile-android/            # App Android nativo (Kotlin, Jetpack Compose, FCM)
+│   └── mobile-ios/                # App iOS nativo (Swift, SwiftUI, APNs)
 ├── packages/
+│   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque e self-healing
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
-│   ├── database/                  # Cliente Supabase, migrações SQL e políticas RLS
+│   ├── database/                  # Cliente Supabase, 8 migrações SQL e políticas RLS
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── tests/
 │   └── e2e/                       # Testes End-to-End integrados com Playwright
 ├── docs/
+│   ├── ai/                        # Documentação Técnica da Camada de IA (Fase 5)
+│   │   ├── README.md              # Índice mestre e visão geral de IA
+│   │   ├── architecture-overview.md # Arquitetura, quotas, custos de token e latências
+│   │   ├── menu-ocr-spec.md       # Visão computacional Gemini 1.5 Flash e pré-processamento
+│   │   ├── predictive-algorithms.md # Algoritmo WMA, multiplicadores e matriz BOM de insumos
+│   │   ├── dynamic-pricing-spec.md # Precificação dinâmica, ociosidade e sobretaxa de picos
+│   │   └── self-healing-pipeline.md # Ciclo de vida de incidentes, triagem e autocorreção
+│   ├── mobile/                    # Documentação Técnica do Ecossistema Mobile (Fase 4)
+│   │   ├── architecture.md        # Arquitetura nativa Compose/SwiftUI e injeção de tokens
+│   │   ├── push-notifications-setup.md # Guia de provisionamento FCM e certificados APNs
+│   │   ├── store-submission-checklist.md # Checklist Google Play Console e Apple App Store
+│   │   └── white-label-guide.md   # Guia de customização e compilação de novas marcas
 │   ├── web/                       # Documentação técnica e operacional das interfaces Web (Fase 3)
 │   │   ├── README.md              # Índice mestre e visão geral da arquitetura web
 │   │   ├── client-architecture.md # Arquitetura do web-client, SEO e montador fracionado
@@ -88,9 +113,10 @@ graph TD
 │   │   └── api-collection.json    # Coleção Postman/Insomnia/Bruno completa para testes
 │   ├── payments/
 │   │   └── split-payment-guide.md # Manual de Split Automático, onboarding OAuth e Webhooks
+│   ├── openapi.yaml               # Especificação OpenAPI 3.1 completa e tipada
 │   ├── api-guidelines.md          # Diretrizes de API e padrão RFC 7807
 │   ├── security-architecture.md   # Arquitetura de segurança, RLS e conformidade
-│   ├── database-dictionary.md     # Dicionário do banco de dados e modelos
+│   ├── database-dictionary.md     # Dicionário do banco de dados e modelos (19 tabelas)
 │   └── design-system.md           # Especificação completa da identidade visual
 ├── infrastructure/
 │   ├── docker-compose.yml         # Serviços auxiliares locais (Redis 7, Mailpit)
@@ -101,7 +127,7 @@ graph TD
 ├── .prettierrc.json               # Configurações de formatação de código
 ├── eslint.config.mjs              # Linter estrito com eslint-plugin-security
 ├── playwright.config.ts           # Configuração da suite de testes E2E Playwright
-├── pnpm-workspace.yaml            # Configuração do pnpm workspaces
+├── pnpm-workspace.yaml            # Configuração do pnpm workspaces (10 workspaces)
 ├── tsconfig.base.json             # Configuração estrita do TypeScript 5+
 ├── turbo.json                     # Pipeline otimizado do Turborepo
 └── package.json                   # Raiz do projeto e scripts orquestrados
@@ -235,3 +261,44 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
    - Execute com `pnpm test:e2e` ou visualize no painel interativo com `pnpm test:e2e:ui`.
 
 - Consulte o índice mestre da documentação em [`docs/web/README.md`](docs/web/README.md).
+
+---
+
+## 📱 9. Aplicativos Móveis Nativos & Push Notifications (Fase 4)
+
+A **Fase 4** introduziu os aplicativos móveis nativos para consumidores finais, proporcionando experiência premium com 60/120 FPS e push notifications em tempo real:
+
+1. **`mobile-android` ([docs/mobile/architecture.md](docs/mobile/architecture.md)):**
+   - Construído em **Kotlin 1.9+** e **Jetpack Compose**, arquitetura Clean MVVM com Unidirectional Data Flow (StateFlow).
+   - Suporte nativo a **Firebase Cloud Messaging (FCM)** para notificações de avanço de status de pedido e marketing.
+   - Cache offline resiliente com detecção de perda de conectividade.
+2. **`mobile-ios` ([docs/mobile/architecture.md](docs/mobile/architecture.md)):**
+   - Construído em **Swift 5.9+** e **SwiftUI** (iOS 17+), arquitetura Clean Architecture com Swift Concurrency (`async/await`).
+   - Integração direta com **Apple Push Notification service (APNs)** para push instantâneo de entrega.
+3. **Provisionamento & White-Label:**
+   - Guia de chaves e certificados APNs/FCM: [`docs/mobile/push-notifications-setup.md`](docs/mobile/push-notifications-setup.md).
+   - Checklist de submissão para App Store e Google Play: [`docs/mobile/store-submission-checklist.md`](docs/mobile/store-submission-checklist.md).
+   - Guia de compilação de novas marcas white-label: [`docs/mobile/white-label-guide.md`](docs/mobile/white-label-guide.md).
+
+---
+
+## 🧠 10. Camada Autônoma de Inteligência Artificial (Fase 5)
+
+A **Fase 5** expandiu a plataforma com o motor unificado `@pizzaria/ai-engine` para automação operacional, previsão preditiva e resiliência autônoma:
+
+1. **OCR Multimodal de Cardápios Físicos ([docs/ai/menu-ocr-spec.md](docs/ai/menu-ocr-spec.md)):**
+   - Utiliza **Google Gemini 1.5 Flash** para converter fotos ou PDFs de cardápios físicos em catálogo estruturado.
+   - Pipeline de pré-processamento de contraste (CLAHE/Sauvola) e matriz de confiança com flag `requires_review`.
+2. **Motor de Estoque Preditivo ([docs/ai/predictive-algorithms.md](docs/ai/predictive-algorithms.md)):**
+   - Algoritmo de **Média Móvel Ponderada (WMA)** de 4 semanas com decomposição por fatia de pizza (Bill of Materials - BOM).
+   - Multiplicadores exógenos de contexto: chuva (+18%), futebol (+25%) e virada de mês (+12%).
+   - Geração de relatório executivo semanal e envio automatizado via WhatsApp para o gestor.
+3. **Precificação Dinâmica & Modulação de Picos ([docs/ai/dynamic-pricing-spec.md](docs/ai/dynamic-pricing-spec.md)):**
+   - Monitoramento de capacidade da cozinha: ativa **Promoção Relâmpago** com cronômetro de 45 minutos em períodos ociosos (<30%).
+   - Modulação de sobretaxa de entrega durante picos de forno (>95%) com garantia inegociável de piso de lucro (`min_cost_price` + 15%).
+4. **Pipeline Autônomo de Self-Healing ([docs/ai/self-healing-pipeline.md](docs/ai/self-healing-pipeline.md)):**
+   - Ingestão contínua de erros de produção via webhook Fastify (`POST /api/v1/system/error-webhook`).
+   - Triagem inteligente com deduplicação por hash SHA-256 e janela de supressão de 1 hora.
+   - Diagnóstico automatizado via LLM, geração de testes de regressão Vitest e abertura de Pull Request corretivo com validação completa no CI/CD.
+
+- Consulte o índice mestre de documentação de IA em [`docs/ai/README.md`](docs/ai/README.md).

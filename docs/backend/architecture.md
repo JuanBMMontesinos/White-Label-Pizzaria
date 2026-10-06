@@ -117,6 +117,31 @@ flowchart TB
                 AuthSvc[Auth Service]
                 TenantCtrl[Tenant Controller]
                 TenantSvc[Tenant Service]
+            subgraph ModNotifications [Módulo de Notificações & Mobile Push]
+                DeviceCtrl[Device Controller]
+                PushSvc[Push Notification Service]
+                DeviceRepo[Device Repository]
+            end
+
+            subgraph ModAi [Módulo de IA & Visão Computacional]
+                AiCtrl[AI Controller]
+                MenuParser[AI Engine Menu Parser]
+            end
+
+            subgraph ModStock [Módulo de Estoque Preditivo]
+                StockCtrl[Stock Controller]
+                StockPredSvc[Stock Prediction Service]
+                StockJob[Weekly Stock Prediction Job]
+            end
+
+            subgraph ModPricing [Módulo de Precificação Dinâmica]
+                PricingCtrl[Pricing Controller]
+                PricingSvc[Dynamic Pricing Service]
+            end
+
+            subgraph ModSystem [Módulo de Sistema & Self-Healing]
+                SystemCtrl[Error Webhook Controller]
+                SelfHealingSvc[Incident Triage & Deduplication]
             end
         end
 
@@ -132,6 +157,10 @@ flowchart TB
         SupabaseRealtime[Supabase Realtime Engine / WebSockets]
         MPApi[API Mercado Pago v1]
         StripeApi[API Stripe Connect v1]
+        FCMService[Firebase Cloud Messaging - FCM]
+        APNsService[Apple Push Notification - APNs]
+        GeminiApi[Google Gemini 1.5 Flash API]
+        GitHubActions[GitHub Actions Self-Healing CI]
     end
 
     %% Ligações de Clientes
@@ -150,6 +179,11 @@ flowchart TB
     RoleGuard --> PaymentCtrl
     RoleGuard --> AuthCtrl
     RoleGuard --> TenantCtrl
+    RoleGuard --> DeviceCtrl
+    RoleGuard --> AiCtrl
+    RoleGuard --> StockCtrl
+    RoleGuard --> PricingCtrl
+    RoleGuard --> SystemCtrl
 
     %% Catálogo
     CatalogCtrl --> CatalogSvc
@@ -166,6 +200,27 @@ flowchart TB
     OrderSvc --> OrderRepo
     OrderRepo --> Postgres
     OrderSvc --> RealtimeSvc
+    OrderSvc --> PushSvc
+
+    %% Notificações & Dispositivos
+    DeviceCtrl --> DeviceRepo --> Postgres
+    DeviceCtrl --> PushSvc
+    PushSvc --> FCMService
+    PushSvc --> APNsService
+    PushSvc --> Postgres
+
+    %% IA & Cardápio OCR
+    AiCtrl --> MenuParser --> GeminiApi
+
+    %% Estoque Preditivo
+    StockCtrl --> StockPredSvc --> Postgres
+    StockJob --> StockPredSvc
+
+    %% Precificação Dinâmica
+    PricingCtrl --> PricingSvc --> Postgres
+
+    %% Sistema & Self-Healing
+    SystemCtrl --> SelfHealingSvc --> GitHubActions
 
     %% Pagamentos
     PaymentCtrl --> PaymentSvc
@@ -227,6 +282,33 @@ Cada módulo do backend é autocontido no diretório `src/modules/<modulo>/`:
 
 - **`tenantResolver`**: Middleware que identifica dinamicamente o inquilino a partir do cabeçalho `X-Tenant-Slug` ou subdomínio do Host.
 - **`authGuard` & `roleGuard`**: Mecanismo de controle de acesso baseado em papéis (**RBAC**), validando tokens JWT e associando os perfis (`customer`, `attendant`, `kitchen`, `courier`, `tenant_admin`, `superadmin`).
+
+### 3.5. `modules/notifications` (Dispositivos Móveis e Push FCM/APNs)
+
+- **`DeviceController`**: Registro e desativação de tokens de dispositivos (`POST /api/v1/devices`, `DELETE /api/v1/devices`) e testes manuais de disparo (`POST /api/v1/notifications/test`).
+- **`PushNotificationService`**: Serviço de despacho de notificações push multiplataforma, integrando com **Firebase Cloud Messaging (FCM)** para Android e **Apple Push Notification service (APNs)** para iOS. Suporta desativação automática de tokens inválidos e persistência de auditoria em `notification_logs`.
+- **`DeviceRepository`**: Acesso à tabela `user_devices`, registrando identificadores únicos, plataformas (`android` / `ios`), modelo de dispositivo e último momento ativo.
+
+### 3.6. `modules/ai` (Processamento Multimodal de Cardápio com IA)
+
+- **`AiController`**: Endpoint `POST /api/v1/ai/parse-menu` aceitando de 1 a 5 fotos ou PDF (via `multipart/form-data` ou payload JSON com base64).
+- **`@pizzaria/ai-engine`**: Motor de visão computacional alimentado pelo modelo **Google Gemini 1.5 Flash**, aplicando pré-processamento de contraste (CLAHE/Sauvola), validação de tipos MIME, extração estruturada de categorias, sabores, tamanhos e ingredientes com cálculo de confiança e flag `requires_review`.
+
+### 3.7. `modules/stock` (Motor de Estoque Preditivo e Sazonalidade WMA)
+
+- **`StockController`**: Endpoints de cálculo de demanda (`POST /api/v1/stock/prediction`, `GET /api/v1/stock/prediction`), relatório executivo (`POST /api/v1/stock/prediction/trigger-report`) e gestão de insumos (`GET /api/v1/stock/inventory`, `PUT /api/v1/stock/inventory`).
+- **`StockPredictionService`**: Implementa o algoritmo de **Média Móvel Ponderada (WMA)** com janela de 4 semanas, matriz de decomposição de insumos por fatia (Bill of Materials - BOM), multiplicadores exógenos (chuva +18%, jogos de futebol +25%, quinto dia útil +12%) e margem de segurança configurável.
+- **`StockPredictionJob`**: Rotina cron semanal que roda às quintas-feiras às 02:00 AM para consolidar as previsões e despachar relatórios gerenciais via WhatsApp.
+
+### 3.8. `modules/pricing` (Motor de Precificação Dinâmica e Modulação de Picos)
+
+- **`PricingController`**: Endpoints de avaliação da cozinha (`POST /api/v1/pricing/evaluate`), consulta de estado ativo (`GET /api/v1/pricing/state`), aprovação de promoção relâmpago (`POST /api/v1/pricing/flash-sale/approve`) e configurações de tenant (`GET / PUT /api/v1/pricing/config`).
+- **`DynamicPricingService`**: Avalia o estado operacional da cozinha em tempo real (`NORMAL`, `IDLE`, `PEAK`, `CONGESTED`). Quando detecta ociosidade (<30% de capacidade por 20 minutos), sugere promoções relâmpago de 45 minutos. Em gargalos de forno (>95% de capacidade ou espera >50 min), aplica modulação de taxa de entrega para desacelerar a entrada de novos pedidos sem nunca violar o piso financeiro de segurança (`min_cost_price` + 15%).
+
+### 3.9. `modules/system` (Webhook de Incidentes e Self-Healing Autônomo)
+
+- **`handleErrorWebhook`**: Endpoint `POST /api/v1/system/error-webhook` que ingere erros em produção originários do Sentry, logs estruturados Pino ou exceções diretas da aplicação.
+- **`SelfHealingPipeline`**: Triagem inteligente com descarte de falhas externas ou de infraestrutura (timeout de provedor de pagamento, 502 de CDN), normalização de stack traces para caminhos relativos do monorepo, cálculo de assinatura SHA-256 para deduplicação em janela de 1 hora e disparo assíncrono do workflow do GitHub Actions (`.github/workflows/self-healing.yml`) para diagnóstico, geração de testes de regressão e Pull Request corretivo.
 
 ---
 

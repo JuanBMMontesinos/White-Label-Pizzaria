@@ -34,6 +34,16 @@ tags:
     description: Gestão operacional da pizzaria, fila de produção da cozinha (KDS), despacho e controle de disponibilidade.
   - name: Backoffice SaaS
     description: Administração do ecossistema SaaS, onboarding de tenants white-label, bloqueio por inadimplência e analytics.
+  - name: Devices & Push Notifications
+    description: Gerenciamento de tokens de dispositivos móveis (FCM/APNs) e disparo de notificações push.
+  - name: AI Engine & Menu OCR
+    description: Processamento multimodal de visão computacional (Gemini 1.5 Flash) para importação de cardápios físicos.
+  - name: Predictive Stock & Inventory
+    description: Previsão preditiva de consumo de insumos (WMA) e gestão de estoque de segurança com alertas WhatsApp.
+  - name: Dynamic Pricing & Peak Management
+    description: Motor de precificação dinâmica, modulação de picos e promoções relâmpago por ociosidade.
+  - name: System & Self-Healing
+    description: Ingestão de incidentes em produção, triagem inteligente, deduplicação SHA-256 e auto-recuperação CI/CD.
 
 paths:
   # ============================================================================
@@ -892,6 +902,454 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+
+  # ============================================================================
+  # 6. DEVICES & PUSH NOTIFICATIONS (FASE 4)
+  # ============================================================================
+  /devices:
+    post:
+      tags:
+        - Devices & Push Notifications
+      summary: Registro ou atualização de token de dispositivo móvel
+      description: Vincula token FCM (Android) ou APNs (iOS) ao usuário autenticado e tenant atual.
+      operationId: registerDevice
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDeviceRequest'
+      responses:
+        '200':
+          description: Dispositivo registrado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterDeviceResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+    delete:
+      tags:
+        - Devices & Push Notifications
+      summary: Desativação de token de dispositivo móvel
+      description: Inativa o token do dispositivo ao deslogar ou desinstalar o app.
+      operationId: unregisterDevice
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnregisterDeviceRequest'
+      responses:
+        '200':
+          description: Token desativado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Dispositivo desativado com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /notifications/test:
+    post:
+      tags:
+        - Devices & Push Notifications
+      summary: Envio de notificação push de teste
+      description: Dispara notificação push direta para os dispositivos cadastrados do usuário autenticado.
+      operationId: sendTestNotification
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendTestNotificationRequest'
+      responses:
+        '200':
+          description: Notificação disparada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendTestNotificationResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
+  # ============================================================================
+  # 7. AI ENGINE & MENU OCR (FASE 5)
+  # ============================================================================
+  /ai/parse-menu:
+    post:
+      tags:
+        - AI Engine & Menu OCR
+      summary: Processamento multimodal de fotos/PDF de cardápio via Gemini 1.5 Flash
+      description: Extrai categorias, itens, tamanhos, ingredientes e preços de imagens ou documentos de cardápio físico.
+      operationId: parseMenu
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: De 1 a 5 fotos ou PDF do cardápio físico.
+          application/json:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - mimeType
+                    properties:
+                      data:
+                        type: string
+                        description: Conteúdo em base64 do arquivo.
+                      mimeType:
+                        type: string
+                        example: image/jpeg
+                      filename:
+                        type: string
+                        example: cardapio_frente.jpg
+      responses:
+        '200':
+          description: Cardápio extraído e estruturado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuImportPayload'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '422':
+          $ref: '#/components/responses/422UnprocessableEntity'
+
+  # ============================================================================
+  # 8. PREDICTIVE STOCK & INVENTORY (FASE 5)
+  # ============================================================================
+  /stock/prediction:
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Execução do cálculo preditivo de estoque para fim de semana
+      description: Calcula demanda projetada por fatia e insumos usando WMA de 4 semanas com multiplicadores sazonais.
+      operationId: predictStock
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockPredictionRequest'
+      responses:
+        '200':
+          description: Relatório preditivo de demanda e insumos gerado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockPredictionResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+    get:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Consulta rápida de previsão de estoque via parâmetros de consulta
+      description: Retorna projeção com suporte a simulação de chuva, futebol e margem de segurança.
+      operationId: getStockPrediction
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: rain
+          in: query
+          description: Simular chuva nos dias de pico (true/false)
+          schema:
+            type: boolean
+            default: false
+        - name: soccer
+          in: query
+          description: Simular rodada decisiva de futebol (true/false)
+          schema:
+            type: boolean
+            default: false
+        - name: buffer
+          in: query
+          description: Margem percentual de segurança (default 10)
+          schema:
+            type: number
+            default: 10
+      responses:
+        '200':
+          description: Previsão preditiva calculada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockPredictionResponse'
+
+  /stock/prediction/trigger-report:
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Disparo imediato do relatório executivo semanal
+      description: Consolida previsão de insumos e despacha relatório formatado para o WhatsApp da pizzaria.
+      operationId: triggerStockReport
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Relatório semanal gerado e despachado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TriggerReportResponse'
+
+  /stock/inventory:
+    get:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Listagem de insumos e estoques atuais do tenant
+      description: Retorna a lista de insumos com unidade de medida, estoque atual e estoque mínimo.
+      operationId: getInventory
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Lista de insumos recuperada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenantId:
+                    type: string
+                    format: uuid
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InventoryItem'
+
+    put:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Atualização manual de estoque de um insumo
+      description: Atualiza a contagem física registrada para um insumo específico.
+      operationId: updateInventoryStock
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - key
+                - currentStock
+              properties:
+                key:
+                  type: string
+                  example: mozzarella_kg
+                currentStock:
+                  type: number
+                  example: 45.5
+      responses:
+        '200':
+          description: Estoque atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  key:
+                    type: string
+                  currentStock:
+                    type: number
+
+  # ============================================================================
+  # 9. DYNAMIC PRICING & PEAK MANAGEMENT (FASE 5)
+  # ============================================================================
+  /pricing/evaluate:
+    post:
+      tags:
+        - Dynamic Pricing & Peak Management
+      summary: Avaliação de capacidade da cozinha e regras de precificação dinâmica
+      description: Analisa gargalos de forno ou ociosidade e retorna ações sugeridas (Promoção Relâmpago ou Sobretaxa de Pico).
+      operationId: evaluatePricing
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PricingEvaluationRequest'
+      responses:
+        '200':
+          description: Avaliação de capacidade e precificação processada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingEvaluationResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /pricing/state:
+    get:
+      tags:
+        - Dynamic Pricing & Peak Management
+      summary: Consulta do estado ativo de precificação dinâmica
+      description: Retorna estado atual da cozinha, promoções relâmpago ativas e eventuais sobretaxas de pico.
+      operationId: getPricingState
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Estado atual da precificação dinâmica.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenantId:
+                    type: string
+                    format: uuid
+                  kitchenState:
+                    type: string
+                    enum: [NORMAL, IDLE, PEAK, CONGESTED]
+                  activePromotion:
+                    type: object
+                    nullable: true
+                  deliverySurcharge:
+                    type: number
+                    example: 0
+
+  /pricing/flash-sale/approve:
+    post:
+      tags:
+        - Dynamic Pricing & Peak Management
+      summary: Aprovação manual de promoção relâmpago pelo gerente
+      description: Ativa a promoção relâmpago pendente e inicia contagem regressiva de 45 minutos.
+      operationId: approveFlashSale
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveFlashSaleRequest'
+      responses:
+        '200':
+          description: Promoção relâmpago aprovada e ativada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  promotionId:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+
+  /pricing/config:
+    get:
+      tags:
+        - Dynamic Pricing & Peak Management
+      summary: Consulta configurações de precificação dinâmica do tenant
+      description: Retorna limiares de ociosidade, tempo de promoção e regras de sobretaxa de entrega.
+      operationId: getPricingConfig
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      responses:
+        '200':
+          description: Configurações de precificação dinâmica.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingConfigResponse'
+
+    put:
+      tags:
+        - Dynamic Pricing & Peak Management
+      summary: Atualização de configurações de precificação dinâmica
+      description: Atualiza parâmetros de desconto, capacidade e modo de aprovação.
+      operationId: updatePricingConfig
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePricingConfigRequest'
+      responses:
+        '200':
+          description: Configurações atualizadas com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingConfigResponse'
+
+  # ============================================================================
+  # 10. SYSTEM & SELF-HEALING (FASE 5)
+  # ============================================================================
+  /system/error-webhook:
+    post:
+      tags:
+        - System & Self-Healing
+      summary: Webhook de recepção de erros em produção para triagem autônoma
+      description: Recebe erros do Sentry, logs estruturados ou exceções diretas, deduplica por SHA-256 e dispara pipeline de Self-Healing.
+      operationId: handleErrorWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorWebhookRequest'
+      responses:
+        '200':
+          description: Evento de erro triado e processado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorWebhookResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
 
 # ==============================================================================
 # COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA
@@ -2149,3 +2607,489 @@ components:
         hasPrevPage:
           type: boolean
           example: false
+
+    # ==========================================================================
+    # SCHEMAS DE DISPOSITIVOS & NOTIFICAÇÕES (FASE 4)
+    # ==========================================================================
+    RegisterDeviceRequest:
+      type: object
+      required:
+        - platform
+      properties:
+        platform:
+          type: string
+          enum: [android, ios]
+          example: android
+        fcmToken:
+          type: string
+          description: Token de registro do Firebase Cloud Messaging (Android).
+          example: fcm_token_sample_abc123
+        apnsToken:
+          type: string
+          description: Token hexadecimal do Apple Push Notification service (iOS).
+          example: a1b2c3d4e5f67890abcdef1234567890abcdef1234567890abcdef1234567890
+        deviceName:
+          type: string
+          example: Samsung Galaxy S23
+        deviceModel:
+          type: string
+          example: SM-S911B
+        osVersion:
+          type: string
+          example: Android 14 (API 34)
+        appVersion:
+          type: string
+          example: 1.2.0
+
+    RegisterDeviceResponse:
+      type: object
+      required:
+        - deviceId
+        - userId
+        - tenantId
+        - platform
+        - isActive
+        - registeredAt
+        - message
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum: [android, ios]
+        isActive:
+          type: boolean
+          example: true
+        registeredAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+          example: Dispositivo registrado com sucesso para notificações push.
+
+    UnregisterDeviceRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          description: Token do FCM ou APNs a ser inativado.
+
+    SendTestNotificationRequest:
+      type: object
+      required:
+        - title
+        - body
+      properties:
+        title:
+          type: string
+          example: Promoção Relâmpago! 🍕
+        body:
+          type: string
+          example: Peça agora sua Margherita com 20% OFF nos próximos 45 minutos!
+        channelId:
+          type: string
+          example: promotions
+        data:
+          type: object
+          additionalProperties: true
+
+    SendTestNotificationResponse:
+      type: object
+      required:
+        - message
+        - devicesNotified
+        - successfulDispatches
+        - failedDispatches
+      properties:
+        message:
+          type: string
+        devicesNotified:
+          type: integer
+          example: 2
+        successfulDispatches:
+          type: integer
+          example: 2
+        failedDispatches:
+          type: integer
+          example: 0
+
+    # ==========================================================================
+    # SCHEMAS DE IA & MENU OCR (FASE 5)
+    # ==========================================================================
+    MenuImportPayload:
+      type: object
+      required:
+        - categories
+        - requires_review
+        - confidence_score
+      properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - items
+            properties:
+              name:
+                type: string
+                example: Pizzas Tradicionais
+              description:
+                type: string
+                example: Sabores clássicos e receitas tradicionais
+              items:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - name
+                    - price
+                  properties:
+                    name:
+                      type: string
+                      example: Pizza Calabresa
+                    description:
+                      type: string
+                      example: Molho de tomate especial, calabresa fatiada, cebola e azeitonas pretas.
+                    price:
+                      type: number
+                      example: 54.90
+                    ingredients:
+                      type: array
+                      items:
+                        type: string
+                      example: [molho de tomate, calabresa, cebola, azeitona]
+        requires_review:
+          type: boolean
+          description: True se a confiança média da extração foi inferior a 85%.
+          example: false
+        confidence_score:
+          type: number
+          description: Índice de confiança agregado da extração (0.0 a 1.0).
+          example: 0.94
+        rawTextLength:
+          type: integer
+          example: 2450
+
+    # ==========================================================================
+    # SCHEMAS DE ESTOQUE PREDITIVO (FASE 5)
+    # ==========================================================================
+    StockPredictionRequest:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        safetyBufferPercent:
+          type: number
+          default: 10
+          example: 12
+        exogenousConditions:
+          type: object
+          properties:
+            isRainyFriday:
+              type: boolean
+              default: false
+            isRainySaturday:
+              type: boolean
+              default: false
+            isRainySunday:
+              type: boolean
+              default: false
+            hasSoccerMatchFriday:
+              type: boolean
+              default: false
+            hasSoccerMatchSaturday:
+              type: boolean
+              default: false
+
+    StockPredictionResponse:
+      type: object
+      required:
+        - tenantId
+        - generatedAt
+        - totalPizzasPredicted
+        - insumos
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        generatedAt:
+          type: string
+          format: date-time
+        totalPizzasPredicted:
+          type: number
+          example: 480
+        insumos:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+                example: Queijo Mussarela
+              unit:
+                type: string
+                example: kg
+              projectedUsage:
+                type: number
+                example: 124.8
+              safetyStock:
+                type: number
+                example: 14.9
+              totalRecommended:
+                type: number
+                example: 139.7
+              currentStock:
+                type: number
+                example: 85.0
+              shortageAmount:
+                type: number
+                example: 54.7
+
+    TriggerReportResponse:
+      type: object
+      required:
+        - success
+        - tenantId
+        - triggeredAt
+        - whatsappStatus
+      properties:
+        success:
+          type: boolean
+          example: true
+        tenantId:
+          type: string
+          format: uuid
+        triggeredAt:
+          type: string
+          format: date-time
+        whatsappStatus:
+          type: string
+          example: DELIVERED
+        report:
+          type: object
+
+    InventoryItem:
+      type: object
+      required:
+        - key
+        - name
+        - unit
+        - currentStock
+        - minStock
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          example: mozzarella_kg
+        name:
+          type: string
+          example: Queijo Mussarela
+        unit:
+          type: string
+          example: kg
+        currentStock:
+          type: number
+          example: 85.0
+        minStock:
+          type: number
+          example: 30.0
+
+    # ==========================================================================
+    # SCHEMAS DE PRECIFICAÇÃO DINÂMICA (FASE 5)
+    # ==========================================================================
+    PricingEvaluationRequest:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        nominalCapacityPerHour:
+          type: number
+          default: 40
+          example: 40
+        currentPendingOrders:
+          type: number
+          default: 4
+          example: 2
+        ordersInOven:
+          type: number
+          default: 2
+          example: 1
+        estimatedWaitMinutes:
+          type: number
+          default: 15
+          example: 12
+
+    PricingEvaluationResponse:
+      type: object
+      required:
+        - kitchenState
+        - utilizationRate
+        - recommendedAction
+      properties:
+        kitchenState:
+          type: string
+          enum: [NORMAL, IDLE, PEAK, CONGESTED]
+          example: IDLE
+        utilizationRate:
+          type: number
+          example: 0.15
+        recommendedAction:
+          type: string
+          example: TRIGGER_FLASH_SALE
+        suggestedPromotion:
+          type: object
+          properties:
+            discountPercentage:
+              type: number
+              example: 15
+            durationMinutes:
+              type: number
+              example: 45
+            targetFlavors:
+              type: array
+              items:
+                type: string
+              example: [Margherita, Calabresa]
+        deliverySurcharge:
+          type: number
+          example: 0
+
+    ApproveFlashSaleRequest:
+      type: object
+      required:
+        - promotionId
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        promotionId:
+          type: string
+          format: uuid
+
+    PricingConfigResponse:
+      type: object
+      required:
+        - id
+        - tenantId
+        - idleCapacityThreshold
+        - idleDiscountPercentage
+        - idleFlashSaleDurationMinutes
+        - peakDeliverySurchargeAmount
+        - promotionMode
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        idleCapacityThreshold:
+          type: number
+          example: 0.30
+        idleDiscountPercentage:
+          type: number
+          example: 15.0
+        idleFlashSaleDurationMinutes:
+          type: integer
+          example: 45
+        idlePushRadiusKm:
+          type: number
+          example: 3.5
+        peakDeliverySurchargeAmount:
+          type: number
+          example: 4.00
+        promotionMode:
+          type: string
+          enum: [AUTOMATIC, MANAGER_APPROVAL]
+          example: MANAGER_APPROVAL
+
+    UpdatePricingConfigRequest:
+      type: object
+      properties:
+        idleCapacityThreshold:
+          type: number
+          example: 0.25
+        idleDiscountPercentage:
+          type: number
+          example: 20.0
+        idleFlashSaleDurationMinutes:
+          type: integer
+          example: 45
+        peakDeliverySurchargeAmount:
+          type: number
+          example: 5.00
+        promotionMode:
+          type: string
+          enum: [AUTOMATIC, MANAGER_APPROVAL]
+
+    # ==========================================================================
+    # SCHEMAS DE SISTEMA & SELF-HEALING (FASE 5)
+    # ==========================================================================
+    ErrorWebhookRequest:
+      type: object
+      properties:
+        event:
+          type: object
+          description: Payload nativo do Sentry Webhook.
+        errorMessage:
+          type: string
+          example: Cannot read properties of undefined (reading 'price')
+        errorType:
+          type: string
+          example: TypeError
+        stackTrace:
+          type: string
+          example: 'TypeError: Cannot read properties of undefined at PizzaCalculator.calculate (src/modules/catalog/services/pizza-calculator.ts:42:15)'
+        sourceFile:
+          type: string
+          example: apps/backend-api/src/modules/catalog/services/pizza-calculator.ts
+        lineNumber:
+          type: integer
+          example: 42
+        commitSha:
+          type: string
+          example: 9a8b7c6d5e
+        severity:
+          type: string
+          enum: [FATAL, ERROR]
+          default: ERROR
+
+    ErrorWebhookResponse:
+      type: object
+      required:
+        - success
+        - status
+        - action
+      properties:
+        success:
+          type: boolean
+          example: true
+        status:
+          type: string
+          example: INCIDENT_TRIAGED_AND_TRIGGERED
+        action:
+          type: string
+          example: GITHUB_WORKFLOW_DISPATCHED
+        fingerprint:
+          type: string
+          example: 4f8b2d1c6e9a0f3b
+        issueId:
+          type: string
+          example: ISSUE-4F8B2D1C
+        occurrences:
+          type: integer
+          example: 1

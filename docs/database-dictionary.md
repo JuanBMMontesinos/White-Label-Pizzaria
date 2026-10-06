@@ -35,14 +35,23 @@ erDiagram
     tenants ||--o{ order_status_history : "1:N histórico"
     tenants ||--o{ payments : "1:N pagamentos e split"
     tenants ||--o{ audit_logs : "1:N auditoria LGPD"
+    tenants ||--o{ user_devices : "1:N dispositivos mobile (Fase 4)"
+    tenants ||--o{ notification_logs : "1:N auditoria push (Fase 4)"
+    tenants ||--o{ inventory_items : "1:N insumos BOM (Fase 5)"
+    tenants ||--o{ stock_prediction_reports : "1:N relatórios estoque IA (Fase 5)"
+    tenants ||--o| dynamic_pricing_configs : "1:1 config precificação IA (Fase 5)"
+    tenants ||--o{ dynamic_pricing_events : "1:N eventos flash sale/pico (Fase 5)"
 
     categories ||--o{ products : "contém"
     products ||--o| pizza_flavors : "define sabor adicional"
 
     profiles ||--o{ orders : "realiza pedidos"
+    profiles ||--o{ user_devices : "registra dispositivos"
+    profiles ||--o{ notification_logs : "recebe notificações"
     orders ||--o{ order_items : "contém"
     orders ||--o{ order_status_history : "rastreia ciclo de vida"
     orders ||--o{ payments : "1:N transações financeiras"
+    orders ||--o{ notification_logs : "associa notificações"
 
     products ||--o{ order_items : "referência"
     pizza_sizes ||--o{ order_items : "especifica dimensão"
@@ -316,18 +325,19 @@ Categorização de produtos do cardápio (ex: Pizzas Salgadas, Doces, Bebidas, C
 
 Produtos disponíveis no cardápio (pizzas, bebidas, sobremesas).
 
-| Coluna        | Tipo          | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                             |
-| :------------ | :------------ | :--: | :----------------------- | :---------------------------------------- | :---------------------------------------------------- |
-| `id`          | `UUID`        | Não  | `gen_random_uuid()`      | PK                                        | Identificador único do produto.                       |
-| `tenant_id`   | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE     | Tenant proprietário.                                  |
-| `category_id` | `UUID`        | Não  | —                        | FK -> `categories(id)` ON DELETE RESTRICT | Categoria associada.                                  |
-| `name`        | `TEXT`        | Não  | —                        | NOT NULL                                  | Nome comercial do produto.                            |
-| `description` | `TEXT`        | Sim  | `NULL`                   | —                                         | Descrição de ingredientes e modo de preparo.          |
-| `image_url`   | `TEXT`        | Sim  | `NULL`                   | —                                         | Fotografia em alta resolução do produto.              |
-| `is_pizza`    | `BOOLEAN`     | Não  | `false`                  | NOT NULL                                  | Define se segue regras de montagem (tamanho/sabores). |
-| `active`      | `BOOLEAN`     | Não  | `true`                   | NOT NULL                                  | Se o item está ativo para vendas.                     |
-| `created_at`  | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                  |
-| `updated_at`  | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger.                               |
+| Coluna           | Tipo            | Nulo | Padrão                   | Restrições / Chaves                       | Descrição                                                                           |
+| :--------------- | :-------------- | :--: | :----------------------- | :---------------------------------------- | :---------------------------------------------------------------------------------- |
+| `id`             | `UUID`          | Não  | `gen_random_uuid()`      | PK                                        | Identificador único do produto.                                                     |
+| `tenant_id`      | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE     | Tenant proprietário.                                                                |
+| `category_id`    | `UUID`          | Não  | —                        | FK -> `categories(id)` ON DELETE RESTRICT | Categoria associada.                                                                |
+| `name`           | `TEXT`          | Não  | —                        | NOT NULL                                  | Nome comercial do produto.                                                          |
+| `description`    | `TEXT`          | Sim  | `NULL`                   | —                                         | Descrição de ingredientes e modo de preparo.                                        |
+| `image_url`      | `TEXT`          | Sim  | `NULL`                   | —                                         | Fotografia em alta resolução do produto.                                            |
+| `is_pizza`       | `BOOLEAN`       | Não  | `false`                  | NOT NULL                                  | Define se segue regras de montagem (tamanho/sabores).                               |
+| `min_cost_price` | `NUMERIC(10,2)` | Não  | `0.00`                   | NOT NULL, CHECK (`min_cost_price >= 0`)   | Preço de custo mínimo para proteção contra margem negativa (Floor Price Guardrail). |
+| `active`         | `BOOLEAN`       | Não  | `true`                   | NOT NULL                                  | Se o item está ativo para vendas.                                                   |
+| `created_at`     | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Registro de criação.                                                                |
+| `updated_at`     | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                  | Atualizado via trigger.                                                             |
 
 > **Constraint**: `CONSTRAINT uq_products_tenant_name UNIQUE (tenant_id, name)`
 
@@ -496,6 +506,138 @@ Controla o processamento único de webhooks externos de adquirentes e parceiros,
 
 ---
 
+### 4.14 Tabela `public.user_devices` (Mobile & Push Notifications - Fase 4)
+
+Gerencia tokens de dispositivos nativos móveis (FCM para Android e APNs para iOS) vinculados ao usuário e tenant.
+
+| Coluna           | Tipo          | Nulo | Padrão                   | Restrições / Chaves                             | Descrição                                         | Classificação LGPD    |
+| :--------------- | :------------ | :--: | :----------------------- | :---------------------------------------------- | :------------------------------------------------ | :-------------------- |
+| `id`             | `UUID`        | Não  | `gen_random_uuid()`      | PK                                              | Identificador do dispositivo registrado.          | Dados Técnicos        |
+| `user_id`        | `UUID`        | Não  | —                        | FK -> `auth.users(id)` ON DELETE CASCADE        | Usuário titular do smartphone/tablet.             | Identificador Pessoal |
+| `tenant_id`      | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE           | Tenant no qual o app está contextualizado.        | Operacional           |
+| `platform`       | `TEXT`        | Não  | —                        | CHECK (`platform IN ('android', 'ios', 'web')`) | Plataforma nativa do dispositivo.                 | Técnico               |
+| `fcm_token`      | `TEXT`        | Sim  | `NULL`                   | UNIQUE com (`tenant_id`, `user_id`)             | Token do Firebase Cloud Messaging (Android).      | Comunicação Segura    |
+| `apns_token`     | `TEXT`        | Sim  | `NULL`                   | UNIQUE com (`tenant_id`, `user_id`)             | Device Token Apple Push Notification service.     | Comunicação Segura    |
+| `device_name`    | `TEXT`        | Sim  | `NULL`                   | —                                               | Nome amigável do aparelho (ex: "iPhone 15 Pro").  | Dado Técnico          |
+| `device_model`   | `TEXT`        | Sim  | `NULL`                   | —                                               | Modelo de hardware (ex: "Pixel 8", "SM-S918B").   | Dado Técnico          |
+| `os_version`     | `TEXT`        | Sim  | `NULL`                   | —                                               | Versão do sistema operacional (ex: "Android 14"). | Dado Técnico          |
+| `app_version`    | `TEXT`        | Sim  | `NULL`                   | —                                               | Versão do aplicativo instalado (ex: "1.0.0").     | Dado Técnico          |
+| `is_active`      | `BOOLEAN`     | Não  | `true`                   | NOT NULL                                        | Indica se o token está ativo para envios.         | Operacional           |
+| `last_active_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                        | Última interação registrada pelo cliente.         | Auditoria             |
+| `created_at`     | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                        | Registro de primeiro cadastro.                    | Auditoria             |
+| `updated_at`     | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                        | Atualizado no refresh de token.                   | Auditoria             |
+
+> **Constraint**: `CONSTRAINT chk_device_token_presence CHECK (fcm_token IS NOT NULL OR apns_token IS NOT NULL)`
+
+---
+
+### 4.15 Tabela `public.notification_logs` (Auditoria de Push Notifications - Fase 4)
+
+Histórico e auditoria de cada mensagem push transmitida via Firebase ou APNs aos clientes.
+
+| Coluna          | Tipo          | Nulo | Padrão                    | Restrições / Chaves                                 | Descrição                                   | Classificação LGPD    |
+| :-------------- | :------------ | :--: | :------------------------ | :-------------------------------------------------- | :------------------------------------------ | :-------------------- |
+| `id`            | `UUID`        | Não  | `gen_random_uuid()`       | PK                                                  | Identificador da notificação disparada.     | Auditoria             |
+| `tenant_id`     | `UUID`        | Não  | —                         | FK -> `tenants(id)` ON DELETE CASCADE               | Tenant emissor do alerta.                   | Operacional           |
+| `order_id`      | `UUID`        | Sim  | `NULL`                    | FK -> `orders(id)` ON DELETE SET NULL               | Pedido associado ao status disparado.       | Operacional           |
+| `user_id`       | `UUID`        | Sim  | `NULL`                    | FK -> `auth.users(id)` ON DELETE CASCADE            | Destinatário da notificação push.           | Identificador Pessoal |
+| `platform`      | `TEXT`        | Não  | —                         | NOT NULL (`android`, `ios`, `web`)                  | Plataforma de destino.                      | Técnico               |
+| `title`         | `TEXT`        | Não  | —                         | NOT NULL                                            | Título exibido no banner push.              | Comunicação           |
+| `body`          | `TEXT`        | Não  | —                         | NOT NULL                                            | Mensagem resumida entregue ao cliente.      | Comunicação           |
+| `channel_id`    | `TEXT`        | Não  | `'pizzaria_order_status'` | NOT NULL                                            | Canal Android NotificationChannel.          | Técnico               |
+| `payload`       | `JSONB`       | Não  | `'{}'::jsonb`             | NOT NULL                                            | Metadados extras (ex: deep link, order_id). | Técnico               |
+| `status`        | `TEXT`        | Não  | `'sent'`                  | CHECK (`status IN ('sent', 'failed', 'delivered')`) | Estado de entrega do push gateway.          | Auditoria             |
+| `error_message` | `TEXT`        | Sim  | `NULL`                    | —                                                   | Mensagem de erro caso o envio falhe.        | Auditoria Técnica     |
+| `created_at`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())`  | NOT NULL                                            | Data e hora exata do disparo.               | Auditoria             |
+
+---
+
+### 4.16 Tabela `public.inventory_items` (Insumos e Estoque BOM - Fase 5)
+
+Estoque físico registrado de insumos brutos (farinha, queijo, molho, caixas e coberturas) por tenant.
+
+| Coluna          | Tipo            | Nulo | Padrão                   | Restrições / Chaves                            | Descrição                                | Classificação LGPD |
+| :-------------- | :-------------- | :--: | :----------------------- | :--------------------------------------------- | :--------------------------------------- | :----------------- |
+| `id`            | `UUID`          | Não  | `gen_random_uuid()`      | PK                                             | Identificador único do insumo.           | Operacional        |
+| `tenant_id`     | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE          | Tenant proprietário do estoque.          | Operacional        |
+| `key`           | `TEXT`          | Não  | —                        | NOT NULL (`cheese`, `flour`, `sauce`, etc.)    | Chave técnica mapeada no motor BOM.      | Operacional        |
+| `name`          | `TEXT`          | Não  | —                        | NOT NULL                                       | Nome comercial do insumo.                | Operacional        |
+| `unit`          | `TEXT`          | Não  | —                        | CHECK (`unit IN ('kg', 'litros', 'unidades')`) | Unidade métrica de consumo e compra.     | Operacional        |
+| `current_stock` | `NUMERIC(10,2)` | Não  | `0.00`                   | NOT NULL                                       | Quantidade atual física em estoque.      | Operacional        |
+| `minimum_stock` | `NUMERIC(10,2)` | Não  | `0.00`                   | NOT NULL                                       | Ponto de pedido mínimo de segurança.     | Operacional        |
+| `cost_per_unit` | `NUMERIC(10,2)` | Não  | `0.00`                   | NOT NULL                                       | Custo médio de aquisição por unidade/kg. | Dado Financeiro    |
+| `created_at`    | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                       | Registro de criação.                     | Auditoria          |
+| `updated_at`    | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                       | Atualizado via trigger de inventário.    | Auditoria          |
+
+> **Constraint**: `CONSTRAINT unq_inventory_tenant_key UNIQUE (tenant_id, key)`
+
+---
+
+### 4.17 Tabela `public.stock_prediction_reports` (Previsão de Demanda IA - Fase 5)
+
+Relatórios executivos gerados semanalmente pela IA com projeção de consumo de pizzas e lista de compras.
+
+| Coluna                  | Tipo          | Nulo | Padrão                   | Restrições / Chaves                                                          | Descrição                                         | Classificação LGPD |
+| :---------------------- | :------------ | :--: | :----------------------- | :--------------------------------------------------------------------------- | :------------------------------------------------ | :----------------- |
+| `id`                    | `UUID`        | Não  | `gen_random_uuid()`      | PK                                                                           | Identificador único do relatório preditivo.       | Operacional        |
+| `tenant_id`             | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE                                        | Tenant analisado pelo motor preditivo.            | Operacional        |
+| `period_start`          | `DATE`        | Não  | —                        | NOT NULL                                                                     | Data inicial do fim de semana projetado.          | Operacional        |
+| `period_end`            | `DATE`        | Não  | —                        | NOT NULL                                                                     | Data final do fim de semana projetado.            | Operacional        |
+| `projected_pizzas`      | `INTEGER`     | Não  | —                        | NOT NULL                                                                     | Demanda total projetada de pizzas no período.     | Operacional        |
+| `forecast_details_json` | `JSONB`       | Não  | `'{}'::jsonb`            | NOT NULL                                                                     | Decomposição diária por multiplicador e clima.    | Dados Analíticos   |
+| `comparison_items_json` | `JSONB`       | Não  | `'[]'::jsonb`            | NOT NULL                                                                     | Comparativo estoque vs necessidade com urgências. | Dados Analíticos   |
+| `executive_summary`     | `TEXT`        | Não  | —                        | NOT NULL                                                                     | Parecer executivo estruturado gerado pela IA.     | Operacional        |
+| `whatsapp_status`       | `TEXT`        | Não  | `'pending'`              | CHECK (`whatsapp_status IN ('pending', 'sent', 'failed', 'not_configured')`) | Status de envio do relatório para o gerente.      | Operacional        |
+| `whatsapp_sent_at`      | `TIMESTAMPTZ` | Sim  | `NULL`                   | —                                                                            | Timestamp do envio para WhatsApp.                 | Auditoria          |
+| `created_at`            | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                                                     | Timestamp da geração do relatório.                | Auditoria          |
+
+---
+
+### 4.18 Tabela `public.dynamic_pricing_configs` (Parâmetros de Precificação Dinâmica - Fase 5)
+
+Configurações de capacidade nominal, regras de ociosidade e tolerância a picos de cozinha por pizzaria.
+
+| Coluna                         | Tipo            | Nulo | Padrão                                 | Restrições / Chaves                            | Descrição                                          | Classificação LGPD |
+| :----------------------------- | :-------------- | :--: | :------------------------------------- | :--------------------------------------------- | :------------------------------------------------- | :----------------- |
+| `id`                           | `UUID`          | Não  | `gen_random_uuid()`                    | PK                                             | Identificador da configuração do tenant.           | Operacional        |
+| `tenant_id`                    | `UUID`          | Não  | —                                      | FK -> `tenants(id)` ON DELETE CASCADE, UNIQUE  | Inquilino proprietário da regra.                   | Operacional        |
+| `nominal_capacity_per_hour`    | `INTEGER`       | Não  | `40`                                   | CHECK (`> 0`)                                  | Capacidade nominal de produção de pizzas/hora.     | Operacional        |
+| `idle_capacity_threshold`      | `NUMERIC(4,2)`  | Não  | `0.20`                                 | CHECK (`> 0 AND <= 1.0`)                       | Limiar de utilização ociosa (padrão 20%).          | Operacional        |
+| `idle_discount_percent`        | `NUMERIC(5,2)`  | Não  | `15.00`                                | CHECK (`>= 0 AND <= 90`)                       | Desconto percentual aplicado na Flash Sale.        | Comercial          |
+| `idle_duration_minutes`        | `INTEGER`       | Não  | `45`                                   | CHECK (`> 0`)                                  | Duração da promoção relâmpago em minutos.          | Operacional        |
+| `idle_target_flavors`          | `JSONB`         | Não  | `'["Calabresa", "Marguerita"]'::jsonb` | NOT NULL                                       | Sabores elegíveis para a promoção relâmpago.       | Comercial          |
+| `idle_push_radius_km`          | `NUMERIC(5,2)`  | Não  | `3.00`                                 | CHECK (`> 0`)                                  | Raio máximo em km para envio de push notification. | Geográfico         |
+| `peak_oven_threshold`          | `INTEGER`       | Não  | `15`                                   | CHECK (`> 0`)                                  | Número de pizzas no forno para disparo de pico.    | Operacional        |
+| `peak_wait_minutes_threshold`  | `INTEGER`       | Não  | `50`                                   | CHECK (`> 0`)                                  | Fila de espera em minutos para modulação.          | Operacional        |
+| `peak_delivery_surcharge`      | `NUMERIC(10,2)` | Não  | `2.00`                                 | CHECK (`>= 0`)                                 | Sobretaxa temporária de frete no pico.             | Financeiro         |
+| `peak_recovery_wait_threshold` | `INTEGER`       | Não  | `25`                                   | CHECK (`> 0`)                                  | Tempo de espera para desarmar modulação de pico.   | Operacional        |
+| `promotion_mode`               | `TEXT`          | Não  | `'AUTOMATIC'`                          | CHECK (`IN ('AUTOMATIC', 'MANAGER_APPROVAL')`) | Modo de ativação (Autônomo vs Gerente).            | Operacional        |
+| `created_at`                   | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())`               | NOT NULL                                       | Registro de criação.                               | Auditoria          |
+| `updated_at`                   | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())`               | NOT NULL                                       | Atualizado nas alterações de configuração.         | Auditoria          |
+
+---
+
+### 4.19 Tabela `public.dynamic_pricing_events` (Eventos de Promoção e Modulação - Fase 5)
+
+Registro histórico de ativação, métricas da cozinha e ciclo de vida de promoções relâmpago e picos.
+
+| Coluna                  | Tipo            | Nulo | Padrão                   | Restrições / Chaves                                                                        | Descrição                                           | Classificação LGPD |
+| :---------------------- | :-------------- | :--: | :----------------------- | :----------------------------------------------------------------------------------------- | :-------------------------------------------------- | :----------------- |
+| `id`                    | `UUID`          | Não  | `gen_random_uuid()`      | PK                                                                                         | Identificador único do evento.                      | Operacional        |
+| `tenant_id`             | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE                                                      | Tenant onde o evento ocorreu.                       | Operacional        |
+| `event_type`            | `TEXT`          | Não  | —                        | CHECK (`IN ('FLASH_SALE_IDLE', 'PEAK_MODULATION', 'PEAK_RECOVERY', 'FLASH_SALE_EXPIRED')`) | Tipo de evento dinâmico.                            | Operacional        |
+| `status`                | `TEXT`          | Não  | `'ACTIVE'`               | CHECK (`IN ('PENDING_APPROVAL', 'ACTIVE', 'EXPIRED', 'RESOLVED', 'REJECTED')`)             | Estado operacional do evento.                       | Operacional        |
+| `metrics_snapshot_json` | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                                                                   | Fotografia dos indicadores de cozinha na ativação.  | Dados Técnicos     |
+| `details_json`          | `JSONB`         | Não  | `'{}'::jsonb`            | NOT NULL                                                                                   | Justificativa analítica da modulação.               | Operacional        |
+| `discount_percent`      | `NUMERIC(5,2)`  | Sim  | `NULL`                   | —                                                                                          | Percentual de desconto concedido.                   | Financeiro         |
+| `delivery_surcharge`    | `NUMERIC(10,2)` | Sim  | `NULL`                   | —                                                                                          | Sobretaxa de frete aplicada.                        | Financeiro         |
+| `added_wait_minutes`    | `INTEGER`       | Sim  | `NULL`                   | —                                                                                          | Minutos adicionais somados à estimativa de entrega. | Operacional        |
+| `activated_at`          | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                                                                   | Momento da ativação.                                | Auditoria          |
+| `expires_at`            | `TIMESTAMPTZ`   | Sim  | `NULL`                   | —                                                                                          | Expiração programada da promoção relâmpago.         | Temporalidade      |
+| `created_at`            | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                                                                   | Registro de auditoria.                              | Auditoria          |
+
+---
+
 ## 5. Matriz de Políticas RLS (Row Level Security)
 
 Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` com `SET search_path = public`):
@@ -506,21 +648,27 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 
 ### 5.1 Matriz de Acesso por Entidade e Papel
 
-| Tabela                 |        Público / Anônimo         |                   Customer (Cliente)                   |                             Kitchen (Cozinha)                              |                                     Courier (Entregador)                                     |               Attendant & Tenant Admin               |                      Superadmin                       |
-| :--------------------- | :------------------------------: | :----------------------------------------------------: | :------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: | :--------------------------------------------------: | :---------------------------------------------------: |
-| `tenants`              | SELECT (apenas se `active=true`) |               SELECT (ativo ou próprio)                |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |           SELECT + UPDATE (próprio tenant)           |      SELECT + INSERT + UPDATE + DELETE (Global)       |
-| `tenant_settings`      |    SELECT (de tenants ativos)    |               SELECT (de tenants ativos)               |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
-| `profiles`             |            Bloqueado             |            SELECT + UPDATE (próprio perfil)            |                          SELECT (próprio perfil)                           |                                   SELECT (próprio perfil)                                    |           ALL (membros do próprio tenant)            |                     ALL (Global)                      |
-| `categories`           | SELECT (ativas de lojas ativas)  |            SELECT (ativas de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
-| `products`             | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
-| `pizza_sizes`          | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
-| `pizza_flavors`        | SELECT (ativos de lojas ativas)  |            SELECT (ativos de lojas ativas)             |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                 ALL (próprio tenant)                 |                     ALL (Global)                      |
-| `orders`               |            Bloqueado             | SELECT (próprios pedidos)<br>INSERT (próprios pedidos) | SELECT + UPDATE (apenas status `received` e `preparing` do próprio tenant) | SELECT (`in_transit`, `preparing`)<br>UPDATE (`in_transit` -> `completed`) do próprio tenant | SELECT + UPDATE (todos os pedidos do próprio tenant) |   SELECT (Leitura irrestrita p/ billing/auditoria)    |
-| `order_items`          |            Bloqueado             |    SELECT + INSERT (itens de seus próprios pedidos)    |                   SELECT (itens dos pedidos da cozinha)                    |                             SELECT (itens do pedido em entrega)                              |       ALL (itens de pedidos do próprio tenant)       |                     ALL (Global)                      |
-| `order_status_history` |            Bloqueado             |           SELECT (histórico de seus pedidos)           |                        SELECT (histórico do tenant)                        |                                 SELECT (histórico do tenant)                                 |        SELECT + INSERT (histórico do tenant)         |                     ALL (Global)                      |
-| `payments`             |            Bloqueado             |        SELECT (transações dos próprios pedidos)        |                                 Bloqueado                                  |                                          Bloqueado                                           | SELECT + INSERT + UPDATE (transações próprio tenant) |                     ALL (Global)                      |
-| `processed_events`     |            Bloqueado             |                       Bloqueado                        |                                 Bloqueado                                  |                                          Bloqueado                                           |                      Bloqueado                       |          ALL (Global / service_role apenas)           |
-| `audit_logs`           |            Bloqueado             |                       Bloqueado                        |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (apenas logs do próprio tenant)        | SELECT + INSERT (Auditoria Global, sem UPDATE/DELETE) |
+| Tabela                     |        Público / Anônimo         |                    Customer (Cliente)                     |                             Kitchen (Cozinha)                              |                                     Courier (Entregador)                                     |                Attendant & Tenant Admin                |                      Superadmin                       |
+| :------------------------- | :------------------------------: | :-------------------------------------------------------: | :------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: | :----------------------------------------------------: | :---------------------------------------------------: |
+| `tenants`                  | SELECT (apenas se `active=true`) |                 SELECT (ativo ou próprio)                 |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |            SELECT + UPDATE (próprio tenant)            |      SELECT + INSERT + UPDATE + DELETE (Global)       |
+| `tenant_settings`          |    SELECT (de tenants ativos)    |                SELECT (de tenants ativos)                 |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `profiles`                 |            Bloqueado             |             SELECT + UPDATE (próprio perfil)              |                          SELECT (próprio perfil)                           |                                   SELECT (próprio perfil)                                    |            ALL (membros do próprio tenant)             |                     ALL (Global)                      |
+| `categories`               | SELECT (ativas de lojas ativas)  |              SELECT (ativas de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `products`                 | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `pizza_sizes`              | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `pizza_flavors`            | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `orders`                   |            Bloqueado             |  SELECT (próprios pedidos)<br>INSERT (próprios pedidos)   | SELECT + UPDATE (apenas status `received` e `preparing` do próprio tenant) | SELECT (`in_transit`, `preparing`)<br>UPDATE (`in_transit` -> `completed`) do próprio tenant |  SELECT + UPDATE (todos os pedidos do próprio tenant)  |   SELECT (Leitura irrestrita p/ billing/auditoria)    |
+| `order_items`              |            Bloqueado             |     SELECT + INSERT (itens de seus próprios pedidos)      |                   SELECT (itens dos pedidos da cozinha)                    |                             SELECT (itens do pedido em entrega)                              |        ALL (itens de pedidos do próprio tenant)        |                     ALL (Global)                      |
+| `order_status_history`     |            Bloqueado             |            SELECT (histórico de seus pedidos)             |                        SELECT (histórico do tenant)                        |                                 SELECT (histórico do tenant)                                 |         SELECT + INSERT (histórico do tenant)          |                     ALL (Global)                      |
+| `payments`                 |            Bloqueado             |         SELECT (transações dos próprios pedidos)          |                                 Bloqueado                                  |                                          Bloqueado                                           |  SELECT + INSERT + UPDATE (transações próprio tenant)  |                     ALL (Global)                      |
+| `processed_events`         |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                       Bloqueado                        |          ALL (Global / service_role apenas)           |
+| `audit_logs`               |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |         SELECT (apenas logs do próprio tenant)         | SELECT + INSERT (Auditoria Global, sem UPDATE/DELETE) |
+| `user_devices`             |            Bloqueado             | SELECT + INSERT + UPDATE + DELETE (próprios dispositivos) |                                 Bloqueado                                  |                                          Bloqueado                                           | SELECT + UPDATE + DELETE (dispositivos próprio tenant) |                     ALL (Global)                      |
+| `notification_logs`        |            Bloqueado             |              SELECT (próprias notificações)               |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (logs de push do próprio tenant)         |                     ALL (Global)                      |
+| `inventory_items`          |            Bloqueado             |                         Bloqueado                         |                     SELECT (insumos do próprio tenant)                     |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `stock_prediction_reports` |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `dynamic_pricing_configs`  |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `dynamic_pricing_events`   |  SELECT (se ativo no cardápio)   |            SELECT (promoções relâmpago ativas)            |                      SELECT (eventos de pico ativos)                       |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 
 ---
 
