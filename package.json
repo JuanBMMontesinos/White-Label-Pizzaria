@@ -16,6 +16,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css,yaml,yml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,css,yaml,yml}\"",
     "security:audit": "pnpm audit --audit-level=high",
+    "ai:self-heal": "tsx infrastructure/scripts/ai-code-fixer.ts",
     "clean": "turbo run clean && rimraf node_modules",
     "prepare": "husky"
   },
@@ -39,6 +40,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "rimraf": "^6.0.1",
+    "tsx": "^4.19.3",
     "turbo": "^2.4.4",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.26.0",

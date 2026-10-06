@@ -9,6 +9,7 @@ import { deviceRoutes } from '../modules/notifications/routes/device.routes.js';
 import { aiRoutes } from '../modules/ai/routes/ai.routes.js';
 import { stockRoutes } from '../modules/stock/routes/stock.routes.js';
 import { pricingRoutes } from '../modules/pricing/routes/pricing.routes.js';
+import { systemRoutes } from '../modules/system/routes/system.routes.js';
 
 export const registerRoutes: FastifyPluginAsync = async (app) => {
   // Healthcheck & Metrics
@@ -28,6 +29,7 @@ export const registerRoutes: FastifyPluginAsync = async (app) => {
       await v1.register(aiRoutes, { prefix: '/ai' });
       await v1.register(stockRoutes, { prefix: '/stock' });
       await v1.register(pricingRoutes, { prefix: '/pricing' });
+      await v1.register(systemRoutes, { prefix: '/system' });
     },
     { prefix: '/api/v1' },
   );

@@ -7,7 +7,12 @@ describe('Integration: Testcontainers & Supabase Test Environment', () => {
     await TestcontainersManager.stopAll();
   });
 
-  it('deve inicializar container PostgreSQL isolado via Testcontainers e validar conectividade', async () => {
+  it('deve inicializar container PostgreSQL isolado via Testcontainers e validar conectividade', async (ctx) => {
+    if (!(await TestcontainersManager.isAvailable())) {
+      ctx.skip();
+      return;
+    }
+
     const pg = await TestcontainersManager.startPostgres({
       database: 'pizzaria_integration_test',
     });
@@ -41,7 +46,12 @@ describe('Integration: Testcontainers & Supabase Test Environment', () => {
     await pg.stop();
   });
 
-  it('deve inicializar container Redis para rate-limit e cache distribuído', async () => {
+  it('deve inicializar container Redis para rate-limit e cache distribuído', async (ctx) => {
+    if (!(await TestcontainersManager.isAvailable())) {
+      ctx.skip();
+      return;
+    }
+
     const redis = await TestcontainersManager.startRedis();
 
     expect(redis.container.getId()).toBeDefined();

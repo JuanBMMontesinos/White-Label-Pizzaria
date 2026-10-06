@@ -22,6 +22,19 @@ export class TestcontainersManager {
   private static activeContainers: StartedTestContainer[] = [];
 
   /**
+   * Checks if Docker daemon is available in the current environment.
+   */
+  public static async isAvailable(): Promise<boolean> {
+    try {
+      const { execSync } = await import('node:child_process');
+      execSync('docker info', { stdio: 'ignore', timeout: 2000 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Starts an isolated PostgreSQL container for integration testing.
    */
   public static async startPostgres(

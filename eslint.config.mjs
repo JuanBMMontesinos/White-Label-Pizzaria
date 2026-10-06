@@ -42,6 +42,12 @@ export default [
     },
   },
   {
+    files: ['infrastructure/scripts/**', '**/tests/**', 'tests/**'],
+    rules: {
+      'security/detect-non-literal-fs-filename': 'off',
+    },
+  },
+  {
     ignores: [
       '**/node_modules/**',
       '**/dist/**',

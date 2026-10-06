@@ -1,0 +1,108 @@
+name: AI Self-Healing Autonomous Pipeline (N3)
+
+on:
+  repository_dispatch:
+    types: [ai-self-heal]
+  workflow_dispatch:
+    inputs:
+      issue_id:
+        description: 'Unique Issue Identifier (e.g. auto-heal-prod-404)'
+        required: true
+        default: 'auto-heal-manual-test-01'
+      error_message:
+        description: 'Error message from production log/Sentry'
+        required: true
+        default: 'TypeError: Cannot read properties of undefined in dynamic pricing calculation'
+      stack_trace:
+        description: 'Full stack trace of the exception'
+        required: false
+        default: 'TypeError: Cannot read properties of undefined\n    at DynamicPricingService.evaluate (apps/backend-api/src/modules/pricing/services/dynamic-pricing.service.ts:45:15)'
+      source_file:
+        description: 'Repository file path that caused the error'
+        required: true
+        default: 'apps/backend-api/src/modules/pricing/services/dynamic-pricing.service.ts'
+      line_number:
+        description: 'Line number where error originated'
+        required: false
+        default: '45'
+      commit_sha:
+        description: 'Commit SHA where the error was captured'
+        required: false
+        default: ''
+
+concurrency:
+  group: ai-self-heal-${{ github.event.client_payload.issueId || inputs.issue_id || 'manual' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  heal-and-pr:
+    name: Autonomous Bug Healing & Pull Request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code with Full History
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure Git Bot Identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9.15.4
+          run_install: false
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Setup Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Execute Autonomous AI Code Fixer
+        env:
+          ISSUE_ID: ${{ github.event.client_payload.issueId || inputs.issue_id }}
+          ERROR_MESSAGE: ${{ github.event.client_payload.errorMessage || inputs.error_message }}
+          STACK_TRACE: ${{ github.event.client_payload.stackTrace || inputs.stack_trace }}
+          SOURCE_FILE: ${{ github.event.client_payload.sourceFile || inputs.source_file }}
+          LINE_NUMBER: ${{ github.event.client_payload.lineNumber || inputs.line_number }}
+          COMMIT_SHA: ${{ github.event.client_payload.commitSha || inputs.commit_sha || github.sha }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.SELF_HEAL_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL || secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          pnpm tsx infrastructure/scripts/ai-code-fixer.ts
