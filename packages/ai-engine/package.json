@@ -36,6 +36,11 @@
       "types": "./dist/stock-prediction/index.d.ts",
       "import": "./dist/stock-prediction/index.js",
       "default": "./dist/stock-prediction/index.js"
+    },
+    "./dynamic-pricing": {
+      "types": "./dist/dynamic-pricing/index.d.ts",
+      "import": "./dist/dynamic-pricing/index.js",
+      "default": "./dist/dynamic-pricing/index.js"
     }
   },
   "files": [

@@ -190,6 +190,7 @@ export interface Database {
           is_pizza: boolean;
           active: boolean;
           base_price?: number;
+          min_cost_price?: number;
           created_at: string;
           updated_at: string;
         };
@@ -203,6 +204,7 @@ export interface Database {
           is_pizza?: boolean;
           active?: boolean;
           base_price?: number;
+          min_cost_price?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -216,6 +218,7 @@ export interface Database {
           is_pizza?: boolean;
           active?: boolean;
           base_price?: number;
+          min_cost_price?: number;
           updated_at?: string;
         };
         Relationships: [];
@@ -749,6 +752,106 @@ export interface Database {
           executive_summary?: string;
           whatsapp_status?: 'pending' | 'sent' | 'failed' | 'not_configured';
           whatsapp_sent_at?: string | null;
+        };
+        Relationships: [];
+      };
+      dynamic_pricing_configs: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          nominal_capacity_per_hour: number;
+          idle_capacity_threshold: number;
+          idle_discount_percent: number;
+          idle_duration_minutes: number;
+          idle_target_flavors: Json;
+          idle_push_radius_km: number;
+          peak_oven_threshold: number;
+          peak_wait_minutes_threshold: number;
+          peak_delivery_surcharge: number;
+          peak_recovery_wait_threshold: number;
+          promotion_mode: 'AUTOMATIC' | 'MANAGER_APPROVAL';
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          nominal_capacity_per_hour?: number;
+          idle_capacity_threshold?: number;
+          idle_discount_percent?: number;
+          idle_duration_minutes?: number;
+          idle_target_flavors?: Json;
+          idle_push_radius_km?: number;
+          peak_oven_threshold?: number;
+          peak_wait_minutes_threshold?: number;
+          peak_delivery_surcharge?: number;
+          peak_recovery_wait_threshold?: number;
+          promotion_mode?: 'AUTOMATIC' | 'MANAGER_APPROVAL';
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          nominal_capacity_per_hour?: number;
+          idle_capacity_threshold?: number;
+          idle_discount_percent?: number;
+          idle_duration_minutes?: number;
+          idle_target_flavors?: Json;
+          idle_push_radius_km?: number;
+          peak_oven_threshold?: number;
+          peak_wait_minutes_threshold?: number;
+          peak_delivery_surcharge?: number;
+          peak_recovery_wait_threshold?: number;
+          promotion_mode?: 'AUTOMATIC' | 'MANAGER_APPROVAL';
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      dynamic_pricing_events: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          event_type:
+            'FLASH_SALE_IDLE' | 'PEAK_MODULATION' | 'PEAK_RECOVERY' | 'FLASH_SALE_EXPIRED';
+          status: 'PENDING_APPROVAL' | 'ACTIVE' | 'EXPIRED' | 'RESOLVED' | 'REJECTED';
+          metrics_snapshot_json: Json;
+          details_json: Json;
+          discount_percent: number | null;
+          delivery_surcharge: number | null;
+          added_wait_minutes: number | null;
+          activated_at: string;
+          expires_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          event_type:
+            'FLASH_SALE_IDLE' | 'PEAK_MODULATION' | 'PEAK_RECOVERY' | 'FLASH_SALE_EXPIRED';
+          status?: 'PENDING_APPROVAL' | 'ACTIVE' | 'EXPIRED' | 'RESOLVED' | 'REJECTED';
+          metrics_snapshot_json?: Json;
+          details_json?: Json;
+          discount_percent?: number | null;
+          delivery_surcharge?: number | null;
+          added_wait_minutes?: number | null;
+          activated_at?: string;
+          expires_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          event_type?:
+            'FLASH_SALE_IDLE' | 'PEAK_MODULATION' | 'PEAK_RECOVERY' | 'FLASH_SALE_EXPIRED';
+          status?: 'PENDING_APPROVAL' | 'ACTIVE' | 'EXPIRED' | 'RESOLVED' | 'REJECTED';
+          metrics_snapshot_json?: Json;
+          details_json?: Json;
+          discount_percent?: number | null;
+          delivery_surcharge?: number | null;
+          added_wait_minutes?: number | null;
+          activated_at?: string;
+          expires_at?: string | null;
         };
         Relationships: [];
       };

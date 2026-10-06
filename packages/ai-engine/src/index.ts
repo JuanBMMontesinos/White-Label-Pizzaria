@@ -12,3 +12,4 @@ export * from './resilience/index.js';
 export * from './client.js';
 export * from './menu-ocr/index.js';
 export * from './stock-prediction/index.js';
+export * from './dynamic-pricing/index.js';

@@ -64,6 +64,7 @@ export function OperationalNav({
       badge: 'Estoque',
     },
     { href: '/estoque', label: 'Estoque IA', icon: 'insights', badge: 'Predição' },
+    { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
     { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
     { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
   ];
