@@ -673,6 +673,85 @@ export interface Database {
         };
         Relationships: [];
       };
+      inventory_items: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          key: string;
+          name: string;
+          unit: 'kg' | 'litros' | 'unidades';
+          current_stock: number;
+          minimum_stock: number;
+          cost_per_unit: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          key: string;
+          name: string;
+          unit: 'kg' | 'litros' | 'unidades';
+          current_stock?: number;
+          minimum_stock?: number;
+          cost_per_unit?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          key?: string;
+          name?: string;
+          unit?: 'kg' | 'litros' | 'unidades';
+          current_stock?: number;
+          minimum_stock?: number;
+          cost_per_unit?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      stock_prediction_reports: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          period_start: string;
+          period_end: string;
+          projected_pizzas: number;
+          forecast_details_json: Json;
+          comparison_items_json: Json;
+          executive_summary: string;
+          whatsapp_status: 'pending' | 'sent' | 'failed' | 'not_configured';
+          whatsapp_sent_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          period_start: string;
+          period_end: string;
+          projected_pizzas: number;
+          forecast_details_json?: Json;
+          comparison_items_json?: Json;
+          executive_summary: string;
+          whatsapp_status?: 'pending' | 'sent' | 'failed' | 'not_configured';
+          whatsapp_sent_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          period_start?: string;
+          period_end?: string;
+          projected_pizzas?: number;
+          forecast_details_json?: Json;
+          comparison_items_json?: Json;
+          executive_summary?: string;
+          whatsapp_status?: 'pending' | 'sent' | 'failed' | 'not_configured';
+          whatsapp_sent_at?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

@@ -27,6 +27,11 @@ async function startServer(): Promise<void> {
 
     logger.info(`🚀 Servidor backend operacional em: ${address} [Ambiente: ${env.NODE_ENV}]`);
 
+    // Inicia Cron Job de Inteligência Preditiva de Estoque (Quinta-feira 10h)
+    const { initStockPredictionCron } =
+      await import('./modules/stock/jobs/stock-prediction.job.js');
+    const stockScheduler = await initStockPredictionCron();
+
     // Graceful Shutdown handling
     const closeGracefully = async (signal: string) => {
       logger.info(
@@ -34,6 +39,7 @@ async function startServer(): Promise<void> {
         'Sinal de encerramento recebido. Fechando servidor HTTP graciosamente...',
       );
       try {
+        stockScheduler.stop();
         await app.close();
         logger.info('Servidor HTTP finalizado com sucesso.');
         process.exit(0);
