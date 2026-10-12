@@ -251,7 +251,7 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
    - Storefront multi-tenant por subdomínio/query param (`?tenant=pizzaria-teste`).
    - Montador fracionado de pizzas com divisão vetorial SVG (1 a 4 sabores) e precificação dinâmica (`highest` ou `weighted_average`).
    - Carrinho reativo com particionamento estrito por estabelecimento (`cartsByTenant`) prevenindo mistura de produtos entre pizzarias distintas.
-   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), rastreamento reativo WebSocket, canal de WhatsApp dinâmico e isolamento de perfil LGPD (`pizzaria_customer_profile_${tenantSlug}`).
+   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), rastreamento reativo WebSocket, canal de WhatsApp dinâmico e retenção inteligente de identificação e endereço de entrega por tenant no localStorage (`pizzaria_customer_profile_${tenantSlug}`) sem necessidade de redigitação conforme LGPD.
 2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
    - **KDS de Cozinha:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
    - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.

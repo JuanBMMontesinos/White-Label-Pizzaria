@@ -38,6 +38,7 @@ export default function CheckoutPage() {
   const [customerEmail, setCustomerEmail] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [isProfileLoaded, setIsProfileLoaded] = useState(false);
 
   // Address
   const [cep, setCep] = useState('');
@@ -142,14 +143,29 @@ export default function CheckoutPage() {
         const tenantProfileKey = `pizzaria_customer_profile_${resolvedSlug}`;
         const savedProfile = localStorage.getItem(tenantProfileKey);
         if (savedProfile) {
-          const parsed = JSON.parse(savedProfile);
-          if (parsed.name && parsed.name !== 'Administrador Global') {
-            setCustomerName(parsed.name);
-            if (parsed.phone) setCustomerPhone(parsed.phone);
-            if (parsed.email) setCustomerEmail(parsed.email);
-            setIsAuthenticated(true);
+          try {
+            const parsed = JSON.parse(savedProfile);
+            if (parsed.name && parsed.name !== 'Administrador Global') {
+              setCustomerName(parsed.name);
+              if (parsed.phone) setCustomerPhone(parsed.phone);
+              if (parsed.email) setCustomerEmail(parsed.email);
+              setIsAuthenticated(true);
+            }
+            // Restore saved delivery address for this tenant
+            const addr = parsed.address || parsed;
+            if (addr.cep) setCep(addr.cep);
+            if (addr.street) setStreet(addr.street);
+            if (addr.number) setNumber(addr.number);
+            if (addr.neighborhood) setNeighborhood(addr.neighborhood);
+            if (addr.city) setCity(addr.city);
+            if (addr.state) setState(addr.state);
+            if (addr.complement) setComplement(addr.complement);
+            if (addr.referencePoint) setReferencePoint(addr.referencePoint);
+          } catch {
+            // Ignore malformed profile JSON
           }
         }
+        setIsProfileLoaded(true);
       }
 
       // Check active Supabase Auth session (strictly non-staff accounts)
@@ -183,6 +199,57 @@ export default function CheckoutPage() {
       // Ignore storage errors
     }
   }, [activeTenantSlug, setActiveTenant]);
+
+  // Auto-persist customer profile and address changes strictly isolated per tenant
+  useEffect(() => {
+    if (!isProfileLoaded || typeof window === 'undefined') return;
+    const currentSlug = tenantDetails.slug || activeTenantSlug;
+    if (!currentSlug) return;
+    if (customerName === 'Administrador Global') return;
+
+    const hasCustomerData = customerName.trim().length > 0 || customerPhone.trim().length > 0;
+    const hasAddressData =
+      cep.trim().length > 0 || street.trim().length > 0 || number.trim().length > 0;
+
+    if (hasCustomerData || hasAddressData) {
+      const tenantProfileKey = `pizzaria_customer_profile_${currentSlug}`;
+      try {
+        const profileToSave = {
+          name: customerName.trim(),
+          phone: customerPhone.trim(),
+          email: customerEmail.trim() || undefined,
+          address: {
+            cep: cep.trim(),
+            street: street.trim(),
+            number: number.trim(),
+            neighborhood: neighborhood.trim(),
+            city: city.trim() || 'São Paulo',
+            state: state.trim() || 'SP',
+            complement: complement.trim() || undefined,
+            referencePoint: referencePoint.trim() || undefined,
+          },
+        };
+        localStorage.setItem(tenantProfileKey, JSON.stringify(profileToSave));
+      } catch {
+        // Ignore localStorage quota errors
+      }
+    }
+  }, [
+    isProfileLoaded,
+    customerName,
+    customerPhone,
+    customerEmail,
+    cep,
+    street,
+    number,
+    neighborhood,
+    city,
+    state,
+    complement,
+    referencePoint,
+    tenantDetails.slug,
+    activeTenantSlug,
+  ]);
 
   // Format phone number as (XX) XXXXX-XXXX
   const handlePhoneChange = (val: string) => {
@@ -332,19 +399,6 @@ export default function CheckoutPage() {
     setSubmitError('');
 
     try {
-      // Save customer profile strictly isolated for this tenant
-      const customer: CustomerData = {
-        name: customerName.trim(),
-        phone: customerPhone.trim(),
-        email: customerEmail.trim() || undefined,
-      };
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(
-          `pizzaria_customer_profile_${tenantDetails.slug}`,
-          JSON.stringify(customer),
-        );
-      }
-
       const deliveryAddress: DeliveryAddress | undefined =
         deliveryType === 'delivery'
           ? {
@@ -358,6 +412,23 @@ export default function CheckoutPage() {
               referencePoint: referencePoint.trim() || undefined,
             }
           : undefined;
+
+      // Save customer profile and delivery address strictly isolated for this tenant
+      const customer: CustomerData = {
+        name: customerName.trim(),
+        phone: customerPhone.trim(),
+        email: customerEmail.trim() || undefined,
+      };
+      if (typeof window !== 'undefined') {
+        const profileToSave = {
+          ...customer,
+          address: deliveryAddress,
+        };
+        localStorage.setItem(
+          `pizzaria_customer_profile_${tenantDetails.slug}`,
+          JSON.stringify(profileToSave),
+        );
+      }
 
       // Determine final payment method code
       let finalPaymentMethod: PaymentMethodType = paymentMethod;

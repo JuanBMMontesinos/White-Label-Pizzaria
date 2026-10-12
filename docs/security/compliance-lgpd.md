@@ -151,9 +151,9 @@ O storefront `web-client` implementa banner de cookies compatível com as diretr
    - _Regra_: Permanecem **bloqueados por padrão** até que o consumidor clique explicitamente em "Aceitar Todos" ou configure suas preferências no banner.
 3. **Registro Auditável de Consentimento**:
    - Cada aceite é registrado com carimbo de data/hora, endereço IP mascarado e a versão dos termos aceitos.
-4. **Segregação de Perfis e Dados Locais por Estabelecimento**:
-   - Dados de endereço e contato pré-preenchidos pelo consumidor para agilizar o checkout são gravados no armazenamento local sob chaves isoladas por tenant (`pizzaria_customer_profile_${tenantSlug}`).
-   - O ecossistema garante que dados coletados por uma pizzaria (Controlador A) nunca sejam expostos ou aproveitados por outra pizzaria (Controlador B), respeitando rigorosamente os princípios de Finalidade, Adequação e Limitação do Tratamento (Art. 6º, I e II da LGPD).
+4. **Segregação de Perfis e Endereços Locais por Estabelecimento**:
+   - Dados de identificação (Nome, Telefone/WhatsApp, E-mail) e endereço completo de entrega (`cep`, rua, número, bairro, complemento e ponto de referência) são gravados no armazenamento local do navegador sob chaves isoladas por tenant (`pizzaria_customer_profile_${tenantSlug}`).
+   - Isso permite que o consumidor efetue compras recorrentes na mesma pizzaria com auto-preenchimento instantâneo (sem redigitação), ao mesmo tempo em que garante que nenhum dado residencial fornecido ao Estabelecimento "A" seja compartilhado com o Estabelecimento "B" (Princípios de Finalidade, Adequação e Limitação do Tratamento - Art. 6º, I e II da LGPD).
 
 ---
 

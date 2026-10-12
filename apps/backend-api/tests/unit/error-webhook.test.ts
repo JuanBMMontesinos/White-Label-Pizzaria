@@ -297,7 +297,7 @@ describe('Unit: Self-Healing Error Webhook & Triage System', () => {
       expect(result.status).toBe(204);
       expect(fakeFetch).toHaveBeenCalledTimes(1);
 
-      const [calledUrl, calledInit] = fakeFetch.mock.calls[0];
+      const [calledUrl, calledInit] = fakeFetch.mock.calls[0] ?? [];
       expect(calledUrl).toBe(
         'https://api.github.com/repos/JuanBMMontesinos/White-Label-Pizzaria/dispatches',
       );

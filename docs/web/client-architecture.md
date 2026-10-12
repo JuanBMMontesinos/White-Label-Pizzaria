@@ -213,9 +213,10 @@ O gerenciamento de estado do carrinho adota arquitetura particionada por estabel
 
 ### 6.2 Isolamento de Dados Pessoais do Checkout e LGPD
 
-- **Perfil do Consumidor Segregado por Tenant:**
-  - O formulário de checkout persiste os dados de contato e entrega (Nome, Telefone, CEP, Endereço e Complemento) no `localStorage` sob chaves exclusivas por tenant: `pizzaria_customer_profile_${cleanTenantSlug}`.
-  - Isso garante que os dados pessoais fornecidos para uma pizzaria (Controlador A) não sejam expostos ou reaproveitados automaticamente ao navegar pelo storefront de outra pizzaria (Controlador B), cumprindo os requisitos de finalidade e não discriminação da LGPD.
+- **Perfil do Consumidor e Endereço de Entrega Segregados por Tenant:**
+  - O formulário de checkout persiste tanto a identificação do cliente (Nome, Telefone/WhatsApp e E-mail) quanto o endereço completo de entrega (`cep`, `street`, `number`, `neighborhood`, `city`, `state`, `complement`, `referencePoint`) no `localStorage` sob chave exclusiva por tenant: `pizzaria_customer_profile_${cleanTenantSlug}`.
+  - **Auto-preenchimento Inteligente (Zero Redigitação):** Ao revisitar o checkout do mesmo estabelecimento, o formulário restaura automaticamente todos os campos de entrega e contato salvos, permitindo que clientes recorrentes concluam pedidos rapidamente sem precisar redigitar seus dados residenciais.
+  - **Segregação Rigorosa e LGPD:** As informações salvas para uma pizzaria (Controlador A) nunca são compartilhadas ou pré-carregadas ao navegar pela vitrine de outra pizzaria da plataforma (Controlador B), cumprindo os requisitos de finalidade, não discriminação e limitação do tratamento.
 - **Resolução Dinâmica do Tenant no Checkout:**
   - A rota `/checkout` lê o parâmetro de tenant, valida no banco de dados e carrega o nome fantasia, identificador e regras comerciais reais do estabelecimento.
   - Estados de carrinho vazio ou botões de retorno ao cardápio preservam a navegação sob o mesmo tenant (`?tenant=...`).
