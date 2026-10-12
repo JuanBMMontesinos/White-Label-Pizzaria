@@ -27,6 +27,9 @@ export function createMiddlewareClient(
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'dummy_anon_public_key_for_development';
 
   const supabase = createSupabaseServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: {
+      name: 'sb-pizzaria-auth-token',
+    },
     cookies: {
       getAll() {
         return request.cookies.getAll();

@@ -76,16 +76,34 @@ export default function CheckoutPage() {
       const savedProfile = localStorage.getItem('pizzaria_customer_profile');
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
-        if (parsed.name) setCustomerName(parsed.name);
-        if (parsed.phone) setCustomerPhone(parsed.phone);
-        if (parsed.email) setCustomerEmail(parsed.email);
-        setIsAuthenticated(true);
+        // Sanitize: do not load administrative accounts inadvertently saved in previous sessions
+        if (parsed.name && parsed.name !== 'Administrador Global') {
+          setCustomerName(parsed.name);
+          if (parsed.phone) setCustomerPhone(parsed.phone);
+          if (parsed.email) setCustomerEmail(parsed.email);
+          setIsAuthenticated(true);
+        } else if (parsed.name === 'Administrador Global') {
+          localStorage.removeItem('pizzaria_customer_profile');
+        }
       }
 
       // Also check active Supabase Auth session
       const supabase = createClient();
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (user) {
+          const role = user.user_metadata?.role || user.app_metadata?.role;
+          const isStaffRole =
+            role &&
+            ['superadmin', 'tenant_admin', 'kitchen', 'attendant', 'courier'].includes(role);
+          const isSuperadminUser =
+            user.user_metadata?.full_name === 'Administrador Global' ||
+            user.email?.includes('superadmin@');
+
+          // Strict Isolation: administrative/staff users must NEVER be loaded as storefront customers
+          if (isStaffRole || isSuperadminUser) {
+            return;
+          }
+
           setIsAuthenticated(true);
           if (user.user_metadata?.full_name && !customerName) {
             setCustomerName(user.user_metadata.full_name);
