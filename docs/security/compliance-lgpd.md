@@ -142,15 +142,18 @@ graph TD
 O storefront `web-client` implementa banner de cookies compatível com as diretrizes da ANPD:
 
 1. **Cookies Estritamente Necessários**:
-   - Sessão de autenticação Supabase (`sb-access-token`, `sb-refresh-token`).
+   - Sessão de autenticação Supabase com segregação estrita por portal (`sb-client-auth-token` no web-client, `sb-tenant-auth-token` no web-pizzaria, `sb-admin-auth-token` no backoffice-admin).
    - Token de proteção CSRF e Nonce de segurança da requisição.
-   - Identificador efêmero de carrinho de compras local.
+   - Identificador efêmero de carrinho de compras particionado por tenant (`pizzaria_cart_storage`).
    - _Base Legal_: Legítimo Interesse e Execução de Contrato (dispensa opt-in formal, mas com transparência na política).
 2. **Cookies Analíticos e de Marketing**:
    - Google Analytics 4, Meta Pixel ou ferramentas de medição de conversão configuradas opcionalmente pelo restaurante.
    - _Regra_: Permanecem **bloqueados por padrão** até que o consumidor clique explicitamente em "Aceitar Todos" ou configure suas preferências no banner.
 3. **Registro Auditável de Consentimento**:
    - Cada aceite é registrado com carimbo de data/hora, endereço IP mascarado e a versão dos termos aceitos.
+4. **Segregação de Perfis e Dados Locais por Estabelecimento**:
+   - Dados de endereço e contato pré-preenchidos pelo consumidor para agilizar o checkout são gravados no armazenamento local sob chaves isoladas por tenant (`pizzaria_customer_profile_${tenantSlug}`).
+   - O ecossistema garante que dados coletados por uma pizzaria (Controlador A) nunca sejam expostos ou aproveitados por outra pizzaria (Controlador B), respeitando rigorosamente os princípios de Finalidade, Adequação e Limitação do Tratamento (Art. 6º, I e II da LGPD).
 
 ---
 

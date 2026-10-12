@@ -80,6 +80,18 @@ flowchart TD
 - **MIME Sniffing:** `X-Content-Type-Options: nosniff`.
 - **HSTS:** Força HTTPS estrito em ambientes de produção com preloading (`max-age=63072000; includeSubDomains; preload`).
 
+### 3.3 Isolamento Criptográfico de Sessões e Cookies (`sb-client-auth-token`)
+
+A plataforma implementa segregação estrita de armazenamento de credenciais de autenticação entre os diferentes portais do monorepo, impedindo que a sessão de um colaborador autenticado no painel administrativo (`backoffice-admin`) ou de operações de cozinha/caixa (`web-pizzaria`) seja herdada na vitrine do consumidor (`web-client`):
+
+| Aplicação                   | Cookie & Chave de Storage | Finalidade                                                      |
+| :-------------------------- | :------------------------ | :-------------------------------------------------------------- |
+| **`apps/web-client`**       | `sb-client-auth-token`    | Sessões de clientes e autoatendimento na vitrine                |
+| **`apps/web-pizzaria`**     | `sb-tenant-auth-token`    | Sessões operacionais de caixas, gerentes e pizzaiolos (KDS/PDV) |
+| **`apps/backoffice-admin`** | `sb-admin-auth-token`     | Sessões privilegiadas de superadministradores do SaaS           |
+
+Essa segregação impede que credenciais administrativas (ex: "Administrador Global") vazem para telas públicas mesmo quando ambos os portais são acessados no mesmo dispositivo, navegador ou domínio compartilhado.
+
 ---
 
 ## 4. Estratégia de SEO Local e Rich Snippets
@@ -183,18 +195,39 @@ A interface exibe em tempo real um _banner_ explicativo da regra ativa do estabe
 
 ## 6. Fluxo de Checkout, Pagamento Pix e Rastreamento ao Vivo
 
-### 6.1 Carrinho Reativo (`useCartStore`)
+### 6.1 Carrinho Reativo Multi-Tenant (`useCartStore`)
 
-- Baseado em **Zustand** com middleware de persistência no `localStorage`.
-- Suporte a itens de pizza complexos (tamanho, fatias, frações de sabores, preços individuais e borda) e produtos simples (bebidas e sobremesas).
-- Hook `useCartHydrated` para evitar _hydration mismatch_ entre o servidor e o cliente.
+O gerenciamento de estado do carrinho adota arquitetura particionada por estabelecimento para garantir isolamento absoluto de pedidos entre franquias e pizzarias parceiras:
 
-### 6.2 Validação de CEP e Endereço
+- **Particionamento por Tenant (`cartsByTenant: Record<string, CartItem[]>`):**
+  - O estado do carrinho não utiliza uma lista global plana. Os itens são agrupados e indexados pela chave canônica do tenant (`cleanSlug`).
+  - Ao alternar entre lojas (ex.: de `?tenant=pizzaria-teste` para `?tenant=forneria-napoletana`), o método `setActiveTenant(slug, id, name)` comuta o ponteiro para o sub-carrinho específico daquele estabelecimento.
+  - Cada item adicionado ao carrinho recebe metadados obrigatórios de rastreabilidade (`tenantId` e `tenantSlug`).
+  - As ações do Zustand (`items`, `subtotal`, `totalItems`, `addItem`, `removeItem`, `updateQuantity` e `clearCart`) operam estritamente no escopo do tenant ativo, impedindo que pizzas de diferentes pizzarias coexistam no mesmo carrinho ou sejam submetidas juntas no checkout.
+- **Gaveta Lateral (`CartDrawer`):**
+  - Exibe no topo a identificação visual da pizzaria ativa (`activeTenantName`).
+  - Preserva o parâmetro de URL ao transitar para o checkout (`/checkout?tenant=${activeTenantSlug}`).
+- **Persistência Segura:**
+  - Baseado em **Zustand** com middleware `persist` no `localStorage` sob a chave `pizzaria_cart_storage`.
+  - Hook `useCartHydrated` para evitar _hydration mismatch_ entre a renderização SSR e o cliente.
+
+### 6.2 Isolamento de Dados Pessoais do Checkout e LGPD
+
+- **Perfil do Consumidor Segregado por Tenant:**
+  - O formulário de checkout persiste os dados de contato e entrega (Nome, Telefone, CEP, Endereço e Complemento) no `localStorage` sob chaves exclusivas por tenant: `pizzaria_customer_profile_${cleanTenantSlug}`.
+  - Isso garante que os dados pessoais fornecidos para uma pizzaria (Controlador A) não sejam expostos ou reaproveitados automaticamente ao navegar pelo storefront de outra pizzaria (Controlador B), cumprindo os requisitos de finalidade e não discriminação da LGPD.
+- **Resolução Dinâmica do Tenant no Checkout:**
+  - A rota `/checkout` lê o parâmetro de tenant, valida no banco de dados e carrega o nome fantasia, identificador e regras comerciais reais do estabelecimento.
+  - Estados de carrinho vazio ou botões de retorno ao cardápio preservam a navegação sob o mesmo tenant (`?tenant=...`).
+- **Transmissão Direta para a Cozinha (KDS):**
+  - A função de criação do pedido em [order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts) emite broadcasts WebSocket no canal Supabase Realtime associado especificamente ao `tenant_id` do pedido, eliminando transmissões redundantes para identificadores fixos/mockados.
+
+### 6.3 Validação de CEP e Endereço
 
 - Consulta assíncrona ao **ViaCEP** com preenchimento automático de logradouro, bairro, cidade e estado ao digitar o 8º dígito.
 - Cálculo de frete dinâmico com regras de frete grátis para pedidos acima de R\$ 120,00.
 
-### 6.3 Geração de Pix EMV Compatível com BACEN
+### 6.4 Geração de Pix EMV Compatível com BACEN
 
 A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts) implementa a especificação completa de TLV (Tag-Length-Value) do Banco Central com checksum CRC16-CCITT:
 
@@ -210,7 +243,7 @@ A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizza
 
 O código gerado é renderizado simultaneamente como imagem QR Code via biblioteca `qrcode` e disponibilizado em campo de texto com botão de "Copiar Código Pix" com retorno tátil (_vibration_) e visual.
 
-### 6.4 Telemetria e Transição de Status em Tempo Real
+### 6.5 Telemetria e Transição de Status em Tempo Real
 
 Ao concluir o pagamento ou simular aprovação via webhook bancário:
 
@@ -221,3 +254,7 @@ Ao concluir o pagamento ou simular aprovação via webhook bancário:
    - **Etapa 2: No Forno / Em Preparo** (Massa aberta, recheada e assando)
    - **Etapa 3: A Caminho / Pronto** (Despachado com motoboy ou pronto para retirada)
    - **Etapa 4: Entregue** (Finalizado com sucesso)
+
+### 6.6 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
+
+Na tela de rastreamento `/order/[id]/tracking`, o botão de suporte via WhatsApp resolve dinamicamente as informações do estabelecimento responsável pelo pedido (`tenant.business_name` e `tenant.phone`), gerando um link direto `https://wa.me/...` com mensagem pré-formatada referenciando o número do pedido em questão. Isso substitui textos estáticos genéricos por um canal oficial e personalizado de cada pizzaria parceira.

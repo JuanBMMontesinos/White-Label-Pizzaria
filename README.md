@@ -227,6 +227,8 @@ O monorepo adota a estratégia **Zero-Trust** e práticas **Shift-Left Security*
    - **Gitleaks:** Impede o vazamento de chaves privadas, tokens de API e senhas.
    - **Trivy Scanner:** Mapeia vulnerabilidades conhecidas (CVEs) no sistema de arquivos e configurações.
    - **CodeQL (GitHub):** Análise estática profunda de vulnerabilidades de código (CWE/OWASP).
+6. **Segregação de Sessões & Storage por Portal (Cookie Sandboxing):**
+   - Os cookies e chaves de sessão Supabase utilizam namespaces independentes (`sb-client-auth-token` no web-client, `sb-tenant-auth-token` no web-pizzaria e `sb-admin-auth-token` no backoffice-admin), impedindo que acessos administrativos contaminem a vitrine do cliente.
 
 ---
 
@@ -248,7 +250,8 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
 1. **`web-client` ([docs/web/client-architecture.md](docs/web/client-architecture.md)):**
    - Storefront multi-tenant por subdomínio/query param (`?tenant=pizzaria-teste`).
    - Montador fracionado de pizzas com divisão vetorial SVG (1 a 4 sabores) e precificação dinâmica (`highest` ou `weighted_average`).
-   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16) e rastreamento reativo WebSocket.
+   - Carrinho reativo com particionamento estrito por estabelecimento (`cartsByTenant`) prevenindo mistura de produtos entre pizzarias distintas.
+   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), rastreamento reativo WebSocket, canal de WhatsApp dinâmico e isolamento de perfil LGPD (`pizzaria_customer_profile_${tenantSlug}`).
 2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
    - **KDS de Cozinha:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
    - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.

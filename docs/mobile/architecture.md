@@ -316,6 +316,15 @@ let newClient = SupabaseClient(
 )
 ```
 
+#### 6.1.1 Isolamento de Estado do Carrinho ao Alternar Tenants (`switchTenant`)
+
+No modelo de aplicativo container multi-tenant (onde o usuário pode alternar dinamicamente entre estabelecimentos parceiros ou franquias), a troca de tenant ativo via `switchTenant(newSlug)` aciona a limpeza atômica dos estados de carrinho no ViewModel da Home:
+
+- **Android (`HomeViewModel.kt`)**: Redefine `_cartItemCount.value = 0` e `_cartTotal.value = 0.0` antes de recarregar o cardápio do novo estabelecimento.
+- **iOS (`HomeViewModel.swift`)**: Redefine `cartItemCount = 0` e `cartTotal = 0.0` sincronamente com a persistência do novo slug no Keychain.
+
+Essa regra arquitetural garante paridade total com o `apps/web-client`, impedindo que itens de uma pizzaria (ex: `pizzaria-teste`) sejam mantidos ou cobrados indevidamente no carrinho de outra pizzaria (ex: `forneria-napoletana`).
+
 ### 6.2 Renovação Automática e Atômica de Tokens JWT
 
 Para evitar concorrência em requisições paralelas quando o token expira, a renovação de sessão é protegida por primitivas de sincronização mútua:
