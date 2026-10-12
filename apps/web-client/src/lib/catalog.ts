@@ -462,8 +462,34 @@ export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogDa
           });
         }
 
+        const mappedSizes: PizzaSize[] = (sizesData ?? []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          slices: s.slices,
+          maxFlavors: s.max_flavors,
+          basePrice: Number(s.base_price),
+          active: s.active,
+        }));
+
+        const minPizzaBasePrice =
+          mappedSizes.length > 0 ? Math.min(...mappedSizes.map((s) => s.basePrice)) : 38;
+
         const mappedProducts: Product[] = productsData.map((p) => {
           const fl = flavorByProduct.get(p.id) ?? null;
+          let calculatedPrice = 0;
+
+          if (p.is_pizza) {
+            calculatedPrice = minPizzaBasePrice + (fl?.additionalPrice ?? 0);
+          } else {
+            const rawDbPrice = Number(p.base_price);
+            if (rawDbPrice > 0) {
+              calculatedPrice = rawDbPrice;
+            } else {
+              const fallback = FALLBACK_PRODUCTS.find((fp) => fp.id === p.id || fp.name === p.name);
+              calculatedPrice = fallback?.basePrice ?? 14.0;
+            }
+          }
+
           return {
             id: p.id,
             categoryId: p.category_id,
@@ -472,7 +498,7 @@ export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogDa
             imageUrl: p.image_url,
             isPizza: p.is_pizza,
             active: p.active,
-            basePrice: 'base_price' in p && typeof p.base_price === 'number' ? p.base_price : 0,
+            basePrice: calculatedPrice,
             flavor: fl,
           };
         });
@@ -481,15 +507,6 @@ export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogDa
           id: c.id,
           name: c.name,
           sortOrder: c.sort_order,
-        }));
-
-        const mappedSizes: PizzaSize[] = (sizesData ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          slices: s.slices,
-          maxFlavors: s.max_flavors,
-          basePrice: Number(s.base_price),
-          active: s.active,
         }));
 
         const mappedFlavors: PizzaFlavor[] = (flavorsData ?? []).map((f) => {

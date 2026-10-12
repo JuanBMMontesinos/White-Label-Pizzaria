@@ -263,8 +263,8 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             )}
           </div>
 
-          {/* Horizontal Category Carousel Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar select-none">
+          {/* Category Filter Chips with Wrap to Avoid Horizontal Scrollbar & Prevent Clipped Buttons */}
+          <div className="flex flex-wrap items-center justify-start sm:justify-center gap-2 py-1 select-none">
             <button
               onClick={() => setSelectedCategoryId('all')}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 flex-shrink-0 transition-all ${
