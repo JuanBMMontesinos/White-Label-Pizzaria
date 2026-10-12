@@ -19,7 +19,13 @@ import { createClient } from '../../lib/supabase/client';
 export default function CheckoutPage() {
   const router = useRouter();
   const isHydrated = useCartHydrated();
-  const { items, clearCart, getSubtotal } = useCartStore();
+  const { items, clearCart, getSubtotal, activeTenantSlug, setActiveTenant } = useCartStore();
+
+  const [tenantDetails, setTenantDetails] = useState<{ id: string; name: string; slug: string }>({
+    id: '11111111-1111-1111-1111-111111111111',
+    name: 'Forneria Napoletana Artesanal',
+    slug: 'forneria-napoletana',
+  });
 
   const subtotal = isHydrated ? getSubtotal() : 0;
 
@@ -70,25 +76,83 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  // Check saved customer data from localStorage on mount
+  // Resolve active tenant and load strictly isolated customer profile
   useEffect(() => {
     try {
-      const savedProfile = localStorage.getItem('pizzaria_customer_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        // Sanitize: do not load administrative accounts inadvertently saved in previous sessions
-        if (parsed.name && parsed.name !== 'Administrador Global') {
-          setCustomerName(parsed.name);
-          if (parsed.phone) setCustomerPhone(parsed.phone);
-          if (parsed.email) setCustomerEmail(parsed.email);
-          setIsAuthenticated(true);
-        } else if (parsed.name === 'Administrador Global') {
-          localStorage.removeItem('pizzaria_customer_profile');
+      let resolvedSlug = 'forneria-napoletana';
+      if (typeof window !== 'undefined') {
+        const urlParams = new URLSearchParams(window.location.search);
+        const querySlug = urlParams.get('tenant') || urlParams.get('tenantId');
+        const storedSlug = localStorage.getItem('pizzaria_active_tenant_slug');
+        resolvedSlug = (querySlug || storedSlug || activeTenantSlug || 'forneria-napoletana')
+          .toLowerCase()
+          .trim();
+      }
+
+      setActiveTenant(resolvedSlug);
+
+      // Clean unpartitioned legacy customer profile to prevent cross-tenant leaks
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('pizzaria_customer_profile');
+      }
+
+      // Fetch tenant official information
+      const supabase = createClient();
+      supabase
+        .from('tenants')
+        .select('id, business_name, slug')
+        .eq('slug', resolvedSlug)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) {
+            setTenantDetails({
+              id: data.id,
+              name: data.business_name,
+              slug: data.slug,
+            });
+            localStorage.setItem('pizzaria_active_tenant_id', data.id);
+            localStorage.setItem('pizzaria_active_tenant_name', data.business_name);
+            localStorage.setItem('pizzaria_active_tenant_slug', data.slug);
+          } else {
+            // Seed defaults
+            if (resolvedSlug === 'pizzaria-teste') {
+              setTenantDetails({
+                id: '33333333-3333-3333-3333-333333333333',
+                name: 'Pizzaria Teste',
+                slug: 'pizzaria-teste',
+              });
+            } else if (resolvedSlug === 'don-corleone') {
+              setTenantDetails({
+                id: '22222222-2222-2222-2222-222222222222',
+                name: 'Don Corleone Pizzaria Gourmet',
+                slug: 'don-corleone',
+              });
+            } else {
+              setTenantDetails({
+                id: '11111111-1111-1111-1111-111111111111',
+                name: 'Forneria Napoletana Artesanal',
+                slug: 'forneria-napoletana',
+              });
+            }
+          }
+        });
+
+      // Tenant-isolated customer profile retrieval!
+      if (typeof window !== 'undefined') {
+        const tenantProfileKey = `pizzaria_customer_profile_${resolvedSlug}`;
+        const savedProfile = localStorage.getItem(tenantProfileKey);
+        if (savedProfile) {
+          const parsed = JSON.parse(savedProfile);
+          if (parsed.name && parsed.name !== 'Administrador Global') {
+            setCustomerName(parsed.name);
+            if (parsed.phone) setCustomerPhone(parsed.phone);
+            if (parsed.email) setCustomerEmail(parsed.email);
+            setIsAuthenticated(true);
+          }
         }
       }
 
-      // Also check active Supabase Auth session
-      const supabase = createClient();
+      // Check active Supabase Auth session (strictly non-staff accounts)
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (user) {
           const role = user.user_metadata?.role || user.app_metadata?.role;
@@ -99,7 +163,6 @@ export default function CheckoutPage() {
             user.user_metadata?.full_name === 'Administrador Global' ||
             user.email?.includes('superadmin@');
 
-          // Strict Isolation: administrative/staff users must NEVER be loaded as storefront customers
           if (isStaffRole || isSuperadminUser) {
             return;
           }
@@ -119,7 +182,7 @@ export default function CheckoutPage() {
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [activeTenantSlug, setActiveTenant]);
 
   // Format phone number as (XX) XXXXX-XXXX
   const handlePhoneChange = (val: string) => {
@@ -269,13 +332,18 @@ export default function CheckoutPage() {
     setSubmitError('');
 
     try {
-      // Save customer profile for fast next orders
+      // Save customer profile strictly isolated for this tenant
       const customer: CustomerData = {
         name: customerName.trim(),
         phone: customerPhone.trim(),
         email: customerEmail.trim() || undefined,
       };
-      localStorage.setItem('pizzaria_customer_profile', JSON.stringify(customer));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(
+          `pizzaria_customer_profile_${tenantDetails.slug}`,
+          JSON.stringify(customer),
+        );
+      }
 
       const deliveryAddress: DeliveryAddress | undefined =
         deliveryType === 'delivery'
@@ -297,36 +365,9 @@ export default function CheckoutPage() {
         finalPaymentMethod = deliveryPayType === 'cash' ? 'cash' : 'card_on_delivery';
       }
 
-      let activeTenantId = '33333333-3333-3333-3333-333333333333';
-      let activeTenantName = 'Pizzaria Teste';
-
-      if (typeof window !== 'undefined') {
-        try {
-          const urlParams = new URLSearchParams(window.location.search);
-          const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
-          const storedId = localStorage.getItem('pizzaria_active_tenant_id');
-          const storedName = localStorage.getItem('pizzaria_active_tenant_name');
-          const storedSlug = localStorage.getItem('pizzaria_active_tenant_slug');
-
-          if (
-            urlTenant === 'pizzaria-teste' ||
-            storedSlug === 'pizzaria-teste' ||
-            storedId === '33333333-3333-3333-3333-333333333333'
-          ) {
-            activeTenantId = '33333333-3333-3333-3333-333333333333';
-            activeTenantName = 'Pizzaria Teste';
-          } else if (storedId) {
-            activeTenantId = storedId;
-            activeTenantName = storedName || 'Pizzaria Bella Napoli';
-          }
-        } catch {
-          // fallback
-        }
-      }
-
       const order = await createOrder({
-        tenantId: activeTenantId,
-        tenantName: activeTenantName,
+        tenantId: tenantDetails.id,
+        tenantName: tenantDetails.name,
         customer,
         deliveryType,
         deliveryAddress,
@@ -347,14 +388,14 @@ export default function CheckoutPage() {
         installments: paymentMethod === 'credit_card' ? cardInstallments : 1,
       });
 
-      // Clear shopping cart
-      clearCart();
+      // Clear shopping cart for THIS tenant
+      clearCart(tenantDetails.slug);
 
-      // Route according to payment method
+      // Route according to payment method, preserving tenant
       if (finalPaymentMethod === 'pix') {
-        router.push(`/order/${order.id}/payment`);
+        router.push(`/order/${order.id}/payment?tenant=${tenantDetails.slug}`);
       } else {
-        router.push(`/order/${order.id}/tracking`);
+        router.push(`/order/${order.id}/tracking?tenant=${tenantDetails.slug}`);
       }
     } catch (err: unknown) {
       console.error('Order creation error:', err);
@@ -391,9 +432,10 @@ export default function CheckoutPage() {
             Seu carrinho está vazio
           </h2>
           <p className="text-sm text-text-sec-light dark:text-text-sec-dark">
-            Adicione deliciosas pizzas artesanais de fermentação lenta ao carrinho para continuar.
+            Não há pizzas no carrinho para {tenantDetails.name}. Adicione itens no cardápio para
+            continuar.
           </p>
-          <Link href="/">
+          <Link href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}>
             <Button variant="primary" size="lg" className="w-full shadow-brand font-bold">
               Ver Cardápio
             </Button>
@@ -409,7 +451,7 @@ export default function CheckoutPage() {
       <header className="sticky top-0 z-30 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-b border-border-light dark:border-border-dark py-4 transition-all">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between">
           <Link
-            href="/"
+            href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}
             className="flex items-center gap-2 text-text-sec-light dark:text-text-sec-dark hover:text-primary font-bold text-sm transition-colors"
           >
             <span className="material-symbols-outlined text-xl">arrow_back</span>
@@ -420,7 +462,7 @@ export default function CheckoutPage() {
             <span className="text-2xl">🍕</span>
             <div>
               <h1 className="text-base sm:text-lg font-black font-display leading-tight">
-                Checkout Transparente
+                Checkout Transparente • {tenantDetails.name}
               </h1>
               <p className="text-[11px] text-feedback-success font-semibold flex items-center gap-1">
                 <span className="material-symbols-outlined text-xs">lock</span>

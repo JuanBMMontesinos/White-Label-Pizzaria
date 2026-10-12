@@ -109,6 +109,8 @@ export interface CartSizeSelection {
 export interface CartItem {
   id: string;
   productId: string;
+  tenantId?: string;
+  tenantSlug?: string;
   name: string;
   description?: string;
   imageUrl?: string;

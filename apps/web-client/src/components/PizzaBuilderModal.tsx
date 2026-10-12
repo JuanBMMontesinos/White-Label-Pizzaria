@@ -20,6 +20,8 @@ export interface PizzaBuilderModalProps {
   crusts: CrustOption[];
   pricingModel?: PizzaPricingModel;
   initialFlavor?: PizzaFlavor | null;
+  tenantId?: string;
+  tenantSlug?: string;
 }
 
 type Step = 1 | 2 | 3;
@@ -40,6 +42,8 @@ export function PizzaBuilderModal({
   crusts,
   pricingModel = 'highest',
   initialFlavor = null,
+  tenantId,
+  tenantSlug,
 }: PizzaBuilderModalProps) {
   const addItem = useCartStore((state) => state.addItem);
 
@@ -211,6 +215,8 @@ export function PizzaBuilderModal({
 
     const newCartItem: Omit<CartItem, 'id' | 'subtotal'> = {
       productId: formattedFlavors[0]?.productId ?? selectedSize.id,
+      tenantId,
+      tenantSlug,
       name: `Pizza ${selectedSize.name} (${flavorNames})`,
       description: `Massa artesanal, ${selectedSize.slices} fatias. ${selectedCrust.name}.`,
       imageUrl:
@@ -237,7 +243,7 @@ export function PizzaBuilderModal({
         .join(' | '),
     };
 
-    addItem(newCartItem);
+    addItem(newCartItem, tenantSlug);
     onClose();
   };
 

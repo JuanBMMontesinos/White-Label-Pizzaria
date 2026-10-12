@@ -45,7 +45,7 @@ export default function OrderTrackingPage() {
   const orderNum = localOrder?.orderNumber || '#0000';
   const waPhone = '5511999998888';
   const waMessage = encodeURIComponent(
-    `Olá! Gostaria de informações sobre o meu pedido ${orderNum} feito na Pizzaria Bella Napoli.`,
+    `Olá! Gostaria de informações sobre o meu pedido ${orderNum} feito na ${localOrder?.tenantName || 'Pizzaria'}.`,
   );
   const waUrl = `https://wa.me/${waPhone}?text=${waMessage}`;
 

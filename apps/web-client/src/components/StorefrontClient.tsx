@@ -16,7 +16,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   const { tenant, categories, products, pizzaSizes, pizzaFlavors, crusts, pricingModel } = catalog;
 
   const isHydrated = useCartHydrated();
-  const { openCart, getTotalItems, getSubtotal, addItem } = useCartStore();
+  const { openCart, getTotalItems, getSubtotal, addItem, setActiveTenant } = useCartStore();
 
   const totalCartItems = isHydrated ? getTotalItems() : 0;
   const cartSubtotal = isHydrated ? getSubtotal() : 0;
@@ -39,9 +39,9 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
-  // Synchronize active tenant in localStorage
+  // Synchronize active tenant in localStorage and cart store
   useEffect(() => {
-    if (tenant?.id && typeof window !== 'undefined') {
+    if (tenant?.slug && typeof window !== 'undefined') {
       try {
         localStorage.setItem('pizzaria_active_tenant_id', tenant.id);
         localStorage.setItem('pizzaria_active_tenant_name', tenant.businessName);
@@ -49,8 +49,9 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
       } catch {
         // Ignore
       }
+      setActiveTenant(tenant.slug, tenant.id, tenant.businessName);
     }
-  }, [tenant]);
+  }, [tenant, setActiveTenant]);
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -109,15 +110,20 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   };
 
   const handleAddSimpleProduct = (product: Product) => {
-    addItem({
-      productId: product.id,
-      name: product.name,
-      description: product.description ?? undefined,
-      imageUrl: product.imageUrl ?? undefined,
-      isPizza: false,
-      quantity: 1,
-      unitPrice: product.basePrice,
-    });
+    addItem(
+      {
+        productId: product.id,
+        tenantId: tenant.id,
+        tenantSlug: tenant.slug,
+        name: product.name,
+        description: product.description ?? undefined,
+        imageUrl: product.imageUrl ?? undefined,
+        isPizza: false,
+        quantity: 1,
+        unitPrice: product.basePrice,
+      },
+      tenant.slug,
+    );
   };
 
   return (
@@ -417,6 +423,8 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
         crusts={crusts}
         pricingModel={pricingModel}
         initialFlavor={initialFlavorForBuilder}
+        tenantId={tenant.id}
+        tenantSlug={tenant.slug}
       />
 
       {/* 7. CART DRAWER */}

@@ -424,15 +424,6 @@ export async function createOrder(params: CreateOrderParams): Promise<OrderEntit
       event: 'NEW_ORDER',
       payload: kdsPayload,
     });
-
-    if (orderEntity.tenantId !== '11111111-1111-1111-1111-111111111111') {
-      const channel2 = supabase.channel(getKdsChannelName('11111111-1111-1111-1111-111111111111'));
-      channel2.send({
-        type: 'broadcast',
-        event: 'NEW_ORDER',
-        payload: kdsPayload,
-      });
-    }
   } catch (err) {
     console.info('KDS broadcast note:', err);
   }
@@ -564,17 +555,6 @@ export async function updateOrderStatus(
       event: 'NEW_ORDER',
       payload: kdsPayload,
     });
-
-    if (updated.tenantId !== '11111111-1111-1111-1111-111111111111') {
-      const fallbackKds = supabase.channel(
-        getKdsChannelName('11111111-1111-1111-1111-111111111111'),
-      );
-      await fallbackKds.send({
-        type: 'broadcast',
-        event: 'NEW_ORDER',
-        payload: kdsPayload,
-      });
-    }
   } catch (err) {
     console.info('Supabase realtime broadcast notice:', err);
   }

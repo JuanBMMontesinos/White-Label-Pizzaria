@@ -67,6 +67,8 @@ public final class HomeViewModel {
         guard newTenant != tenantSlug else { return }
         repository.setTenantSlug(newTenant)
         tenantSlug = newTenant
+        cartItemCount = 0
+        cartTotal = 0.0
         await loadData()
     }
 

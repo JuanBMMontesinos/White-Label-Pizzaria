@@ -104,6 +104,8 @@ class HomeViewModel(
 
     fun switchTenant(slug: String) {
         repository.setTenantSlug(slug)
+        _uiState.update { it.copy(cartItemCount = 0, cartTotal = 0.0) }
+        loadData()
     }
 
     fun addToCart(pizza: Pizza) {

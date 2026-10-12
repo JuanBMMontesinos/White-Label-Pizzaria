@@ -21,6 +21,8 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
     clearCart,
     getSubtotal,
     getTotalItems,
+    activeTenantSlug,
+    activeTenantName,
   } = useCartStore();
 
   const totalItems = isHydrated ? getTotalItems() : 0;
@@ -68,7 +70,7 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
             </span>
             <div>
               <h3 className="text-base sm:text-lg font-extrabold text-text-main-light dark:text-text-main-dark">
-                Seu Carrinho
+                Seu Carrinho {activeTenantName ? `• ${activeTenantName}` : ''}
               </h3>
               <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
                 {totalItems} {totalItems === 1 ? 'item adicionado' : 'itens adicionados'}
@@ -79,7 +81,7 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
           <div className="flex items-center gap-2">
             {totalItems > 0 && (
               <button
-                onClick={clearCart}
+                onClick={() => clearCart()}
                 className="text-xs text-text-muted-light dark:text-text-muted-dark hover:text-feedback-error transition-colors px-2 py-1 rounded-md"
                 title="Limpar todos os itens do carrinho"
               >
@@ -290,7 +292,11 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
             </div>
 
             {/* Prominent Checkout Button */}
-            <Link href="/checkout" onClick={closeCart} className="block w-full">
+            <Link
+              href={activeTenantSlug ? `/checkout?tenant=${activeTenantSlug}` : '/checkout'}
+              onClick={closeCart}
+              className="block w-full"
+            >
               <Button
                 data-testid="proceed-to-checkout-btn"
                 variant="primary"
