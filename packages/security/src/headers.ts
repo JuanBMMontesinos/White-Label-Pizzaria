@@ -83,6 +83,7 @@ export function buildStrictCsp(config: SecurityHeadersConfig = {}): string {
     'wss://*.supabase.co',
     'https://api.stripe.com',
     'https://api.mercadopago.com',
+    'https://viacep.com.br',
     ...extraConnectSources,
   ].join(' ');
 

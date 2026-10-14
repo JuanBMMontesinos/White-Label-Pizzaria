@@ -19,6 +19,9 @@ apps/web-client/
 ├── public/                     # Favicons, manifest e assets públicos estáticos
 ├── src/
 │   ├── app/                    # Next.js App Router (Páginas, Layouts e Middlewares)
+│   │   ├── api/                # Rotas internas de API (Backend for Frontend - BFF)
+│   │   │   └── cep/
+│   │   │       └── route.ts    # Proxy interno de consulta ViaCEP com cache HTTP e proteção CSP
 │   │   ├── checkout/           # Fluxo de finalização de compra e endereço
 │   │   │   └── page.tsx        # Formulário de entrega, cálculo de frete e pagamento
 │   │   ├── order/[id]/         # Rotas dinâmicas de acompanhamento do pedido
@@ -223,10 +226,29 @@ O gerenciamento de estado do carrinho adota arquitetura particionada por estabel
 - **Transmissão Direta para a Cozinha (KDS):**
   - A função de criação do pedido em [order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts) emite broadcasts WebSocket no canal Supabase Realtime associado especificamente ao `tenant_id` do pedido, eliminando transmissões redundantes para identificadores fixos/mockados.
 
-### 6.3 Validação de CEP e Endereço
+### 6.3 Validação de CEP, Preenchimento Automático e Arquitetura BFF
 
-- Consulta assíncrona ao **ViaCEP** com preenchimento automático de logradouro, bairro, cidade e estado ao digitar o 8º dígito.
-- Cálculo de frete dinâmico com regras de frete grátis para pedidos acima de R\$ 120,00.
+A busca e autocompletar de endereço operam sob uma arquitetura resiliente em camadas, garantindo compatibilidade com regras estritas de Content-Security-Policy (CSP) e alta responsividade de interface:
+
+1. **Proxy Interno Server-Side (BFF - `/api/cep`):**
+   - Implementado em [apps/web-client/src/app/api/cep/route.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/api/cep/route.ts).
+   - O navegador faz a requisição para a rota interna da própria aplicação (`/api/cep?cep=00000000`), evitando bloqueios de extensões de navegador (AdBlockers/Brave Shields), restrições de CORS e violações de CSP (`connect-src`).
+   - O servidor Next.js valida o CEP (8 dígitos numéricos), executa a requisição ao serviço ViaCEP com timeout de segurança (6s via `AbortController`) e injeta cabeçalhos de cache:
+     `Cache-Control: public, s-maxage=86400, stale-while-revalidate=43200`.
+   - CEPs consultados recentemente são servidos instantaneamente pelo cache de borda.
+
+2. **Resiliência e Fallback Duplo ([order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts)):**
+   - A função `fetchAddressByCep` tenta primeiramente a rota interna `/api/cep`. Se houver qualquer falha ou indisponibilidade pontual do endpoint interno, há um fallback automático direto para a API pública do ViaCEP.
+   - A política de CSP configurada em [packages/security/src/headers.ts](file:///d:/IAProjects/Pizzaria/packages/security/src/headers.ts) e repassada pelo [apps/web-client/src/middleware.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/middleware.ts) inclui explicitamente `https://viacep.com.br` na diretiva `connect-src`, permitindo que o fallback direto funcione sem bloqueios de segurança no browser.
+
+3. **UX Aprimorada do Botão e Input ([checkout/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/checkout/page.tsx)):**
+   - **Busca Automática no 8º Dígito:** Ao terminar de digitar os 8 dígitos do CEP, a busca é disparada automaticamente sem exigir cliques.
+   - **Ação Dedicada do Botão "Buscar CEP":** A função `handleSearchCep` opera de forma independente do evento de digitação (`onChange`). Se o usuário clicar no botão com o campo vazio ou menos de 8 dígitos, o botão não fica inerte: exibe uma mensagem amigável no formulário (_"Por favor, digite um CEP válido com 8 dígitos."_) e transfere o foco de digitação para o campo.
+   - **Prevenção de Submissão Precoce (<kbd>Enter</kbd>):** O campo de CEP conta com tratamento do evento `onKeyDown`, interceptando a tecla `Enter` com `e.preventDefault()` para acionar a busca de CEP em vez de submeter o formulário de pedido inteiro prematuramente.
+   - **Feedback Visual de Estado:** Durante a busca, o botão assume estado de carregamento com spinner circular animado, rótulo alterado para _"Buscando..."_ e cursor de espera (`disabled:cursor-wait disabled:opacity-50`). Ao encontrar o endereço, preenche logradouro, bairro, cidade e estado, movendo automaticamente o foco para o campo "Número".
+
+4. **Cálculo de Frete Dinâmico:**
+   - Com o endereço confirmado, a função `calculateDeliveryFreight` recalcula o frete em tempo real, aplicando frete grátis para pedidos com subtotal a partir de R$ 120,00 ou estimativa de tempo e taxa com base na faixa de CEP.
 
 ### 6.4 Matriz de Modalidades de Pedido e Pagamento (Delivery vs. Retirada no Balcão)
 

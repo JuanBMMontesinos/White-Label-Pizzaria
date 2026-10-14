@@ -14,8 +14,14 @@ import { resolveTenant } from './lib/tenant';
  */
 export async function middleware(request: NextRequest) {
   // 1. Run security middleware (rate limiting, CSP nonce, base headers)
-  const { responseHeaders, requestHeaders, blockedResponse } =
-    await handleSecurityMiddleware(request);
+  const { responseHeaders, requestHeaders, blockedResponse } = await handleSecurityMiddleware(
+    request,
+    {
+      securityHeadersConfig: {
+        extraConnectSources: ['https://viacep.com.br'],
+      },
+    },
+  );
 
   if (blockedResponse) {
     return blockedResponse;

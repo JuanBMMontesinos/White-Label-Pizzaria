@@ -174,6 +174,28 @@ export async function fetchAddressByCep(cep: string): Promise<ViaCepResponse | n
     return null;
   }
 
+  // 1. Try internal Next.js API route first (BFF with server caching & CSP safety)
+  try {
+    const isBrowser = typeof window !== 'undefined';
+    const apiUrl = isBrowser
+      ? `/api/cep?cep=${cleanCep}`
+      : `https://viacep.com.br/ws/${cleanCep}/json/`;
+    const res = await fetch(apiUrl, {
+      headers: { Accept: 'application/json' },
+    });
+
+    if (res.ok) {
+      const data: ViaCepResponse = await res.json();
+      if (!data.erro) {
+        return data;
+      }
+      return null;
+    }
+  } catch (err) {
+    console.warn('Internal CEP route lookup warning, attempting direct ViaCEP fallback...', err);
+  }
+
+  // 2. Direct fallback to public ViaCEP
   try {
     const res = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`, {
       headers: { Accept: 'application/json' },
@@ -182,7 +204,8 @@ export async function fetchAddressByCep(cep: string): Promise<ViaCepResponse | n
     const data: ViaCepResponse = await res.json();
     if (data.erro) return null;
     return data;
-  } catch {
+  } catch (err) {
+    console.error('ViaCEP lookup failed', err);
     return null;
   }
 }

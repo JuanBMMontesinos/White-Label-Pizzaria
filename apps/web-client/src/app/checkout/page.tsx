@@ -298,17 +298,29 @@ export default function CheckoutPage() {
     }
   };
 
-  // Format and search CEP
-  const handleCepChange = async (val: string) => {
-    const clean = val.replace(/\D/g, '').slice(0, 8);
-    const formatted = clean.length > 5 ? `${clean.slice(0, 5)}-${clean.slice(5)}` : clean;
-    setCep(formatted);
+  // Dedicated CEP search action (for button click, Enter key, or 8th digit auto-trigger)
+  const handleSearchCep = async (targetCep?: string) => {
+    const raw = (targetCep !== undefined ? targetCep : cep).replace(/\D/g, '');
+
+    if (raw.length === 0) {
+      setCepError('Por favor, informe o CEP para buscar o endereço.');
+      const cepInput = document.getElementById('checkout-cep-input');
+      if (cepInput) cepInput.focus();
+      return;
+    }
+
+    if (raw.length < 8) {
+      setCepError('Por favor, digite um CEP válido com 8 dígitos.');
+      const cepInput = document.getElementById('checkout-cep-input');
+      if (cepInput) cepInput.focus();
+      return;
+    }
+
+    setIsSearchingCep(true);
     setCepError('');
 
-    if (clean.length === 8) {
-      setIsSearchingCep(true);
-      const result = await fetchAddressByCep(clean);
-      setIsSearchingCep(false);
+    try {
+      const result = await fetchAddressByCep(raw);
       if (result) {
         setStreet(result.logradouro || '');
         setNeighborhood(result.bairro || '');
@@ -320,6 +332,24 @@ export default function CheckoutPage() {
       } else {
         setCepError('CEP não encontrado. Preencha o endereço manualmente.');
       }
+    } catch {
+      setCepError(
+        'Não foi possível buscar o CEP automaticamente. Preencha o endereço manualmente.',
+      );
+    } finally {
+      setIsSearchingCep(false);
+    }
+  };
+
+  // Format CEP on input change and auto-search on 8 digits
+  const handleCepChange = (val: string) => {
+    const clean = val.replace(/\D/g, '').slice(0, 8);
+    const formatted = clean.length > 5 ? `${clean.slice(0, 5)}-${clean.slice(5)}` : clean;
+    setCep(formatted);
+    if (cepError) setCepError('');
+
+    if (clean.length === 8) {
+      handleSearchCep(clean);
     }
   };
 
@@ -748,11 +778,18 @@ export default function CheckoutPage() {
                     <div className="flex gap-2">
                       <div className="relative flex-1">
                         <input
+                          id="checkout-cep-input"
                           data-testid="cep-input"
                           type="text"
                           required={deliveryType === 'delivery'}
                           value={cep}
                           onChange={(e) => handleCepChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSearchCep();
+                            }
+                          }}
                           placeholder="00000-000"
                           maxLength={9}
                           className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark focus:ring-2 focus:ring-primary focus:outline-none transition-all"
@@ -763,16 +800,17 @@ export default function CheckoutPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleCepChange(cep)}
-                        disabled={isSearchingCep || cep.replace(/\D/g, '').length < 8}
-                        className="px-4 py-2.5 bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark hover:border-primary rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+                        onClick={() => handleSearchCep()}
+                        disabled={isSearchingCep}
+                        aria-label="Buscar CEP"
+                        className="px-4 py-2.5 bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark hover:border-primary disabled:opacity-50 disabled:cursor-wait rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
                       >
                         {isSearchingCep ? (
                           <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                         ) : (
                           <span className="material-symbols-outlined text-sm">search</span>
                         )}
-                        <span>Buscar CEP</span>
+                        <span>{isSearchingCep ? 'Buscando...' : 'Buscar CEP'}</span>
                       </button>
                     </div>
 
