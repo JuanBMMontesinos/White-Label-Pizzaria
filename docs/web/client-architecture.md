@@ -228,7 +228,23 @@ O gerenciamento de estado do carrinho adota arquitetura particionada por estabel
 - Consulta assíncrona ao **ViaCEP** com preenchimento automático de logradouro, bairro, cidade e estado ao digitar o 8º dígito.
 - Cálculo de frete dinâmico com regras de frete grátis para pedidos acima de R\$ 120,00.
 
-### 6.4 Geração de Pix EMV Compatível com BACEN
+### 6.4 Matriz de Modalidades de Pedido e Pagamento (Delivery vs. Retirada no Balcão)
+
+O fluxo de checkout ([apps/web-client/src/app/checkout/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/checkout/page.tsx)) opera sob uma matriz dinâmica de regras de negócio que vincula o **Tipo de Pedido** (`deliveryType`) às **Formas de Pagamento Permitidas** (`paymentMethod`):
+
+| Modalidade de Pedido (`deliveryType`) | Formas de Pagamento Habilitadas                                                                                     | Comportamento de Interface e Validação                                                                                                                                                                                                                                                                                                                      |
+| :------------------------------------ | :------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Entrega (`delivery`)**              | • Pix Instantâneo (Online)<br>• Cartão de Crédito Online (Tokenizado)<br>• Na Entrega (`cash` / `card_on_delivery`) | Exibe as 3 opções no grid de pagamento. Ao selecionar "Na Entrega", habilita o submenu presencial (Maquininha de Cartão levada pelo motoboy ou Dinheiro em Espécie com cálculo de troco). Exige endereço e CEP válidos.                                                                                                                                     |
+| **Retirar na Loja (`takeaway`)**      | • Pix Instantâneo (Online)<br>• Cartão de Crédito Online (Tokenizado)                                               | **Restrição Antifraude/Desperdício:** A opção presencial "Na Entrega" é estritamente ocultada da interface. O grid se autoajusta para 2 colunas e renderiza um aviso informativo contextual:<br>_“Para pedidos com retirada no balcão, o pagamento é realizado online (Pix ou Cartão) para agilizar e garantir o início imediato do preparo da sua pizza.”_ |
+
+#### Mecanismos de Blindagem e Consistência de Estado (Zero Glitch):
+
+1. **Fallback Automático via Efeito Reativo:** Se o consumidor estiver com a forma de pagamento presencial selecionada na aba Delivery e alternar para a aba "Retirar na Loja", um `useEffect` reverte imediatamente o estado `paymentMethod` para `'pix'`.
+2. **Validação Estrita de Formulário (`isPaymentValid`):** A flag de submissão do formulário verifica `deliveryType === 'delivery' || paymentMethod !== 'cash'`, impedindo qualquer tentativa de submeter pedidos takeaway com pagamento presencial.
+3. **Proteção no Handler de Submissão (`handleConfirmOrder`):** Na montagem da carga útil enviada para a API, qualquer tentativa anômala de submeter `cash` associado a `takeaway` é convertida com segurança para `'pix'`.
+4. **Alinhamento na Telemetria e Tracking ([apps/web-client/src/app/order/[id]/tracking/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/order/%5Bid%5D/tracking/page.tsx)):** A tela de rastreamento do pedido reflete terminologias coerentes com o contexto ("Pendente na Retirada" ou "Pago", sem referências a motoboy ou entrega residencial).
+
+### 6.5 Geração de Pix EMV Compatível com BACEN
 
 A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/order-service.ts) implementa a especificação completa de TLV (Tag-Length-Value) do Banco Central com checksum CRC16-CCITT:
 
@@ -244,7 +260,7 @@ A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizza
 
 O código gerado é renderizado simultaneamente como imagem QR Code via biblioteca `qrcode` e disponibilizado em campo de texto com botão de "Copiar Código Pix" com retorno tátil (_vibration_) e visual.
 
-### 6.5 Telemetria e Transição de Status em Tempo Real
+### 6.6 Telemetria e Transição de Status em Tempo Real
 
 Ao concluir o pagamento ou simular aprovação via webhook bancário:
 
@@ -256,6 +272,6 @@ Ao concluir o pagamento ou simular aprovação via webhook bancário:
    - **Etapa 3: A Caminho / Pronto** (Despachado com motoboy ou pronto para retirada)
    - **Etapa 4: Entregue** (Finalizado com sucesso)
 
-### 6.6 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
+### 6.7 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
 
 Na tela de rastreamento `/order/[id]/tracking`, o botão de suporte via WhatsApp resolve dinamicamente as informações do estabelecimento responsável pelo pedido (`tenant.business_name` e `tenant.phone`), gerando um link direto `https://wa.me/...` com mensagem pré-formatada referenciando o número do pedido em questão. Isso substitui textos estáticos genéricos por um canal oficial e personalizado de cada pizzaria parceira.

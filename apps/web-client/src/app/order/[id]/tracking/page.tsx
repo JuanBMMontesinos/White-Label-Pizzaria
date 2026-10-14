@@ -480,15 +480,23 @@ export default function OrderTrackingPage() {
                   : localOrder.paymentMethod === 'credit_card'
                     ? `Cartão de Crédito Online (${localOrder.cardBrand || 'Cartão'})`
                     : localOrder.paymentMethod === 'cash'
-                      ? 'Dinheiro na Entrega'
-                      : 'Cartão na Entrega'}
+                      ? localOrder.deliveryType === 'takeaway'
+                        ? 'Dinheiro no Balcão'
+                        : 'Dinheiro na Entrega'
+                      : localOrder.deliveryType === 'takeaway'
+                        ? 'Cartão no Balcão'
+                        : 'Cartão na Entrega'}
               </strong>
             </div>
 
             <div className="flex justify-between">
               <span>Status do Pagamento:</span>
               <span className="font-bold text-feedback-success uppercase">
-                {localOrder.paymentStatus === 'paid' ? 'Aprovado / Pago' : 'Pendente na Entrega'}
+                {localOrder.paymentStatus === 'paid'
+                  ? 'Aprovado / Pago'
+                  : localOrder.deliveryType === 'takeaway'
+                    ? 'Pendente na Retirada'
+                    : 'Pendente na Entrega'}
               </span>
             </div>
 

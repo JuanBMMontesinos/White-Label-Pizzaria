@@ -251,6 +251,14 @@ export default function CheckoutPage() {
     activeTenantSlug,
   ]);
 
+  // Se o cliente escolher "Retirar na Loja" (takeaway), o pagamento presencial ("cash") não é permitido.
+  // Reverte automaticamente a seleção para 'pix' (pagamento online).
+  useEffect(() => {
+    if (deliveryType === 'takeaway' && paymentMethod === 'cash') {
+      setPaymentMethod('pix');
+    }
+  }, [deliveryType, paymentMethod]);
+
   // Format phone number as (XX) XXXXX-XXXX
   const handlePhoneChange = (val: string) => {
     const raw = val.replace(/\D/g, '').slice(0, 11);
@@ -388,7 +396,10 @@ export default function CheckoutPage() {
       cardExpiry.length === 5 &&
       cardCvv.length >= 3);
 
-  const isFormValid = items.length > 0 && isCustomerValid && isAddressValid && isCardValid;
+  const isPaymentValid = deliveryType === 'delivery' || paymentMethod !== 'cash';
+
+  const isFormValid =
+    items.length > 0 && isCustomerValid && isAddressValid && isCardValid && isPaymentValid;
 
   // Submission
   const handleConfirmOrder = async (e: React.FormEvent) => {
@@ -433,7 +444,11 @@ export default function CheckoutPage() {
       // Determine final payment method code
       let finalPaymentMethod: PaymentMethodType = paymentMethod;
       if (paymentMethod === 'cash') {
-        finalPaymentMethod = deliveryPayType === 'cash' ? 'cash' : 'card_on_delivery';
+        if (deliveryType === 'takeaway') {
+          finalPaymentMethod = 'pix';
+        } else {
+          finalPaymentMethod = deliveryPayType === 'cash' ? 'cash' : 'card_on_delivery';
+        }
       }
 
       const order = await createOrder({
@@ -889,8 +904,12 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* 3 Main Payment Tabs */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Payment Methods Selection */}
+              <div
+                className={`grid grid-cols-1 ${
+                  deliveryType === 'takeaway' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+                } gap-3`}
+              >
                 {/* Pix (Recomendado) */}
                 <button
                   data-testid="payment-pix-btn"
@@ -933,25 +952,41 @@ export default function CheckoutPage() {
                   </p>
                 </button>
 
-                {/* Pagar na Entrega / Retirada */}
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cash')}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all ${
-                    paymentMethod === 'cash'
-                      ? 'border-primary bg-primary/10 shadow-brand-sm'
-                      : 'border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:border-primary/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-2xl">🛵</span>
-                    <span className="font-extrabold text-sm">Na Entrega</span>
-                  </div>
-                  <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark leading-tight">
-                    Pague ao receber (Maquininha ou Dinheiro).
-                  </p>
-                </button>
+                {/* Pagar na Entrega (Apenas para Delivery) */}
+                {deliveryType === 'delivery' && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('cash')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                      paymentMethod === 'cash'
+                        ? 'border-primary bg-primary/10 shadow-brand-sm'
+                        : 'border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:border-primary/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className="text-2xl">🛵</span>
+                      <span className="font-extrabold text-sm">Na Entrega</span>
+                    </div>
+                    <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark leading-tight">
+                      Pague ao receber (Maquininha ou Dinheiro).
+                    </p>
+                  </button>
+                )}
               </div>
+
+              {/* Informative banner for Takeaway orders */}
+              {deliveryType === 'takeaway' && (
+                <div className="p-3.5 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark flex items-center gap-2.5 text-xs text-text-sec-light dark:text-text-sec-dark animate-fade-in">
+                  <span className="material-symbols-outlined text-primary text-base flex-shrink-0">
+                    storefront
+                  </span>
+                  <span>
+                    Para pedidos com <strong>retirada no balcão</strong>, o pagamento é realizado
+                    online (Pix ou Cartão) para agilizar e garantir o início imediato do preparo da
+                    sua pizza.
+                  </span>
+                </div>
+              )}
 
               {/* Pix Details Notice */}
               {paymentMethod === 'pix' && (
@@ -1078,11 +1113,11 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Pay on Delivery Sub-options */}
-              {paymentMethod === 'cash' && (
+              {/* Pay on Delivery Sub-options (somente para delivery) */}
+              {paymentMethod === 'cash' && deliveryType === 'delivery' && (
                 <div className="p-5 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark space-y-4 animate-fade-in">
                   <span className="text-xs font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
-                    Como deseja pagar na entrega / retirada?
+                    Como deseja pagar na entrega?
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
