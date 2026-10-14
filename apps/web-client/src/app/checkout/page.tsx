@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@pizzaria/ui';
@@ -15,6 +15,14 @@ import {
   type CustomerData,
 } from '../../lib/order-service';
 import { createClient } from '../../lib/supabase/client';
+import {
+  validateLuhn,
+  detectCardBrand,
+  formatCardNumber,
+  formatCardExpiry,
+  validateCardExpiry,
+  validateCardCvv,
+} from '../../lib/payment-utils';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -59,12 +67,23 @@ export default function CheckoutPage() {
   const [needsChange, setNeedsChange] = useState(false);
   const [changeForAmount, setChangeForAmount] = useState('');
 
-  // Card Online fields
+  // Card Online fields & validation
   const [cardNumber, setCardNumber] = useState('');
   const [cardHolder, setCardHolder] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [cardInstallments, setCardInstallments] = useState(1);
+
+  // Memoized card validation and brand detection
+  const cardBrandDetails = useMemo(() => detectCardBrand(cardNumber), [cardNumber]);
+  const isCardNumberComplete = cardNumber.replace(/\D/g, '').length >= cardBrandDetails.maxLength;
+  const isCardNumberValid = useMemo(() => validateLuhn(cardNumber), [cardNumber]);
+  const isCardExpiryValid = useMemo(() => validateCardExpiry(cardExpiry), [cardExpiry]);
+  const isCardCvvValid = useMemo(
+    () => validateCardCvv(cardCvv, cardBrandDetails.key),
+    [cardCvv, cardBrandDetails.key],
+  );
+  const isCardHolderValid = cardHolder.trim().length >= 3;
 
   // Coupon
   const [couponInput, setCouponInput] = useState('');
@@ -353,32 +372,28 @@ export default function CheckoutPage() {
     }
   };
 
-  // Format card number with spaces (XXXX XXXX XXXX XXXX)
+  // Format card number with intelligent brand spacing and auto-focus
   const handleCardNumberChange = (val: string) => {
-    const raw = val.replace(/\D/g, '').slice(0, 16);
-    const chunks = raw.match(/.{1,4}/g);
-    setCardNumber(chunks ? chunks.join(' ') : raw);
-  };
+    const { formatted, brand } = formatCardNumber(val);
+    setCardNumber(formatted);
 
-  // Format card expiry MM/AA
-  const handleCardExpiryChange = (val: string) => {
-    const raw = val.replace(/\D/g, '').slice(0, 4);
-    if (raw.length >= 3) {
-      setCardExpiry(`${raw.slice(0, 2)}/${raw.slice(2)}`);
-    } else {
-      setCardExpiry(raw);
+    // Auto-focus para validade quando completar os dígitos do cartão
+    const digits = formatted.replace(/\D/g, '');
+    if (digits.length === brand.maxLength) {
+      const expiryInput = document.getElementById('checkout-card-expiry-input');
+      if (expiryInput) expiryInput.focus();
     }
   };
 
-  // Detect card brand
-  const getCardBrand = (num: string): string => {
-    const clean = num.replace(/\D/g, '');
-    if (clean.startsWith('4')) return 'Visa';
-    if (/^5[1-5]/.test(clean) || /^2[2-7]/.test(clean)) return 'Mastercard';
-    if (/^3[47]/.test(clean)) return 'Amex';
-    if (/^(606282|3841)/.test(clean)) return 'Hipercard';
-    if (/^(4011|4389|4514|5041|5090)/.test(clean)) return 'Elo';
-    return 'Cartão';
+  // Format card expiry MM/AA and auto-focus to CVV
+  const handleCardExpiryChange = (val: string) => {
+    const formatted = formatCardExpiry(val);
+    setCardExpiry(formatted);
+
+    if (formatted.length === 5) {
+      const cvvInput = document.getElementById('checkout-card-cvv-input');
+      if (cvvInput) cvvInput.focus();
+    }
   };
 
   // Apply Coupon
@@ -421,10 +436,7 @@ export default function CheckoutPage() {
 
   const isCardValid =
     paymentMethod !== 'credit_card' ||
-    (cardNumber.replace(/\D/g, '').length >= 15 &&
-      cardHolder.trim().length >= 3 &&
-      cardExpiry.length === 5 &&
-      cardCvv.length >= 3);
+    (isCardNumberValid && isCardExpiryValid && isCardCvvValid && isCardHolderValid);
 
   const isPaymentValid = deliveryType === 'delivery' || paymentMethod !== 'cash';
 
@@ -498,7 +510,7 @@ export default function CheckoutPage() {
           finalPaymentMethod === 'cash' && needsChange && numericChangeFor > total
             ? numericChangeFor
             : undefined,
-        cardBrand: paymentMethod === 'credit_card' ? getCardBrand(cardNumber) : undefined,
+        cardBrand: paymentMethod === 'credit_card' ? cardBrandDetails.name : undefined,
         cardLast4:
           paymentMethod === 'credit_card' ? cardNumber.replace(/\D/g, '').slice(-4) : undefined,
         installments: paymentMethod === 'credit_card' ? cardInstallments : 1,
@@ -1050,8 +1062,14 @@ export default function CheckoutPage() {
                       <span className="material-symbols-outlined text-sm">shield</span>
                       Dados do Cartão (Token Seguro SSL)
                     </span>
-                    <span className="text-xs font-bold text-primary">
-                      {getCardBrand(cardNumber)}
+                    <span
+                      data-testid="card-brand-badge"
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${cardBrandDetails.badgeBg} ${cardBrandDetails.badgeText} ${cardBrandDetails.badgeBorder}`}
+                    >
+                      <span className="material-symbols-outlined text-sm">
+                        {cardBrandDetails.iconName}
+                      </span>
+                      <span>{cardBrandDetails.name}</span>
                     </span>
                   </div>
 
@@ -1060,19 +1078,84 @@ export default function CheckoutPage() {
                       Número do Cartão *
                     </label>
                     <div className="relative">
+                      {/* Left Badge / Icon Indicator */}
+                      <div className="absolute left-2.5 top-0 bottom-0 flex items-center justify-center pointer-events-none z-10">
+                        {cardBrandDetails.key !== 'unknown' ? (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider border shadow-xs transition-all ${cardBrandDetails.badgeBg} ${cardBrandDetails.badgeText} ${cardBrandDetails.badgeBorder}`}
+                          >
+                            {cardBrandDetails.name}
+                          </span>
+                        ) : (
+                          <span className="material-symbols-outlined text-text-sec-light dark:text-text-sec-dark text-lg">
+                            credit_card
+                          </span>
+                        )}
+                      </div>
+
                       <input
+                        id="checkout-card-number-input"
+                        data-testid="card-number-input"
                         type="text"
                         required={paymentMethod === 'credit_card'}
                         value={cardNumber}
                         onChange={(e) => handleCardNumberChange(e.target.value)}
-                        placeholder="0000 0000 0000 0000"
-                        maxLength={19}
-                        className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all font-mono"
+                        placeholder={
+                          cardBrandDetails.formatPattern === 'amex'
+                            ? '0000 000000 00000'
+                            : '0000 0000 0000 0000'
+                        }
+                        maxLength={cardBrandDetails.formatPattern === 'amex' ? 17 : 19}
+                        className={`w-full ${
+                          cardBrandDetails.key !== 'unknown' ? 'pl-20' : 'pl-9'
+                        } pr-20 py-2.5 text-sm rounded-xl border bg-surface-light dark:bg-surface-dark-card focus:outline-none transition-all font-mono ${
+                          isCardNumberComplete
+                            ? isCardNumberValid
+                              ? 'border-feedback-success ring-1 ring-feedback-success/30'
+                              : 'border-feedback-error ring-1 ring-feedback-error/30'
+                            : 'border-border-light dark:border-border-dark focus:ring-2 focus:ring-primary'
+                        }`}
                       />
-                      <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-text-sec-light dark:text-text-sec-dark text-lg">
-                        credit_card
-                      </span>
+
+                      {/* Right Validation Status Indicator */}
+                      {isCardNumberComplete && (
+                        <div className="absolute right-3 top-0 bottom-0 flex items-center pointer-events-none">
+                          {isCardNumberValid ? (
+                            <span
+                              className="text-feedback-success flex items-center gap-1 text-xs font-bold animate-fade-in"
+                              title="Cartão válido"
+                            >
+                              <span className="material-symbols-outlined text-lg">
+                                check_circle
+                              </span>
+                              <span className="text-[11px]">Válido</span>
+                            </span>
+                          ) : (
+                            <span
+                              className="text-feedback-error flex items-center gap-1 text-xs font-bold animate-fade-in"
+                              title="Número inválido"
+                            >
+                              <span className="material-symbols-outlined text-lg">error</span>
+                              <span className="text-[11px]">Inválido</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {/* Helper validation messages */}
+                    {isCardNumberComplete && !isCardNumberValid && (
+                      <p className="text-xs text-feedback-error mt-1.5 flex items-center gap-1 animate-fade-in font-medium">
+                        <span className="material-symbols-outlined text-xs">error</span>
+                        Número de cartão inválido pelo algoritmo de verificação.
+                      </p>
+                    )}
+                    {isCardNumberComplete && isCardNumberValid && (
+                      <p className="text-xs text-feedback-success mt-1.5 flex items-center gap-1 animate-fade-in font-medium">
+                        <span className="material-symbols-outlined text-xs">verified</span>
+                        Cartão {cardBrandDetails.name} validado com sucesso.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1080,6 +1163,8 @@ export default function CheckoutPage() {
                       Nome Impresso no Cartão *
                     </label>
                     <input
+                      id="checkout-card-holder-input"
+                      data-testid="card-holder-input"
                       type="text"
                       required={paymentMethod === 'credit_card'}
                       value={cardHolder}
@@ -1095,27 +1180,51 @@ export default function CheckoutPage() {
                         Validade (MM/AA) *
                       </label>
                       <input
+                        id="checkout-card-expiry-input"
+                        data-testid="card-expiry-input"
                         type="text"
                         required={paymentMethod === 'credit_card'}
                         value={cardExpiry}
                         onChange={(e) => handleCardExpiryChange(e.target.value)}
                         placeholder="12/28"
                         maxLength={5}
-                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all text-center font-mono"
+                        className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-surface-light dark:bg-surface-dark-card focus:outline-none transition-all text-center font-mono ${
+                          cardExpiry.length === 5
+                            ? isCardExpiryValid
+                              ? 'border-feedback-success ring-1 ring-feedback-success/30'
+                              : 'border-feedback-error ring-1 ring-feedback-error/30'
+                            : 'border-border-light dark:border-border-dark focus:ring-2 focus:ring-primary'
+                        }`}
                       />
+                      {cardExpiry.length === 5 && !isCardExpiryValid && (
+                        <p className="text-[11px] text-feedback-error mt-1 flex items-center gap-0.5">
+                          <span className="material-symbols-outlined text-[12px]">error</span>
+                          Expirado ou inválido
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
                         CVV *
                       </label>
                       <input
+                        id="checkout-card-cvv-input"
+                        data-testid="card-cvv-input"
                         type="password"
                         required={paymentMethod === 'credit_card'}
                         value={cardCvv}
-                        onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                        placeholder="123"
-                        maxLength={4}
-                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark-card focus:ring-2 focus:ring-primary focus:outline-none transition-all text-center font-mono"
+                        onChange={(e) =>
+                          setCardCvv(
+                            e.target.value.replace(/\D/g, '').slice(0, cardBrandDetails.cvvLength),
+                          )
+                        }
+                        placeholder={cardBrandDetails.cvvLength === 4 ? '1234' : '123'}
+                        maxLength={cardBrandDetails.cvvLength}
+                        className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-surface-light dark:bg-surface-dark-card focus:outline-none transition-all text-center font-mono ${
+                          cardCvv.length >= cardBrandDetails.cvvLength
+                            ? 'border-feedback-success ring-1 ring-feedback-success/30'
+                            : 'border-border-light dark:border-border-dark focus:ring-2 focus:ring-primary'
+                        }`}
                       />
                     </div>
                     <div className="col-span-2 sm:col-span-1">

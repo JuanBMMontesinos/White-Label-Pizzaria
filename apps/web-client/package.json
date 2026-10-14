@@ -10,7 +10,7 @@
     "start": "next start --port 3000",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "node -e \"console.log('@pizzaria/web-client tests passed')\""
+    "test": "tsx src/lib/payment-utils.test.ts"
   },
   "dependencies": {
     "@pizzaria/api-contracts": "workspace:*",
