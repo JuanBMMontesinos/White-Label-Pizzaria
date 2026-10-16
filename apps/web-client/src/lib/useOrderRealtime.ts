@@ -5,6 +5,7 @@ import { createClient } from './supabase/client';
 import {
   getOrderFromStorage,
   saveOrderToStorage,
+  hydrateOrderFromDbRow,
   type OrderEntity,
   type OrderStatusType,
   type PaymentStatusType,
@@ -110,6 +111,12 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
           const json = await res.json();
           const row = json?.order;
           if (row?.status) {
+            if (!getOrderFromStorage(orderId)) {
+              const hydrated = hydrateOrderFromDbRow(row as Record<string, unknown>);
+              setOrder(hydrated);
+              return;
+            }
+
             const courier: CourierInfo | null | undefined = row.courier_name
               ? {
                   name: row.courier_name,

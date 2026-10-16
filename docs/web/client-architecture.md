@@ -268,7 +268,7 @@ O fluxo de checkout ([apps/web-client/src/app/checkout/page.tsx](file:///d:/IAPr
 3. **Proteção no Handler de Submissão (`handleConfirmOrder`):** Na montagem da carga útil enviada para a API, qualquer tentativa anômala de submeter `cash` associado a `takeaway` é convertida com segurança para `'pix'`.
 4. **Alinhamento na Telemetria e Tracking ([apps/web-client/src/app/order/[id]/tracking/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/order/%5Bid%5D/tracking/page.tsx)):** A tela de rastreamento do pedido reflete terminologias coerentes com o contexto ("Pendente na Retirada" ou "Pago", sem referências a motoboy ou entrega residencial).
 5. **Blindagem de Transição Pós-Submissão (`redirectingOrder` vs `clearCart`):** Ao concluir `createOrder(...)` em `handleConfirmOrder`, o estado `redirectingOrder` é registrado **antes** da chamada síncrona `clearCart(resolvedTenantSlug)`. Como o Zustand zera `items` sincronamente enquanto o `router.push(...)` do Next.js App Router realiza a transição de rota de forma assíncrona, a guarda `if (redirectingOrder || (isSubmitting && items.length === 0))` intercepta a re-renderização antes de `if (items.length === 0)`, exibindo uma tela dedicada de transição (_"Gerando seu QR Code Pix..."_ / _"Confirmando seu pedido..."_ com botão de fallback direto) e impedindo que o card de _"Seu carrinho está vazio"_ apareça após o clique em pagar.
-6. **Recuperação Automática de Pedido Pix Pendente ao Reabrir `/checkout`:** Caso o usuário recarregue ou reabra diretamente o link `/checkout` após o carrinho já ter sido esvaziado pela confirmação do pedido, o estado de carrinho vazio consulta `getLatestOrderId()` e `getOrderFromStorage()`. Se existir um pedido Pix recém-gerado com `status === 'pending_payment'` e dentro do prazo de validade (`pix.expiresAt`), a tela apresenta um card em destaque permitindo abrir diretamente o QR Code Pix daquele pedido (_"Abrir QR Code Pix do Pedido #..."_).
+6. **Recuperação Automática de Pedido Pendente ou em Andamento ao Reabrir `/checkout`:** Caso o usuário recarregue ou reabra diretamente o link `/checkout` após o carrinho já ter sido esvaziado pela confirmação do pedido, o estado de carrinho vazio consulta `getLatestOrderId(tenantId)` e `getOrderFromStorage()`. Se existir um pedido Pix com `status === 'pending_payment'`, a tela apresenta o botão _"Abrir QR Code Pix do Pedido #..."_; se o pedido já estiver em produção ou entrega (`confirmed`, `preparing`, `ready_for_pickup`, `in_transit`), exibe o botão _"Acompanhar Pedido #... ao Vivo"_.
 
 ### 6.5 Geração de Pix EMV Compatível com BACEN
 
@@ -292,12 +292,12 @@ Para garantir separação estrita de responsabilidades entre a vitrine do consum
 
 1. **Persistência Server-Side de Pedidos Guest (`/api/orders`):**
    - Implementada em [apps/web-client/src/app/api/orders/route.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/api/orders/route.ts) utilizando `SUPABASE_SERVICE_ROLE_KEY` no servidor Next.js.
-   - Permite que clientes em autoatendimento sem login prévio (_guest checkout_) gravem pedidos diretamente em `public.orders` com `order_number`, `status` (`pending_payment` para Pix ou `confirmed` para demais modalidades) e itens serializados para o KDS, contornando com segurança as restrições de RLS anônimo.
+   - Permite que clientes em autoatendimento sem login prévio (_guest checkout_) gravem pedidos diretamente em `public.orders` com `order_number`, `status` (`pending_payment` para Pix ou `confirmed` para demais modalidades), metadados completos de itens (`_orderItems`), payload Pix (`_pix`) e itens serializados para o KDS (`_kdsItems`), contornando com segurança as restrições de RLS anônimo.
 2. **Sincronização Híbrida Tripla (`useOrderRealtime`):**
    - O hook [useOrderRealtime.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/useOrderRealtime.ts) mantém a tela do cliente sincronizada em tempo real através de três canais complementares:
      - **Supabase Realtime Broadcast:** Escuta eventos `STATUS_CHANGED`, `PIX_PAID` e `COURIER_ASSIGNED` no canal `order:{orderId}:tracking`.
      - **Supabase Postgres Changes:** Escuta `UPDATE` diretamente na linha correspondente de `public.orders`.
-     - **Polling Leve via BFF (`GET /api/orders?id=...`):** Verifica alterações de `status`, `payment_status` e dados do entregador a cada 2 segundos e sincroniza imediatamente o `localStorage` do cliente (`saveOrderToStorage`).
+     - **Polling Leve via BFF (`GET /api/orders?id=...`):** Verifica alterações de `status`, `payment_status` e dados do entregador a cada 2 segundos e sincroniza imediatamente o `localStorage` do cliente (`saveOrderToStorage`). Caso o `localStorage` esteja vazio (ex.: cliente abriu o link em outro navegador), reconstrói automaticamente o pedido via `hydrateOrderFromDbRow`.
 3. **Transição Automática da Tela Pix para o Rastreamento:**
    - Assim que o operador da pizzaria confirma o pagamento Pix no **KDS** (`/kds`) ou no **Caixa** (`/caixa`) — ou quando o webhook bancário liquida a cobrança —, a tela `/order/[id]/payment` do cliente detecta `paymentStatus = 'paid'` / `status = 'confirmed'`, exibe o banner de aprovação e redireciona automaticamente o consumidor para `/order/[id]/tracking`.
 4. **Etapas da Timeline no Rastreamento ao Vivo:**
@@ -306,6 +306,21 @@ Para garantir separação estrita de responsabilidades entre a vitrine do consum
    - **Etapa 3: A Caminho / Pronto** (Pedido pronto ou despachado com dados do entregador/veículo)
    - **Etapa 4: Entregue** (Operador confirmou a entrega final no KDS)
 
-### 6.7 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
+### 6.7 Recuperação de QR Code Pix e Rastreamento quando o Cliente Fecha a Janela (Fluxo WhatsApp Sem Login)
+
+Como as compras realizadas pelo link do WhatsApp ocorrem sem criação de conta ou senha (_guest checkout_), a vitrine ([StorefrontClient.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/StorefrontClient.tsx)) e o BFF ([/api/orders](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/api/orders/route.ts)) contam com três mecanismos integrados para que o cliente nunca perca o acesso ao QR Code Pix ou ao rastreamento caso feche a aba do navegador:
+
+1. **Barra Automática de Pedido em Andamento no Topo do Cardápio (`data-testid="active-order-recovery-banner"`):**
+   - Ao clicar novamente no link do cardápio no WhatsApp (`/?tenant=...`), o componente `StorefrontClient` verifica automaticamente `getLatestOrderForTenant(tenant.id)` (ou consulta o telefone salvo em `pizzaria_customer_profile_${slug}`) e sincroniza o status em tempo real com `GET /api/orders`:
+     - Se o pedido estiver com **`status === 'pending_payment'`**, exibe uma barra âmbar em destaque logo abaixo do cabeçalho com o botão **"📱 Abrir QR Code Pix"** (`data-testid="recover-pix-qrcode-btn"`), levando de volta a `/order/[id]/payment`.
+     - Se o pedido estiver em andamento (**`received`**, **`confirmed`**, **`preparing`**, **`ready_for_pickup`**, **`in_transit`**), exibe uma barra verde com o status atualizado ao vivo e o botão **"🛵 Acompanhar Pedido ao Vivo"** (`data-testid="recover-order-tracking-btn"`), levando a `/order/[id]/tracking`.
+2. **Botão e Modal `"📦 Acompanhar Pedido"` por WhatsApp/Telefone ou Nº do Pedido (`data-testid="open-order-lookup-btn"`):**
+   - Disponível permanentemente no cabeçalho da vitrine (ao lado do botão do Carrinho).
+   - Caso o cliente tenha trocado de navegador/celular ou o WebView do WhatsApp tenha limpado o `localStorage`, basta digitar o **número de WhatsApp/Telefone** informado na compra (ex: `(11) 98765-4321`) ou o **número do pedido** (ex: `#1045`).
+   - A função `lookupCustomerOrders` consulta `GET /api/orders?tenantId=...&phone=...&orderNumber=...`, reconstrói o pedido completo a partir do banco de dados via `hydrateOrderFromDbRow` (incluindo QR Code Pix, Copia-e-Cola, itens e endereço) e permite abrir imediatamente o QR Code Pix ou o Rastreamento ao Vivo.
+3. **Hidratação Server-Side Transparente (`hydrateOrderFromDbRow`):**
+   - Mesmo que o cliente abra diretamente `/order/[id]/payment` ou `/order/[id]/tracking` em um dispositivo sem `localStorage` prévio, o hook `useOrderRealtime` hidrata todos os dados do pedido diretamente da resposta do endpoint `/api/orders?id=...`.
+
+### 6.8 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
 
 Na tela de rastreamento `/order/[id]/tracking`, o botão de suporte via WhatsApp resolve dinamicamente as informações do estabelecimento responsável pelo pedido (`tenant.business_name` e `tenant.phone`), gerando um link direto `https://wa.me/...` com mensagem pré-formatada referenciando o número do pedido em questão. Isso substitui textos estáticos genéricos por um canal oficial e personalizado de cada pizzaria parceira.

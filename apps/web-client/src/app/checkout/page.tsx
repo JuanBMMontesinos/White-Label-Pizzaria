@@ -597,13 +597,18 @@ export default function CheckoutPage() {
   }
 
   if (items.length === 0) {
-    const latestOrderId = getLatestOrderId();
+    const latestOrderId = getLatestOrderId(tenantDetails.id);
     const latestOrder = latestOrderId ? getOrderFromStorage(latestOrderId) : null;
     const hasPendingPixOrder =
       latestOrder &&
       latestOrder.paymentMethod === 'pix' &&
       latestOrder.status === 'pending_payment' &&
       (!latestOrder.pix?.expiresAt || new Date(latestOrder.pix.expiresAt).getTime() > Date.now());
+    const hasActiveTrackingOrder =
+      latestOrder &&
+      !hasPendingPixOrder &&
+      latestOrder.status !== 'canceled' &&
+      latestOrder.status !== 'completed';
 
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background-light dark:bg-background-dark font-body">
@@ -623,7 +628,7 @@ export default function CheckoutPage() {
             <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-left space-y-3">
               <div className="text-xs">
                 <strong className="text-primary font-bold block">
-                  Pedido {latestOrder.orderNumber} aguardando pagamento Pix
+                  ⏳ Pedido {latestOrder.orderNumber} aguardando pagamento Pix
                 </strong>
                 <span className="text-text-sec-light dark:text-text-sec-dark">
                   Total: R$ {latestOrder.total.toFixed(2).replace('.', ',')}
@@ -640,12 +645,33 @@ export default function CheckoutPage() {
             </div>
           )}
 
+          {hasActiveTrackingOrder && latestOrder && (
+            <div className="p-4 rounded-2xl bg-feedback-success/10 border border-feedback-success/30 text-left space-y-3">
+              <div className="text-xs">
+                <strong className="text-feedback-success font-bold block">
+                  🍕 Pedido {latestOrder.orderNumber} em andamento
+                </strong>
+                <span className="text-text-sec-light dark:text-text-sec-dark">
+                  Total: R$ {latestOrder.total.toFixed(2).replace('.', ',')}
+                </span>
+              </div>
+              <Link
+                href={`/order/${latestOrder.id}/tracking?tenant=${tenantDetails.slug || activeTenantSlug}`}
+                className="block"
+              >
+                <Button variant="primary" size="md" className="w-full shadow-brand font-bold">
+                  Acompanhar Pedido {latestOrder.orderNumber} ao Vivo →
+                </Button>
+              </Link>
+            </div>
+          )}
+
           <Link
             href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}
             className="block"
           >
             <Button
-              variant={hasPendingPixOrder ? 'secondary' : 'primary'}
+              variant={hasPendingPixOrder || hasActiveTrackingOrder ? 'secondary' : 'primary'}
               size="lg"
               className="w-full shadow-brand font-bold"
             >

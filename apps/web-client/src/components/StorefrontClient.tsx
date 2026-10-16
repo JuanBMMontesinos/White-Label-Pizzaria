@@ -1,15 +1,48 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Button, Badge } from '@pizzaria/ui';
 import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
 import { PizzaBuilderModal } from './PizzaBuilderModal';
 import { CartDrawer } from './CartDrawer';
 import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
+import {
+  getLatestOrderForTenant,
+  hydrateOrderFromDbRow,
+  lookupCustomerOrders,
+  type OrderEntity,
+} from '../lib/order-service';
 
 export interface StorefrontClientProps {
   catalog: CatalogData;
+}
+
+function getOrderStatusBadgeLabel(status: OrderEntity['status']): {
+  label: string;
+  icon: string;
+} {
+  switch (status) {
+    case 'pending_payment':
+      return { label: 'Aguardando Pagamento Pix', icon: '⏳' };
+    case 'received':
+    case 'confirmed':
+      return { label: 'Pedido Confirmado', icon: '✅' };
+    case 'preparing':
+      return { label: 'Em Preparo no Forno', icon: '🔥' };
+    case 'ready_for_pickup':
+      return { label: 'Pronto na Expedição', icon: '🍕' };
+    case 'in_transit':
+      return { label: 'Saiu para Entrega', icon: '🛵' };
+    case 'delivered':
+    case 'completed':
+      return { label: 'Pedido Entregue', icon: '🎉' };
+    case 'canceled':
+      return { label: 'Pedido Cancelado', icon: '✕' };
+    default:
+      return { label: 'Em Andamento', icon: '🍕' };
+  }
 }
 
 export function StorefrontClient({ catalog }: StorefrontClientProps) {
@@ -29,6 +62,93 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   // Modal State for Pizza Builder
   const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
   const [initialFlavorForBuilder, setInitialFlavorForBuilder] = useState<PizzaFlavor | null>(null);
+
+  // Guest / WhatsApp Order Recovery State (No Login Required)
+  const [activeOrder, setActiveOrder] = useState<OrderEntity | null>(null);
+  const [isOrderLookupOpen, setIsOrderLookupOpen] = useState<boolean>(false);
+  const [lookupInput, setLookupInput] = useState<string>('');
+  const [lookupResults, setLookupResults] = useState<OrderEntity[]>([]);
+  const [isSearchingOrders, setIsSearchingOrders] = useState<boolean>(false);
+  const [hasSearchedOrders, setHasSearchedOrders] = useState<boolean>(false);
+
+  const syncActiveOrder = useCallback(async () => {
+    if (typeof window === 'undefined' || !tenant?.id) return;
+
+    // 1. Check local storage for the latest order on this device
+    const localLatest = getLatestOrderForTenant(tenant.id);
+    if (localLatest) {
+      setActiveOrder(localLatest);
+      try {
+        const res = await fetch(`/api/orders?id=${encodeURIComponent(localLatest.id)}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.order) {
+            const refreshed = hydrateOrderFromDbRow(json.order as Record<string, unknown>);
+            setActiveOrder(refreshed);
+            return;
+          }
+        }
+      } catch {
+        // Keep localLatest
+      }
+      return;
+    }
+
+    // 2. Fallback: if customer previously saved their phone in checkout for this tenant, auto-check active orders
+    const cleanSlug = (tenant.slug || 'bella-napoli').trim().toLowerCase();
+    try {
+      const savedProfileRaw = localStorage.getItem(`pizzaria_customer_profile_${cleanSlug}`);
+      if (savedProfileRaw) {
+        const profile = JSON.parse(savedProfileRaw) as { phone?: string };
+        if (profile?.phone && profile.phone.replace(/\D/g, '').length >= 10) {
+          setLookupInput((prev) => prev || profile.phone || '');
+          const remoteOrders = await lookupCustomerOrders({
+            tenantId: tenant.id,
+            phone: profile.phone,
+          });
+          if (remoteOrders.length > 0) {
+            setActiveOrder(remoteOrders[0]!);
+          }
+        }
+      }
+    } catch {
+      // Ignore storage parse error
+    }
+  }, [tenant.id, tenant.slug]);
+
+  useEffect(() => {
+    void syncActiveOrder();
+    const interval = setInterval(() => {
+      void syncActiveOrder();
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [syncActiveOrder]);
+
+  const handleLookupOrders = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = lookupInput.trim();
+    if (!trimmed) return;
+
+    setIsSearchingOrders(true);
+    setHasSearchedOrders(true);
+    try {
+      const digitsOnly = trimmed.replace(/\D/g, '');
+      const isOrderNum = trimmed.startsWith('#') || digitsOnly.length <= 6;
+      const results = await lookupCustomerOrders({
+        tenantId: tenant.id,
+        phone: !isOrderNum ? trimmed : undefined,
+        orderNumber: isOrderNum ? trimmed : undefined,
+      });
+      setLookupResults(results);
+      if (results.length > 0) {
+        setActiveOrder(results[0]!);
+      }
+    } finally {
+      setIsSearchingOrders(false);
+    }
+  };
 
   // Debounce search effect (250ms)
   useEffect(() => {
@@ -168,14 +288,30 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             </div>
           </div>
 
-          {/* Header Right Actions: Quick Pizza Builder & Cart Button */}
-          <div className="flex items-center gap-2.5 flex-shrink-0">
+          {/* Header Right Actions: Quick Pizza Builder, Order Recovery & Cart Button */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
             <button
               onClick={() => handleOpenPizzaBuilder()}
-              className="hidden md:flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary font-bold text-sm transition-all"
+              className="hidden lg:flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary font-bold text-sm transition-all"
             >
               <span className="text-lg">🍕</span>
               <span>Montar Pizza Fracionada</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="open-order-lookup-btn"
+              onClick={() => setIsOrderLookupOpen(true)}
+              className="relative flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card hover:border-primary/60 text-text-main-light dark:text-text-main-dark font-bold text-xs sm:text-sm transition-all cursor-pointer"
+              aria-label="Acompanhar pedido ou ver QR Code Pix"
+            >
+              <span className="material-symbols-outlined text-lg text-primary">receipt_long</span>
+              <span className="hidden sm:inline">Acompanhar Pedido</span>
+              {activeOrder &&
+                activeOrder.status !== 'canceled' &&
+                activeOrder.status !== 'completed' && (
+                  <span className="w-2 h-2 rounded-full bg-feedback-success animate-pulse" />
+                )}
             </button>
 
             <button
@@ -194,6 +330,69 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
           </div>
         </div>
       </header>
+
+      {/* 1.5 ACTIVE ORDER / PENDING PIX AUTO-RECOVERY BANNER (WHATSAPP GUEST FLOW) */}
+      {isHydrated &&
+        activeOrder &&
+        activeOrder.status !== 'canceled' &&
+        activeOrder.status !== 'completed' && (
+          <div
+            data-testid="active-order-recovery-banner"
+            className={`border-b transition-all ${
+              activeOrder.status === 'pending_payment'
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-950 dark:text-amber-100'
+                : 'bg-feedback-success/15 border-feedback-success/40 text-text-main-light dark:text-white'
+            }`}
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl shrink-0">
+                  {getOrderStatusBadgeLabel(activeOrder.status).icon}
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs sm:text-sm font-black px-2 py-0.5 rounded-md bg-black/10 dark:bg-white/10">
+                      Pedido {activeOrder.orderNumber}
+                    </span>
+                    <span className="text-xs sm:text-sm font-extrabold">
+                      {getOrderStatusBadgeLabel(activeOrder.status).label}
+                    </span>
+                    <span className="text-xs font-mono font-bold opacity-80">
+                      • R$ {activeOrder.total.toFixed(2).replace('.', ',')}
+                    </span>
+                  </div>
+                  <p className="text-xs opacity-80 mt-0.5">
+                    {activeOrder.status === 'pending_payment'
+                      ? 'Fechou a tela sem querer? Reabra o QR Code ou código Pix Copia-e-Cola abaixo.'
+                      : 'Acompanhe em tempo real o preparo e a entrega da sua pizza sem precisar de senha.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {activeOrder.status === 'pending_payment' ? (
+                  <Link
+                    href={`/order/${activeOrder.id}/payment?tenant=${tenant.slug}`}
+                    data-testid="recover-pix-qrcode-btn"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 text-xs sm:text-sm shadow-sm transition-all"
+                  >
+                    <span className="material-symbols-outlined text-base">qr_code_2</span>
+                    Abrir QR Code Pix
+                  </Link>
+                ) : (
+                  <Link
+                    href={`/order/${activeOrder.id}/tracking?tenant=${tenant.slug}`}
+                    data-testid="recover-order-tracking-btn"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-feedback-success hover:opacity-95 text-white font-black px-4 py-2 text-xs sm:text-sm shadow-sm transition-all"
+                  >
+                    <span className="material-symbols-outlined text-base">local_shipping</span>
+                    Acompanhar Pedido ao Vivo
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* 2. HERO BANNER SECTION */}
       <section className="relative overflow-hidden bg-surface-dark text-white border-b border-border-dark">
@@ -429,6 +628,145 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
 
       {/* 7. CART DRAWER */}
       <CartDrawer deliveryFeeBase={tenant.deliveryFeeBase} />
+
+      {/* 7.5 WHATSAPP GUEST ORDER LOOKUP MODAL (NO LOGIN REQUIRED) */}
+      {isOrderLookupOpen && (
+        <div
+          data-testid="order-lookup-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark p-6 shadow-2xl space-y-5 animate-scale-in">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black font-display text-text-main-light dark:text-text-main-dark flex items-center gap-2">
+                  <span>📦</span> Acompanhar Pedido / QR Code Pix
+                </h3>
+                <p className="text-xs text-text-sec-light dark:text-text-sec-dark mt-1">
+                  Fechou a página sem querer? Acesse seu QR Code Pix ou rastreamento em tempo real
+                  usando apenas seu WhatsApp ou número do pedido.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsOrderLookupOpen(false)}
+                className="p-1.5 rounded-xl text-text-sec-light hover:text-text-main-light"
+                aria-label="Fechar busca de pedido"
+              >
+                ✕
+              </button>
+            </div>
+
+            {activeOrder && (
+              <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-primary">
+                    Último Pedido neste Aparelho
+                  </span>
+                  <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-primary/15 text-primary">
+                    {activeOrder.orderNumber}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold">
+                    {getOrderStatusBadgeLabel(activeOrder.status).icon}{' '}
+                    {getOrderStatusBadgeLabel(activeOrder.status).label}
+                  </span>
+                  <span className="font-mono font-bold">
+                    R$ {activeOrder.total.toFixed(2).replace('.', ',')}
+                  </span>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  {activeOrder.status === 'pending_payment' ? (
+                    <Link
+                      href={`/order/${activeOrder.id}/payment?tenant=${tenant.slug}`}
+                      className="w-full text-center rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 text-xs shadow-sm transition-all"
+                    >
+                      📱 Abrir QR Code Pix ({activeOrder.orderNumber})
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/order/${activeOrder.id}/tracking?tenant=${tenant.slug}`}
+                      className="w-full text-center rounded-xl bg-primary hover:bg-primary-dark text-white font-black py-2.5 text-xs shadow-sm transition-all"
+                    >
+                      🛵 Ver Rastreamento ao Vivo ({activeOrder.orderNumber})
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleLookupOrders} className="space-y-3">
+              <label className="block text-xs font-bold text-text-sec-light dark:text-text-sec-dark">
+                Buscar por WhatsApp / Telefone ou Nº do Pedido (ex: #1045)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  data-testid="order-lookup-input"
+                  value={lookupInput}
+                  onChange={(e) => setLookupInput(e.target.value)}
+                  placeholder="Ex: (11) 98765-4321 ou #1045"
+                  className="flex-1 rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={isSearchingOrders || !lookupInput.trim()}
+                >
+                  {isSearchingOrders ? 'Buscando...' : 'Buscar'}
+                </Button>
+              </div>
+            </form>
+
+            {hasSearchedOrders && (
+              <div className="space-y-2 max-h-60 overflow-y-auto pt-1">
+                {lookupResults.length === 0 ? (
+                  <p className="text-xs text-center text-text-sec-light dark:text-text-sec-dark py-3">
+                    Nenhum pedido encontrado para &ldquo;{lookupInput}&rdquo;. Verifique o telefone
+                    ou número informado.
+                  </p>
+                ) : (
+                  lookupResults.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-border-light dark:border-border-dark p-3.5 bg-surface-light-subtle dark:bg-surface-dark"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-black">{ord.orderNumber}</span>
+                          <span className="text-xs font-bold text-primary">
+                            {getOrderStatusBadgeLabel(ord.status).icon}{' '}
+                            {getOrderStatusBadgeLabel(ord.status).label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark mt-0.5">
+                          {ord.customer.name} • R$ {ord.total.toFixed(2).replace('.', ',')}
+                        </p>
+                      </div>
+                      {ord.status === 'pending_payment' ? (
+                        <Link
+                          href={`/order/${ord.id}/payment?tenant=${tenant.slug}`}
+                          className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3 py-2 text-xs transition-all"
+                        >
+                          QR Code Pix
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/order/${ord.id}/tracking?tenant=${tenant.slug}`}
+                          className="shrink-0 rounded-xl bg-primary hover:bg-primary-dark text-white font-black px-3 py-2 text-xs transition-all"
+                        >
+                          Rastrear
+                        </Link>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 8. FOOTER */}
       <footer className="mt-auto border-t border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card py-8 text-center text-xs text-text-sec-light dark:text-text-sec-dark space-y-2">

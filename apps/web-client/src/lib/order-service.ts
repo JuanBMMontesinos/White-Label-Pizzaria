@@ -260,6 +260,9 @@ export function saveOrderToStorage(order: OrderEntity): void {
   try {
     localStorage.setItem(`${ORDERS_STORAGE_KEY_PREFIX}${order.id}`, JSON.stringify(order));
     localStorage.setItem(LATEST_ORDER_ID_KEY, order.id);
+    if (order.tenantId) {
+      localStorage.setItem(`${LATEST_ORDER_ID_KEY}_${order.tenantId}`, order.id);
+    }
     // Dispatch custom event for same-tab and cross-tab listeners
     window.dispatchEvent(
       new CustomEvent('pizzaria:order_updated', {
@@ -282,9 +285,161 @@ export function getOrderFromStorage(orderId: string): OrderEntity | null {
   }
 }
 
-export function getLatestOrderId(): string | null {
+export function getLatestOrderId(tenantId?: string): string | null {
   if (typeof window === 'undefined') return null;
+  if (tenantId) {
+    const tenantOrderId = localStorage.getItem(`${LATEST_ORDER_ID_KEY}_${tenantId}`);
+    if (tenantOrderId) return tenantOrderId;
+  }
   return localStorage.getItem(LATEST_ORDER_ID_KEY);
+}
+
+export function getLatestOrderForTenant(tenantId?: string): OrderEntity | null {
+  if (typeof window === 'undefined') return null;
+  const candidateId = getLatestOrderId(tenantId);
+  if (!candidateId) return null;
+  const order = getOrderFromStorage(candidateId);
+  if (!order) return null;
+  if (tenantId && order.tenantId && order.tenantId !== tenantId) {
+    return null;
+  }
+  return order;
+}
+
+/**
+ * Reconstructs or merges a full OrderEntity from a database row returned by /api/orders
+ * (used when the customer reopens the link on WhatsApp, another browser, or after clearing cache).
+ */
+export function hydrateOrderFromDbRow(row: Record<string, unknown>): OrderEntity {
+  const id = String(row.id || '');
+  const existing = id ? getOrderFromStorage(id) : null;
+  const addrJson =
+    row.delivery_address_json && typeof row.delivery_address_json === 'object'
+      ? (row.delivery_address_json as Record<string, unknown>)
+      : {};
+
+  const status = (row.status as OrderStatusType) || existing?.status || 'received';
+  const paymentMethod =
+    (row.payment_method as PaymentMethodType) || existing?.paymentMethod || 'pix';
+  const impliedPaid =
+    paymentMethod === 'pix' &&
+    (status === 'confirmed' ||
+      status === 'preparing' ||
+      status === 'ready_for_pickup' ||
+      status === 'in_transit' ||
+      status === 'delivered');
+
+  const paymentStatus: PaymentStatusType =
+    (row.payment_status as PaymentStatusType) ||
+    (impliedPaid ? 'paid' : existing?.paymentStatus || 'pending');
+
+  const courier: CourierInfo | null = row.courier_name
+    ? {
+        name: String(row.courier_name),
+        phone: row.courier_phone ? String(row.courier_phone) : undefined,
+        vehicle: row.courier_vehicle ? String(row.courier_vehicle) : undefined,
+      }
+    : existing?.courier || null;
+
+  const deliveryType: DeliveryType =
+    addrJson._deliveryType === 'takeaway' ? 'takeaway' : existing?.deliveryType || 'delivery';
+
+  const deliveryAddress: DeliveryAddress | undefined =
+    deliveryType === 'delivery' && typeof addrJson.street === 'string'
+      ? {
+          cep: String(addrJson.cep || addrJson.postalCode || ''),
+          street: String(addrJson.street || ''),
+          number: String(addrJson.number || ''),
+          neighborhood: String(addrJson.neighborhood || ''),
+          city: String(addrJson.city || 'São Paulo'),
+          state: String(addrJson.state || 'SP'),
+          complement: addrJson.complement ? String(addrJson.complement) : undefined,
+          referencePoint: addrJson.referencePoint ? String(addrJson.referencePoint) : undefined,
+        }
+      : existing?.deliveryAddress;
+
+  const items: OrderItemRecord[] = Array.isArray(addrJson._orderItems)
+    ? (addrJson._orderItems as OrderItemRecord[])
+    : existing?.items || [];
+
+  const pixData =
+    addrJson._pix && typeof addrJson._pix === 'object'
+      ? (addrJson._pix as OrderEntity['pix'])
+      : existing?.pix;
+
+  const total = typeof row.total_amount === 'number' ? row.total_amount : existing?.total || 0;
+  const deliveryFee =
+    typeof row.delivery_fee === 'number' ? row.delivery_fee : existing?.deliveryFee || 0;
+  const subtotal =
+    typeof addrJson._subtotal === 'number'
+      ? addrJson._subtotal
+      : existing?.subtotal || Math.max(0, total - deliveryFee);
+
+  const hydrated: OrderEntity = {
+    id,
+    orderNumber: String(
+      row.order_number || existing?.orderNumber || `#${id.slice(0, 4).toUpperCase()}`,
+    ),
+    tenantId: String(row.tenant_id || existing?.tenantId || '11111111-1111-1111-1111-111111111111'),
+    tenantName: String(addrJson._tenantName || existing?.tenantName || 'Pizzaria Artesanal'),
+    customer: {
+      name: String(row.customer_name || existing?.customer?.name || 'Cliente'),
+      phone: String(row.customer_phone || existing?.customer?.phone || ''),
+      email: existing?.customer?.email,
+    },
+    deliveryType,
+    deliveryAddress,
+    items,
+    subtotal,
+    deliveryFee,
+    discount: typeof addrJson._discount === 'number' ? addrJson._discount : existing?.discount || 0,
+    total,
+    paymentMethod,
+    paymentStatus,
+    status,
+    customerNotes: row.customer_notes ? String(row.customer_notes) : existing?.customerNotes,
+    estimatedDeliveryMinutes:
+      typeof row.estimated_delivery_minutes === 'number'
+        ? row.estimated_delivery_minutes
+        : existing?.estimatedDeliveryMinutes || 40,
+    estimatedDeliveryAt: String(
+      row.estimated_delivery_at || existing?.estimatedDeliveryAt || new Date().toISOString(),
+    ),
+    courier,
+    pix: pixData,
+    createdAt: String(row.created_at || existing?.createdAt || new Date().toISOString()),
+    updatedAt: String(row.updated_at || existing?.updatedAt || new Date().toISOString()),
+  };
+
+  saveOrderToStorage(hydrated);
+  return hydrated;
+}
+
+/**
+ * Looks up customer orders by WhatsApp/Phone or Order Number (#1234) without requiring login.
+ */
+export async function lookupCustomerOrders(params: {
+  tenantId?: string;
+  phone?: string;
+  orderNumber?: string;
+}): Promise<OrderEntity[]> {
+  if (typeof window === 'undefined') return [];
+  const search = new URLSearchParams();
+  if (params.tenantId) search.set('tenantId', params.tenantId);
+  if (params.phone) search.set('phone', params.phone);
+  if (params.orderNumber) search.set('orderNumber', params.orderNumber);
+
+  try {
+    const res = await fetch(`/api/orders?${search.toString()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const rows = Array.isArray(json?.orders) ? (json.orders as Record<string, unknown>[]) : [];
+    return rows.map((r) => hydrateOrderFromDbRow(r));
+  } catch {
+    return [];
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -413,6 +568,11 @@ export async function createOrder(params: CreateOrderParams): Promise<OrderEntit
   const dbAddress: Json = {
     ...(params.deliveryAddress ? (params.deliveryAddress as unknown as Record<string, Json>) : {}),
     _deliveryType: params.deliveryType,
+    _tenantName: orderEntity.tenantName,
+    _subtotal: params.subtotal,
+    _discount: params.discount || 0,
+    _orderItems: orderItems as unknown as Json,
+    _pix: (pixData || null) as unknown as Json,
     _kdsItems: kdsPayload.items as unknown as Json,
   };
 
