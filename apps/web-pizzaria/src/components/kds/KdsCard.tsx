@@ -9,6 +9,7 @@ interface KdsCardProps {
   order: KdsOrder;
   stage: KdsStage;
   onAdvance: (order: KdsOrder) => void;
+  onApprovePix?: (order: KdsOrder) => void;
   onRollback?: (order: KdsOrder) => void;
   onPrint: (order: KdsOrder) => void;
   isProcessing?: boolean;
@@ -18,11 +19,18 @@ export function KdsCard({
   order,
   stage,
   onAdvance,
+  onApprovePix,
   onRollback,
   onPrint,
   isProcessing = false,
 }: KdsCardProps) {
   const [showAddressDetails, setShowAddressDetails] = useState(false);
+
+  const isPendingPix =
+    order.status === 'pending_payment' ||
+    (order.paymentMethod === 'pix' && order.paymentStatus === 'pending');
+
+  const isInTransit = order.status === 'in_transit';
 
   // Button labels and colors tailored for each stage
   let actionButtonLabel = '';
@@ -36,8 +44,13 @@ export function KdsCard({
     actionButtonLabel = '✅ Marcar como Pronto';
     actionButtonClass =
       'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98] text-white shadow-lg shadow-emerald-600/20';
+  } else if (isInTransit) {
+    actionButtonLabel = '🎉 Confirmar Entrega';
+    actionButtonClass =
+      'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 active:scale-[0.98] text-white shadow-lg shadow-emerald-500/20';
   } else {
-    actionButtonLabel = '🛵 Despachar Pedido';
+    actionButtonLabel =
+      order.deliveryType === 'takeaway' ? '🏪 Notificar Balcão' : '🛵 Despachar c/ Motoboy';
     actionButtonClass =
       'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.98] text-white shadow-lg shadow-blue-600/20';
   }
@@ -46,6 +59,8 @@ export function KdsCard({
   let cardBorder = 'border-slate-800 bg-slate-900/95';
   if (order.priority) {
     cardBorder = 'border-amber-500/80 bg-slate-900 ring-2 ring-amber-500/30';
+  } else if (isPendingPix) {
+    cardBorder = 'border-amber-400/70 bg-slate-900/95 ring-1 ring-amber-400/30';
   } else if (stage === 'new') {
     cardBorder = 'border-amber-500/40 bg-slate-900/95 hover:border-amber-500/60';
   } else if (stage === 'preparing') {
@@ -64,7 +79,7 @@ export function KdsCard({
       <div>
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-800/80">
           <div className="flex flex-col">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <span className="text-2xl font-black font-mono tracking-tight text-white">
                 {order.orderNumber}
               </span>
@@ -73,10 +88,27 @@ export function KdsCard({
                   ⚡ URGENTE
                 </span>
               )}
+              {isPendingPix && (
+                <span
+                  data-testid="kds-badge-pending-pix"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/60 px-2 py-0.5 text-[11px] font-extrabold text-amber-300 animate-pulse"
+                >
+                  ⏳ AGUARDANDO PIX
+                </span>
+              )}
+              {!isPendingPix &&
+                (order.paymentMethod === 'pix' || order.paymentStatus === 'paid') && (
+                  <span
+                    data-testid="kds-badge-paid-pix"
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-500/50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300"
+                  >
+                    ✅ PIX PAGO
+                  </span>
+                )}
             </div>
 
             {/* Delivery / Takeaway indicator */}
-            <div className="mt-1 flex items-center gap-2 text-xs">
+            <div className="mt-1 flex items-center flex-wrap gap-2 text-xs">
               {order.deliveryType === 'delivery' ? (
                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-950/70 border border-blue-600/40 px-2 py-0.5 font-bold text-blue-300">
                   🛵 Delivery
@@ -90,6 +122,12 @@ export function KdsCard({
               {order.customerName && (
                 <span className="font-semibold text-slate-300 truncate max-w-[130px]">
                   {order.customerName}
+                </span>
+              )}
+
+              {typeof order.totalAmount === 'number' && order.totalAmount > 0 && (
+                <span className="font-mono font-bold text-amber-400">
+                  R$ {order.totalAmount.toFixed(2).replace('.', ',')}
                 </span>
               )}
             </div>
@@ -114,6 +152,16 @@ export function KdsCard({
         {order.priority && order.priorityReason && (
           <div className="mt-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200">
             <strong>Motivo:</strong> {order.priorityReason}
+          </div>
+        )}
+
+        {/* In Transit Courier Badge */}
+        {isInTransit && order.courierName && (
+          <div className="mt-2.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-2.5 py-1.5 text-xs text-blue-200 flex items-center justify-between">
+            <span>
+              🏍️ <strong>Em Rota:</strong> {order.courierName}
+            </span>
+            <span className="text-[10px] font-bold uppercase text-blue-300">A Caminho</span>
           </div>
         )}
 
@@ -213,7 +261,24 @@ export function KdsCard({
       </div>
 
       {/* ---------------- CARD BOTTOM ACTION BUTTONS ---------------- */}
-      <div className="mt-4 pt-3 border-t border-slate-800/80">
+      <div className="mt-4 pt-3 border-t border-slate-800/80 space-y-2">
+        {/* Pix Confirmation / Webhook Approval Action (Admin/KDS Side) */}
+        {stage === 'new' && isPendingPix && onApprovePix && (
+          <button
+            data-testid="simulate-pix-approval-btn"
+            type="button"
+            onClick={() => onApprovePix(order)}
+            disabled={isProcessing}
+            className="w-full flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 active:scale-[0.98] text-white text-xs font-extrabold uppercase tracking-wide shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-50"
+          >
+            {isProcessing ? (
+              <span className="animate-spin text-base">⏳</span>
+            ) : (
+              <span>⚡ Confirmar Pagamento Pix</span>
+            )}
+          </button>
+        )}
+
         <div className="flex items-center gap-2">
           {/* Optional Rollback Button (if not in first stage) */}
           {stage !== 'new' && onRollback && (

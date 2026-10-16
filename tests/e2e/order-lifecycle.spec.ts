@@ -198,20 +198,8 @@ test.describe('Ciclo de Vida Completo do Pedido (E2E)', () => {
       await expect(preparingColumn).toBeVisible({ timeout: 15000 });
     });
 
-    await test.step('2.2 Simula a aprovação do pagamento Pix via webhook', async () => {
-      // Clica no botão de simulação do webhook bancário na tela do cliente
-      const simulateWebhookBtn = clientPage.locator('[data-testid="simulate-pix-approval-btn"]');
-      await expect(simulateWebhookBtn).toBeVisible();
-      await simulateWebhookBtn.click();
-
-      // Valida notificação de aprovação na tela do cliente
-      await expect(
-        clientPage.getByText(/Pagamento Pix Aprovado pelo Banco/i).or(clientPage.locator('h2')),
-      ).toBeVisible();
-    });
-
-    await test.step('2.3 Verifica que o pedido apareceu automaticamente na coluna "Novos Pedidos" sem F5', async () => {
-      // Na tela da cozinha (sem dar reload), o pedido recém-pago deve aparecer em "Novos Pedidos"
+    await test.step('2.2 Verifica que o pedido Pix pendente apareceu automaticamente na coluna "Novos Pedidos" sem F5', async () => {
+      // Na tela da cozinha (sem dar reload), o pedido recém-criado deve aparecer em "Novos Pedidos"
       const newColumn = kitchenPage.locator('[data-testid="kds-column-new"]');
       const orderCardInNew = newColumn.locator(`[data-order-number="${orderNumber}"]`);
 
@@ -219,6 +207,30 @@ test.describe('Ciclo de Vida Completo do Pedido (E2E)', () => {
       console.info(
         `[E2E] Pedido ${orderNumber} detectado em tempo real no KDS (coluna Novos Pedidos)!`,
       );
+    });
+
+    await test.step('2.3 Simula a aprovação do pagamento Pix via webhook no painel da pizzaria (KDS)', async () => {
+      const newColumn = kitchenPage.locator('[data-testid="kds-column-new"]');
+      const orderCardInNew = newColumn.locator(`[data-order-number="${orderNumber}"]`);
+
+      // Clica no botão de confirmação/simulação do Pix dentro do card do pedido no painel da pizzaria
+      const simulateWebhookBtn = orderCardInNew.locator(
+        '[data-testid="simulate-pix-approval-btn"]',
+      );
+      await expect(simulateWebhookBtn).toBeVisible({ timeout: 10000 });
+      await simulateWebhookBtn.click();
+
+      // Valida que o badge mudou para PIX PAGO no KDS
+      await expect(orderCardInNew.locator('[data-testid="kds-badge-paid-pix"]')).toBeVisible({
+        timeout: 10000,
+      });
+
+      // Valida notificação de aprovação ou redirecionamento automático na tela do cliente
+      await expect(
+        clientPage
+          .getByText(/Pagamento Pix Confirmado|Pagamento Pix Aprovado/i)
+          .or(clientPage.locator('h2')),
+      ).toBeVisible({ timeout: 15000 });
     });
 
     await test.step('2.4 O operador clica em "Preparar": valida que o pedido moveu para "Em Preparo"', async () => {

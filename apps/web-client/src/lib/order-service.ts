@@ -406,46 +406,75 @@ export async function createOrder(params: CreateOrderParams): Promise<OrderEntit
   // Always store locally first for instant availability
   saveOrderToStorage(orderEntity);
 
-  // Attempt backend/Supabase persistence
-  try {
-    const supabase = createClient();
-    const dbStatus: OrderStatus = initialStatus;
-    const dbPaymentMethod: PaymentMethod =
-      params.paymentMethod === 'card_on_delivery' ? 'credit_card' : params.paymentMethod;
-    const dbPaymentStatus: PaymentStatus = initialPaymentStatus;
-    const dbAddress: Json = params.deliveryAddress
-      ? (params.deliveryAddress as unknown as Json)
-      : {};
+  const kdsPayload = toKdsOrder(orderEntity);
+  const dbPaymentMethod: PaymentMethod =
+    params.paymentMethod === 'card_on_delivery' ? 'credit_card' : params.paymentMethod;
+  const dbPaymentStatus: PaymentStatus = initialPaymentStatus;
+  const dbAddress: Json = {
+    ...(params.deliveryAddress ? (params.deliveryAddress as unknown as Record<string, Json>) : {}),
+    _deliveryType: params.deliveryType,
+    _kdsItems: kdsPayload.items as unknown as Json,
+  };
 
-    await supabase.from('orders').insert({
-      id: orderId,
-      tenant_id: orderEntity.tenantId,
-      customer_name: params.customer.name,
-      customer_phone: params.customer.phone,
-      status: dbStatus,
-      total_amount: params.total,
-      delivery_fee: params.deliveryFee,
-      payment_method: dbPaymentMethod,
-      payment_status: dbPaymentStatus,
-      customer_notes: params.customerNotes || null,
-      delivery_address_json: dbAddress,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-  } catch (err: unknown) {
-    // Non-blocking: local store handles fallback smoothly
-    console.info('Supabase order insert note:', err);
+  const orderRowPayload = {
+    id: orderId,
+    tenant_id: orderEntity.tenantId,
+    order_number: orderNumber,
+    customer_name: params.customer.name,
+    customer_phone: params.customer.phone,
+    status: initialStatus as OrderStatus,
+    total_amount: params.total,
+    delivery_fee: params.deliveryFee,
+    payment_method: dbPaymentMethod,
+    payment_status: dbPaymentStatus,
+    customer_notes: params.customerNotes || null,
+    estimated_delivery_minutes: estMinutes,
+    estimated_delivery_at: estimatedDeliveryAt,
+    delivery_address_json: dbAddress,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  // Attempt persistence via internal Next.js BFF API (handles guest checkout RLS cleanly)
+  let persistedViaApi = false;
+  if (typeof window !== 'undefined') {
+    try {
+      const apiRes = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderRowPayload),
+      });
+      if (apiRes.ok) {
+        persistedViaApi = true;
+      }
+    } catch (err) {
+      console.info('BFF /api/orders insert fallback notice:', err);
+    }
+  }
+
+  // Fallback direct Supabase persistence
+  if (!persistedViaApi) {
+    try {
+      const supabase = createClient();
+      await supabase.from('orders').insert(orderRowPayload);
+    } catch (err: unknown) {
+      // Non-blocking: local store handles fallback smoothly
+      console.info('Supabase order insert note:', err);
+    }
   }
 
   // Broadcast NEW_ORDER to KDS channels in real time
   try {
     const supabase = createClient();
-    const kdsPayload = toKdsOrder(orderEntity);
     const channel1 = supabase.channel(getKdsChannelName(orderEntity.tenantId));
-    channel1.send({
-      type: 'broadcast',
-      event: 'NEW_ORDER',
-      payload: kdsPayload,
+    channel1.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        void channel1.send({
+          type: 'broadcast',
+          event: 'NEW_ORDER',
+          payload: kdsPayload,
+        });
+      }
     });
   } catch (err) {
     console.info('KDS broadcast note:', err);
@@ -474,6 +503,9 @@ export function toKdsOrder(order: OrderEntity) {
       : null,
     customerNotes: order.customerNotes || null,
     status: order.status,
+    paymentMethod: order.paymentMethod === 'card_on_delivery' ? 'credit_card' : order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    totalAmount: order.total,
     priority: false,
     items: order.items.map((it) => ({
       id: it.id,

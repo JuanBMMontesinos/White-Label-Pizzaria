@@ -12,13 +12,12 @@ export default function OrderPaymentPage() {
   const router = useRouter();
   const orderId = (params?.id as string) || '';
 
-  const { order, status, simulatePixApproval } = useOrderRealtime(orderId);
+  const { order, status } = useOrderRealtime(orderId);
 
   // QR Code Data URL state
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
-  const [isSimulatingWebhook, setIsSimulatingWebhook] = useState(false);
 
   // 15-minute countdown timer (900 seconds)
   const [secondsRemaining, setSecondsRemaining] = useState<number>(900);
@@ -126,13 +125,6 @@ export default function OrderPaymentPage() {
       setCopyFeedback(true);
       setTimeout(() => setCopyFeedback(false), 3000);
     }
-  };
-
-  // Simulate Webhook bank approval
-  const handleSimulateWebhook = async () => {
-    setIsSimulatingWebhook(true);
-    await simulatePixApproval();
-    setIsSimulatingWebhook(false);
   };
 
   // Format MM:SS
@@ -386,37 +378,6 @@ export default function OrderPaymentPage() {
               <span>O webhook do banco aprova a transação e a tela atualiza na hora!</span>
             </div>
           </div>
-        </div>
-
-        {/* Webhook Demo Simulator (Requirement 2 test helper) */}
-        <div className="p-4 rounded-3xl bg-primary/10 border border-primary/20 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-xl">bolt</span>
-            <div>
-              <strong className="text-primary block font-bold">
-                Painel de Demonstração (Webhook Bancário)
-              </strong>
-              <span className="text-text-sec-light dark:text-text-sec-dark">
-                Simule a notificação de aprovação imediata do Pix para testar o
-                auto-redirecionamento.
-              </span>
-            </div>
-          </div>
-
-          <button
-            data-testid="simulate-pix-approval-btn"
-            type="button"
-            onClick={handleSimulateWebhook}
-            disabled={isSimulatingWebhook || isRedirecting}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-primary text-white font-bold hover:bg-primary-dark shadow-brand transition-all flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            {isSimulatingWebhook ? (
-              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              <span className="material-symbols-outlined text-sm">verified</span>
-            )}
-            <span>Simular Aprovação do Pix</span>
-          </button>
         </div>
       </main>
     </div>

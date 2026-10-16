@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@pizzaria/database';
+import type { OrderStatus, PaymentMethod, PaymentStatus } from '@pizzaria/database';
 
 export type KdsStage = 'new' | 'preparing' | 'ready';
 
@@ -38,12 +38,17 @@ export interface KdsOrder {
   deliveryAddress?: KdsAddress | null;
   customerNotes?: string | null;
   status: OrderStatus;
+  paymentMethod?: PaymentMethod | null;
+  paymentStatus?: PaymentStatus | null;
+  totalAmount?: number | null;
   priority: boolean;
   priorityReason?: string | null;
   items: KdsItem[];
   createdAt: string;
   updatedAt: string;
   courierName?: string | null;
+  courierPhone?: string | null;
+  courierVehicle?: string | null;
 }
 
 export interface ThermalPrintConfig {

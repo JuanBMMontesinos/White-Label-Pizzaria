@@ -16,15 +16,16 @@ sequenceDiagram
     Playwright->>WebClient: 2. Abre modal e monta Pizza Média (1/2 Calabresa + 1/2 4 Queijos + Catupiry)
     Playwright->>WebClient: 3. Adiciona ao carrinho e avança para o Checkout
     Playwright->>WebClient: 4. Preenche entrega e escolhe pagamento Pix
-    WebClient->>Supabase: 5. Cria pedido no banco (status: pending_payment)
+    WebClient->>Supabase: 5. Cria pedido via BFF /api/orders (status: pending_payment)
     WebClient->>Playwright: 6. Exibe QR Code Pix e Copia-e-Cola (BRCode TLV)
-    Playwright->>WebClient: 7. Aciona gatilho de aprovação do Pix (simulação webhook)
-    Supabase-->>WebPizzaria: 8. Dispara evento Realtime WebSocket (status: confirmed)
-    Playwright->>WebPizzaria: 9. Valida pedido em "Novos Pedidos" no KDS (Zero-F5)
-    Playwright->>WebPizzaria: 10. Operador clica em "Aceitar e Preparar"
-    WebPizzaria->>Supabase: 11. Atualiza status para 'preparing'
-    Supabase-->>WebClient: 12. Dispara evento Realtime WebSocket (status: preparing)
-    Playwright->>WebClient: 13. Valida timeline atualizada para "Em Preparo / No Forno"
+    Supabase-->>WebPizzaria: 7. Pedido surge em "Novos Pedidos" no KDS com badge AGUARDANDO PIX (Zero-F5)
+    Playwright->>WebPizzaria: 8. Operador clica em "Confirmar Pagamento Pix" no card do KDS
+    WebPizzaria->>Supabase: 9. Atualiza via BFF /api/orders (status: confirmed, payment_status: paid)
+    Supabase-->>WebClient: 10. Notifica tela do cliente e redireciona para /order/[id]/tracking
+    Playwright->>WebPizzaria: 11. Operador clica em "Aceitar e Preparar"
+    WebPizzaria->>Supabase: 12. Atualiza status para 'preparing'
+    Supabase-->>WebClient: 13. Dispara atualização em tempo real (status: preparing)
+    Playwright->>WebClient: 14. Valida timeline atualizada para "Em Preparo / No Forno"
 ```
 
 ---
@@ -52,21 +53,21 @@ O teste mestre [order-lifecycle.spec.ts](file:///d:/IAProjects/Pizzaria/tests/e2
 4. **Checkout e Endereço (`/checkout`):**
    - Preenchimento do formulário de identificação e entrega (Nome, Telefone, CEP com autocompletar ViaCEP, Logradouro, Número, Bairro, Cidade, Estado).
    - Seleção da forma de pagamento **Pix**.
-   - Submissão do pedido e geração do identificador único `#xxxx`.
+   - Submissão do pedido via BFF (`POST /api/orders`) e geração do identificador único `#xxxx`.
 5. **Tela de Pagamento Pix (`/order/[id]/payment`):**
    - Validação da renderização do elemento visual do **QR Code Pix**.
    - Validação da presença do código **Pix Copia-e-Cola** (BRCode padrão EMVCo do Banco Central).
 
 ### 2.2 Etapa 2: Fluxo da Cozinha e KDS (`apps/web-pizzaria`)
 
-1. **Simulação da Confirmação Bancária:**
-   - Acionamento do webhook de aprovação Pix através do botão de simulação na interface do cliente.
-   - Validação do feedback de confirmação imediata.
-2. **Conexão ao Painel KDS:**
+1. **Conexão ao Painel KDS:**
    - Abertura de uma nova aba/contexto isolado de navegador apontando para `http://localhost:3001/kds?tenant=pizzaria-teste`.
-   - Autenticação e conexão ao canal Supabase Realtime da cozinha.
-3. **Chegada do Pedido em Tempo Real (Zero-F5):**
-   - O teste valida que o card do pedido `#xxxx` recém-pago surge **automaticamente** na coluna **"Novos Pedidos"** sem nenhum recarregamento manual da página (`expect(card).toBeVisible({ timeout: 20000 })`).
+   - Autenticação e conexão ao canal Supabase Realtime / sincronização BFF da cozinha.
+2. **Chegada do Pedido Pix Pendente em Tempo Real (Zero-F5):**
+   - O teste valida que o card do pedido `#xxxx` recém-gerado surge **automaticamente** na coluna **"Novos Pedidos"** com o badge **`⏳ AGUARDANDO PIX`** sem nenhum recarregamento manual da página (`expect(card).toBeVisible({ timeout: 20000 })`).
+3. **Confirmação Administrativa / Simulação do Webhook Pix no KDS:**
+   - O operador da pizzaria clica no botão **"⚡ Confirmar Pagamento Pix"** (`[data-testid="simulate-pix-approval-btn"]`) diretamente dentro do card do pedido no KDS.
+   - O teste valida que o badge muda para **`✅ PIX PAGO`** (`[data-testid="kds-badge-paid-pix"]`) no KDS e que a tela do cliente (`clientPage`) reage automaticamente exibindo o aviso de pagamento confirmado e redirecionando para o rastreamento.
 4. **Transição Operacional do Pizzaiolo:**
    - O operador clica no botão de ação rápida **"Aceitar e Preparar"** (`[data-testid="kds-advance-btn"]`).
    - O teste valida que o pedido desaparece da coluna "Novos Pedidos" e é renderizado com sucesso na coluna **"Em Preparo"**.

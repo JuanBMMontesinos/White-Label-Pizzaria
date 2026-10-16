@@ -10,8 +10,7 @@ export default function OrderTrackingPage() {
   const params = useParams();
   const orderId = (params?.id as string) || '';
 
-  const { order, status, isLive, connectionStatus, advanceSimulation, assignDemoCourier } =
-    useOrderRealtime(orderId);
+  const { order, status, isLive, connectionStatus } = useOrderRealtime(orderId);
 
   const localOrder = useMemo(() => {
     return order || getOrderFromStorage(orderId);
@@ -527,53 +526,6 @@ export default function OrderTrackingPage() {
                 R$ {localOrder.total.toFixed(2).replace('.', ',')}
               </span>
             </div>
-          </div>
-        </div>
-
-        {/* Live Simulation Testing Bar (KDS / Kitchen Simulator) */}
-        <div className="p-4 rounded-3xl bg-surface-light dark:bg-surface-dark-card border border-border-light dark:border-border-dark shadow-card space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary text-xl">tv</span>
-              <div>
-                <strong className="text-xs font-bold block">
-                  Painel de Demonstração (KDS & Cozinha em Tempo Real)
-                </strong>
-                <span className="text-[11px] text-text-sec-light dark:text-text-sec-dark">
-                  Avance as etapas para ver as animações e o canal Supabase Realtime em ação.
-                </span>
-              </div>
-            </div>
-
-            <span className="text-[11px] font-bold text-primary">
-              Etapa atual: {currentStep + 1} de 4
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={advanceSimulation}
-              className="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-dark shadow-sm transition-all"
-            >
-              ▶️ Avançar Etapa
-            </button>
-
-            <button
-              type="button"
-              onClick={() => assignDemoCourier()}
-              className="px-3 py-2 rounded-xl bg-surface-light-subtle dark:bg-surface-dark border border-border-light dark:border-border-dark hover:border-primary text-xs font-bold transition-all"
-            >
-              🏍️ Atribuir Motoboy
-            </button>
-
-            <button
-              type="button"
-              onClick={() => advanceSimulation()}
-              className="px-3 py-2 rounded-xl bg-feedback-success text-white text-xs font-bold hover:opacity-90 shadow-sm transition-all col-span-2 sm:col-span-2"
-            >
-              ✅ Concluir / Entregar Pedido
-            </button>
           </div>
         </div>
       </main>

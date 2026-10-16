@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../../components/OperationalNav';
 import { fetchDailyCashSummary, type DailyCashSummary } from '../../lib/cash-service';
-import { DEFAULT_TENANT_ID } from '../../lib/kds-service';
+import { DEFAULT_TENANT_ID, fetchKdsOrders, approvePixPaymentInKds } from '../../lib/kds-service';
+import type { KdsOrder } from '../../lib/kds-types';
 
 export default function CaixaDashboardPage() {
   const [tenantId, setTenantId] = useState<string>(() => {
@@ -19,10 +20,47 @@ export default function CaixaDashboardPage() {
   });
 
   const [summary, setSummary] = useState<DailyCashSummary | null>(null);
+  const [pendingPixOrders, setPendingPixOrders] = useState<KdsOrder[]>([]);
+  const [approvingOrderId, setApprovingOrderId] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  const loadCaixaData = useCallback(async () => {
+    try {
+      const [cashData, kdsOrders] = await Promise.all([
+        fetchDailyCashSummary(tenantId),
+        fetchKdsOrders(tenantId),
+      ]);
+      setSummary(cashData);
+      setPendingPixOrders(
+        kdsOrders.filter((o) => o.status === 'pending_payment' || o.paymentStatus === 'pending'),
+      );
+    } catch (err) {
+      console.error('[Caixa] Falha ao carregar dados:', err);
+    }
+  }, [tenantId]);
 
   useEffect(() => {
-    fetchDailyCashSummary(tenantId).then(setSummary).catch(console.error);
-  }, [tenantId]);
+    loadCaixaData();
+    const interval = setInterval(loadCaixaData, 3000);
+    return () => clearInterval(interval);
+  }, [loadCaixaData]);
+
+  const handleConfirmPix = async (order: KdsOrder) => {
+    setApprovingOrderId(order.id);
+    try {
+      await approvePixPaymentInKds(order);
+      setPendingPixOrders((prev) => prev.filter((o) => o.id !== order.id));
+      setNoticeMessage(
+        `✅ Pagamento Pix do pedido ${order.orderNumber} (${order.customerName}) confirmado e liberado para o KDS!`,
+      );
+      setTimeout(() => setNoticeMessage(null), 5000);
+      loadCaixaData();
+    } catch (err) {
+      console.error('[Caixa] Erro ao confirmar Pix:', err);
+    } finally {
+      setApprovingOrderId(null);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
@@ -42,8 +80,8 @@ export default function CaixaDashboardPage() {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Frente de caixa ultra-rápida, conciliação de gaveta, sangrias e fechamento fiscal de
-              turno
+              Frente de caixa ultra-rápida, conciliação de Pix/Webhooks, sangrias e fechamento
+              fiscal de turno
             </p>
           </div>
 
@@ -65,6 +103,18 @@ export default function CaixaDashboardPage() {
             </Link>
           </div>
         </div>
+
+        {noticeMessage && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-4 py-3 text-xs font-bold text-emerald-300 flex items-center justify-between">
+            <span>{noticeMessage}</span>
+            <button
+              onClick={() => setNoticeMessage(null)}
+              className="text-emerald-400 hover:text-white ml-4"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Quick Launch Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -110,6 +160,73 @@ export default function CaixaDashboardPage() {
             </p>
           </Link>
         </div>
+
+        {/* Live Pending Pix / Bank Webhook Conciliation Panel */}
+        <section
+          data-testid="caixa-pending-pix-panel"
+          className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-6 shadow-sm"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                <span className="text-amber-400">⚡</span>
+                Conciliação Pix & Simulador de Webhook Bancário (Pedidos Online)
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Pedidos do cardápio digital aguardando confirmação de pagamento Pix. A confirmação
+                libera o pedido para a cozinha e atualiza a tela do cliente em tempo real.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-xs font-extrabold text-amber-300">
+              {pendingPixOrders.length} aguardando Pix
+            </span>
+          </div>
+
+          {pendingPixOrders.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-center text-xs text-slate-400">
+              Nenhum pedido aguardando confirmação de Pix no momento.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {pendingPixOrders.map((order) => (
+                <div
+                  key={order.id}
+                  data-testid={`caixa-pix-order-${order.orderNumber}`}
+                  className="flex items-center justify-between gap-4 rounded-xl border border-amber-500/30 bg-slate-950 p-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-base font-black text-white">
+                        {order.orderNumber}
+                      </span>
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/40">
+                        AGUARDANDO PIX
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-200 mt-1">{order.customerName}</p>
+                    {typeof order.totalAmount === 'number' && order.totalAmount > 0 && (
+                      <p className="text-xs font-mono font-bold text-emerald-400 mt-0.5">
+                        R$ {order.totalAmount.toFixed(2).replace('.', ',')}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="caixa-approve-pix-btn"
+                    disabled={approvingOrderId === order.id}
+                    onClick={() => handleConfirmPix(order)}
+                    className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {approvingOrderId === order.id
+                      ? 'Confirmando...'
+                      : '⚡ Confirmar Pix (Webhook)'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Financial Snapshot */}
         <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-sm">

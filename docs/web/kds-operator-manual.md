@@ -30,9 +30,13 @@ A tela do KDS é dividida em três colunas verticais com identificação cromát
 
 ### 2.1 Coluna 1: Novos Pedidos (`new` - Borda Âmbar)
 
-- **Status Abrangidos:** `received`, `confirmed`, `pending_payment`.
-- **Significado:** Pedidos recém-chegados via aplicativo do cliente, marketplace ou balcão de vendas.
-- **Ação Principal:** O pizzaiolo ou operador da bancada clica em **"🔥 Aceitar e Preparar"**.
+- **Status Abrangidos:** `pending_payment`, `received`, `confirmed`.
+- **Significado:** Pedidos recém-chegados via cardápio digital (`web-client`), marketplace ou balcão de vendas.
+- **Conciliação de Pagamento Pix (Webhook / Confirmação Administrativa):**
+  - Quando o cliente gera um pedido via Pix no cardápio digital, o card surge imediatamente em **"Novos Pedidos"** com o badge âmbar pulsante **`⏳ AGUARDANDO PIX`**.
+  - O operador ou caixa pode clicar em **"⚡ Confirmar Pagamento Pix"** (`[data-testid="simulate-pix-approval-btn"]`) diretamente no card do KDS (ou no painel `/caixa`) para confirmar o recebimento / simular o webhook bancário.
+  - Ao confirmar, o badge muda para **`✅ PIX PAGO`** (`status: 'confirmed'`, `payment_status: 'paid'`) e a tela de QR Code do cliente é notificada em tempo real, redirecionando-o automaticamente para a tela de rastreamento ao vivo.
+- **Ação Principal da Cozinha:** O pizzaiolo ou operador da bancada clica em **"🔥 Aceitar e Preparar"**.
 - **Comportamento:** O pedido é movido instantaneamente para a coluna "Em Preparo / Forno", e o cliente visualiza a mudança no aplicativo em tempo real.
 
 ### 2.2 Coluna 2: Em Preparo / Forno (`preparing` - Borda Laranja)
@@ -40,14 +44,15 @@ A tela do KDS é dividida em três colunas verticais com identificação cromát
 - **Status Abrangidos:** `preparing`.
 - **Significado:** A massa foi aberta, o molho San Marzano e os recheios foram dispostos, e a pizza está no forno a lenha/esteira.
 - **Ação Principal:** Ao retirar a pizza do forno com a pá e fatiar na caixa, o operador clica em **"✅ Marcar como Pronto"**.
-- **Comportamento:** O pedido é transferido para a expedição e o sistema pode acionar a notificação ao motoboy ou chamada de painel no balcão.
+- **Comportamento:** O pedido é transferido para a expedição e o sistema atualiza a timeline do cliente.
 
-### 2.3 Coluna 3: Prontos / Expedição (`ready` - Borda Esmeralda)
+### 2.3 Coluna 3: Prontos / Expedição e Em Rota (`ready` - Borda Esmeralda)
 
-- **Status Abrangidos:** `ready_for_pickup`.
-- **Significado:** O pedido está embalado na caixa térmica com lacre inviolável, conferido com as bebidas e aguardando retirada pelo cliente ou entrega ao motoboy.
-- **Ação Principal:** Ao entregar a bag térmica ao motoboy parceiro ou ao cliente no balcão, clica-se em **"🛵 Despachar Pedido"**.
-- **Comportamento:** O pedido sai da fila ativa de produção da cozinha, registrando a métrica de tempo total de produção no dashboard executivo.
+- **Status Abrangidos:** `ready_for_pickup`, `in_transit`.
+- **Significado:** O pedido está embalado na caixa térmica com lacre inviolável, aguardando retirada pelo cliente, coleta pelo motoboy ou confirmação final de entrega em rota.
+- **Ações em 2 Etapas (Despacho e Confirmação de Entrega):**
+  1. **Despachar (`ready_for_pickup` &rarr; `in_transit`):** Ao entregar a bag térmica ao motoboy parceiro ou disponibilizar no balcão, clica-se em **"🛵 Despachar Pedido"**. O card permanece visível na coluna de expedição com o badge azul **`🛵 EM ROTA`**, e a tela do cliente passa a exibir os dados do entregador atribuído (nome, telefone e veículo/placa) na etapa _"A Caminho"_.
+  2. **Confirmar Entrega (`in_transit` &rarr; `delivered`):** Assim que a entrega é concluída, o operador clica em **"🎉 Confirmar Entrega"**, concluindo a 4ª e última etapa (_"Pedido Entregue!"_) na tela de rastreamento do cliente e arquivando o pedido da fila ativa do KDS.
 
 ---
 
@@ -223,6 +228,13 @@ Para evitar que operadores manipulem a contagem para maquiar faltas ou sobras, o
    - Total em Cartão de Crédito (conferido pelo lote do POS)
    - Total em Pix Instantâneo
    - Total de Pedidos Faturados e Ticket Médio do Turno
+
+### 7.4 Conciliação Pix & Simulador de Webhook Bancário no Caixa (`/caixa`)
+
+No painel principal de Gestão de Caixa ([apps/web-pizzaria/src/app/caixa/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/caixa/page.tsx)), a seção **"⚡ Conciliação Pix & Simulador de Webhook Bancário (Pedidos Online)"** (`data-testid="caixa-pending-pix-panel"`) monitora em tempo real todos os pedidos oriundos do cardápio digital que estão com status `pending_payment`:
+
+- Permite que o operador de caixa valide ou simule a confirmação bancária clicando em **"⚡ Confirmar Pix (Webhook)"** (`data-testid="caixa-approve-pix-btn"`).
+- Ao confirmar, o pedido é atualizado via BFF ([apps/web-pizzaria/src/app/api/orders/route.ts](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/api/orders/route.ts)) para `status = 'confirmed'` e `payment_status = 'paid'`, liberando a produção na cozinha e notificando instantaneamente a tela do consumidor.
 
 ---
 

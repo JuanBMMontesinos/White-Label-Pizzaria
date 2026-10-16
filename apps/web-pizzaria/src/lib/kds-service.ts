@@ -1,6 +1,6 @@
 import { createClient } from './supabase/client';
 import type { KdsOrder, KdsItem, KdsAddress } from './kds-types';
-import type { OrderStatus, Json } from '@pizzaria/database';
+import type { OrderStatus, PaymentStatus, Json, Database } from '@pizzaria/database';
 import { getKdsChannelName, getTrackingChannelName } from '@pizzaria/api-contracts';
 
 export const KNOWN_TENANTS = [
@@ -226,12 +226,140 @@ export function formatFlavorsDivision(item: KdsItem): string {
   return names.map((name) => `${fraction} ${name}`).join('  /  ');
 }
 
+function parseEmbeddedKdsItems(json: Json | null | undefined): KdsItem[] {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return [];
+  const obj = json as Record<string, unknown>;
+  const rawItems = obj._kdsItems;
+  if (!Array.isArray(rawItems)) return [];
+
+  return rawItems.map((it, idx) => {
+    const itemObj = (it || {}) as Record<string, unknown>;
+    return {
+      id: String(itemObj.id || `item-${idx}`),
+      productName: String(itemObj.productName || itemObj.name || 'Pizza Artesanal'),
+      quantity: Number(itemObj.quantity || 1),
+      sizeName: itemObj.sizeName ? String(itemObj.sizeName) : null,
+      slices: typeof itemObj.slices === 'number' ? itemObj.slices : itemObj.sizeName ? 8 : null,
+      flavors: Array.isArray(itemObj.flavors)
+        ? itemObj.flavors.map((f) => String(typeof f === 'object' && f && 'name' in f ? f.name : f))
+        : undefined,
+      crustName: itemObj.crustName ? String(itemObj.crustName) : null,
+      notes: itemObj.notes ? String(itemObj.notes) : null,
+      isPizza: Boolean(itemObj.isPizza ?? true),
+    };
+  });
+}
+
+function parseEmbeddedDeliveryType(
+  json: Json | null | undefined,
+  parsedAddress: KdsAddress | null,
+): 'delivery' | 'takeaway' {
+  if (json && typeof json === 'object' && !Array.isArray(json)) {
+    const obj = json as Record<string, unknown>;
+    if (obj._deliveryType === 'takeaway') return 'takeaway';
+    if (obj._deliveryType === 'delivery') return 'delivery';
+  }
+  return parsedAddress ? 'delivery' : 'takeaway';
+}
+
+function mapDbRowsToKdsOrders(
+  dbOrders: Database['public']['Tables']['orders']['Row'][],
+  dbItems: Database['public']['Tables']['order_items']['Row'][],
+): KdsOrder[] {
+  return dbOrders.map((order) => {
+    const orderNumber = order.order_number || `#${order.id.slice(0, 6).toUpperCase()}`;
+
+    const itemsFromTable = (dbItems || [])
+      .filter((it) => it.order_id === order.id)
+      .map((it, idx) => {
+        const flavors = parseFlavorsJson(it.flavors_json);
+        return {
+          id: it.id || `item-${idx}`,
+          productName: flavors.length > 0 ? flavors[0] || 'Pizza' : 'Item do Cardápio',
+          quantity: it.quantity,
+          sizeName: it.size_id ? 'Grande' : null,
+          slices: it.size_id ? 8 : null,
+          flavors: flavors.length > 0 ? flavors : undefined,
+          crustName: 'Borda Tradicional',
+          notes: order.customer_notes || null,
+          isPizza: Boolean(it.size_id || flavors.length > 0),
+        };
+      });
+
+    const embeddedItems = parseEmbeddedKdsItems(order.delivery_address_json);
+    const resolvedItems =
+      itemsFromTable.length > 0
+        ? itemsFromTable
+        : embeddedItems.length > 0
+          ? embeddedItems
+          : [
+              {
+                id: `default-it-${order.id}`,
+                productName: 'Pizza Especial da Casa',
+                quantity: 1,
+                sizeName: 'Grande',
+                slices: 8,
+                flavors: ['Calabresa Artesanal', 'Quatro Queijos D.O.C.'],
+                crustName: 'Borda Recheada Catupiry',
+                notes: order.customer_notes || null,
+                isPizza: true,
+              },
+            ];
+
+    const parsedAddress = parseAddressJson(order.delivery_address_json);
+
+    return {
+      id: order.id,
+      orderNumber,
+      tenantId: order.tenant_id,
+      customerName: order.customer_name || 'Cliente Balcão',
+      customerPhone: order.customer_phone || null,
+      deliveryType: parseEmbeddedDeliveryType(order.delivery_address_json, parsedAddress),
+      deliveryAddress: parsedAddress,
+      customerNotes: order.customer_notes || null,
+      status: order.status,
+      paymentMethod: order.payment_method,
+      paymentStatus: order.payment_status,
+      totalAmount: Number(order.total_amount || 0),
+      priority: Boolean(order.priority),
+      priorityReason: order.priority_reason || null,
+      items: resolvedItems,
+      createdAt: order.created_at,
+      updatedAt: order.updated_at,
+      courierName: order.courier_name || null,
+      courierPhone: order.courier_phone || null,
+      courierVehicle: order.courier_vehicle || null,
+    };
+  });
+}
+
 /**
  * Loads orders for a given tenant:
- * 1. Checks Supabase database for active orders
+ * 1. Checks Next.js BFF API (/api/orders) or Supabase database for active orders
  * 2. Merges with local storage / seed fallback if DB is empty
  */
 export async function fetchKdsOrders(tenantId: string): Promise<KdsOrder[]> {
+  // 1. Primary fetch via server-side BFF route (/api/orders)
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/orders?tenantId=${encodeURIComponent(tenantId)}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const dbOrders = (json?.orders || []) as Database['public']['Tables']['orders']['Row'][];
+        const dbItems = (json?.orderItems ||
+          []) as Database['public']['Tables']['order_items']['Row'][];
+        if (dbOrders.length > 0) {
+          return mapDbRowsToKdsOrders(dbOrders, dbItems);
+        }
+      }
+    } catch (err) {
+      console.warn('[KDS Service] BFF /api/orders notice, trying direct query:', err);
+    }
+  }
+
+  // 2. Direct Supabase query fallback
   const supabase = createClient();
 
   try {
@@ -239,73 +367,24 @@ export async function fetchKdsOrders(tenantId: string): Promise<KdsOrder[]> {
       .from('orders')
       .select('*')
       .eq('tenant_id', tenantId)
-      .in('status', ['received', 'confirmed', 'preparing', 'ready_for_pickup'])
+      .in('status', [
+        'pending_payment',
+        'received',
+        'confirmed',
+        'preparing',
+        'ready_for_pickup',
+        'in_transit',
+      ])
       .order('created_at', { ascending: true });
 
     if (!error && dbOrders && dbOrders.length > 0) {
-      // Fetch order items for these orders
       const orderIds = dbOrders.map((o) => o.id);
       const { data: dbItems } = await supabase
         .from('order_items')
         .select('*')
         .in('order_id', orderIds);
 
-      // Map to KdsOrder model
-      const mappedOrders: KdsOrder[] = dbOrders.map((order) => {
-        const orderNumber = order.order_number || `#${order.id.slice(0, 6).toUpperCase()}`;
-
-        const itemsForOrder = (dbItems || [])
-          .filter((it) => it.order_id === order.id)
-          .map((it, idx) => {
-            const flavors = parseFlavorsJson(it.flavors_json);
-            return {
-              id: it.id || `item-${idx}`,
-              productName: flavors.length > 0 ? flavors[0] || 'Pizza' : 'Item do Cardápio',
-              quantity: it.quantity,
-              sizeName: it.size_id ? 'Grande' : null,
-              slices: it.size_id ? 8 : null,
-              flavors: flavors.length > 0 ? flavors : undefined,
-              crustName: 'Borda Tradicional',
-              notes: order.customer_notes || null,
-              isPizza: Boolean(it.size_id || flavors.length > 0),
-            };
-          });
-
-        return {
-          id: order.id,
-          orderNumber,
-          tenantId: order.tenant_id,
-          customerName: order.customer_name || 'Cliente Balcão',
-          customerPhone: order.customer_phone || null,
-          deliveryType: order.delivery_address_json ? 'delivery' : 'takeaway',
-          deliveryAddress: parseAddressJson(order.delivery_address_json),
-          customerNotes: order.customer_notes || null,
-          status: order.status,
-          priority: Boolean(order.priority),
-          priorityReason: order.priority_reason || null,
-          items:
-            itemsForOrder.length > 0
-              ? itemsForOrder
-              : [
-                  {
-                    id: `default-it-${order.id}`,
-                    productName: 'Pizza Especial da Casa',
-                    quantity: 1,
-                    sizeName: 'Grande',
-                    slices: 8,
-                    flavors: ['Calabresa Artesanal', 'Quatro Queijos D.O.C.'],
-                    crustName: 'Borda Recheada Catupiry',
-                    notes: order.customer_notes || null,
-                    isPizza: true,
-                  },
-                ],
-          createdAt: order.created_at,
-          updatedAt: order.updated_at,
-          courierName: order.courier_name || null,
-        };
-      });
-
-      return mappedOrders;
+      return mapDbRowsToKdsOrders(dbOrders, dbItems || []);
     }
   } catch (err) {
     console.warn('[KDS Service] Supabase query notice, falling back to local seed data:', err);
@@ -327,24 +406,56 @@ export async function updateKdsOrderStatus(
   newStatus: OrderStatus,
   extra?: {
     orderNumber?: string;
+    paymentStatus?: PaymentStatus;
     courierName?: string | null;
+    courierPhone?: string | null;
+    courierVehicle?: string | null;
   },
 ): Promise<void> {
   const supabase = createClient();
   const nowIso = new Date().toISOString();
 
-  // 1. Attempt database persistence
-  try {
-    await supabase
-      .from('orders')
-      .update({
-        status: newStatus,
-        updated_at: nowIso,
-        courier_name: extra?.courierName !== undefined ? extra.courierName : undefined,
-      })
-      .eq('id', orderId);
-  } catch (err) {
-    console.warn('[KDS Service] Database update notice:', err);
+  // 1. Primary database persistence via BFF /api/orders
+  let updatedViaApi = false;
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          status: newStatus,
+          paymentStatus: extra?.paymentStatus,
+          courierName: extra?.courierName,
+          courierPhone: extra?.courierPhone,
+          courierVehicle: extra?.courierVehicle,
+        }),
+      });
+      if (res.ok) {
+        updatedViaApi = true;
+      }
+    } catch (err) {
+      console.warn('[KDS Service] BFF /api/orders update notice:', err);
+    }
+  }
+
+  // 1b. Direct Supabase update fallback
+  if (!updatedViaApi) {
+    try {
+      await supabase
+        .from('orders')
+        .update({
+          status: newStatus,
+          payment_status: extra?.paymentStatus || undefined,
+          updated_at: nowIso,
+          courier_name: extra?.courierName !== undefined ? extra.courierName : undefined,
+          courier_phone: extra?.courierPhone !== undefined ? extra.courierPhone : undefined,
+          courier_vehicle: extra?.courierVehicle !== undefined ? extra.courierVehicle : undefined,
+        })
+        .eq('id', orderId);
+    } catch (err) {
+      console.warn('[KDS Service] Database update notice:', err);
+    }
   }
 
   // 2. Broadcast via Supabase Realtime to KDS channel
@@ -359,6 +470,7 @@ export async function updateKdsOrderStatus(
         orderNumber: extra?.orderNumber || `#${orderId.slice(0, 6).toUpperCase()}`,
         tenantId,
         status: newStatus,
+        paymentStatus: extra?.paymentStatus,
         updatedAt: nowIso,
         courierName: extra?.courierName || null,
       },
@@ -379,7 +491,14 @@ export async function updateKdsOrderStatus(
         orderNumber: extra?.orderNumber || `#${orderId.slice(0, 6).toUpperCase()}`,
         tenantId,
         status: newStatus,
-        courier: extra?.courierName ? { name: extra.courierName } : null,
+        paymentStatus: extra?.paymentStatus,
+        courier: extra?.courierName
+          ? {
+              name: extra.courierName,
+              phone: extra.courierPhone || undefined,
+              vehicle: extra.courierVehicle || undefined,
+            }
+          : undefined,
         updatedAt: nowIso,
         timestamp: nowIso,
       },
@@ -392,10 +511,25 @@ export async function updateKdsOrderStatus(
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent('pizzaria:kds_status_changed', {
-        detail: { orderId, tenantId, status: newStatus },
+        detail: {
+          orderId,
+          tenantId,
+          status: newStatus,
+          paymentStatus: extra?.paymentStatus,
+        },
       }),
     );
   }
+}
+
+/**
+ * Confirms / simulates bank webhook approval for a pending Pix order from the Pizzaria admin/KDS.
+ */
+export async function approvePixPaymentInKds(order: KdsOrder): Promise<void> {
+  await updateKdsOrderStatus(order.id, order.tenantId, 'confirmed', {
+    orderNumber: order.orderNumber,
+    paymentStatus: 'paid',
+  });
 }
 
 /**

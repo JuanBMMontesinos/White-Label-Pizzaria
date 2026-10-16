@@ -20,8 +20,10 @@ apps/web-client/
 ├── src/
 │   ├── app/                    # Next.js App Router (Páginas, Layouts e Middlewares)
 │   │   ├── api/                # Rotas internas de API (Backend for Frontend - BFF)
-│   │   │   └── cep/
-│   │   │       └── route.ts    # Proxy interno de consulta ViaCEP com cache HTTP e proteção CSP
+│   │   │   ├── cep/
+│   │   │   │   └── route.ts    # Proxy interno de consulta ViaCEP com cache HTTP e proteção CSP
+│   │   │   └── orders/
+│   │   │       └── route.ts    # BFF Server-Side (Service Role) para criação de pedidos guest e consulta de status ao vivo
 │   │   ├── checkout/           # Fluxo de finalização de compra e endereço
 │   │   │   └── page.tsx        # Formulário de entrega, cálculo de frete e pagamento
 │   │   ├── order/[id]/         # Rotas dinâmicas de acompanhamento do pedido
@@ -284,17 +286,25 @@ A função `generatePixBrCode` em [order-service.ts](file:///d:/IAProjects/Pizza
 
 O código gerado é renderizado simultaneamente como imagem QR Code via biblioteca `qrcode` e disponibilizado em campo de texto com botão de "Copiar Código Pix" com retorno tátil (_vibration_) e visual.
 
-### 6.6 Telemetria e Transição de Status em Tempo Real
+### 6.6 Persistência BFF Server-Side e Telemetria em Tempo Real (Sem Painéis de Simulação no Cliente)
 
-Ao concluir o pagamento ou simular aprovação via webhook bancário:
+Para garantir separação estrita de responsabilidades entre a vitrine do consumidor (`apps/web-client`) e a operação administrativa da pizzaria (`apps/web-pizzaria`), as telas do cliente ([payment/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/order/%5Bid%5D/payment/page.tsx) e [tracking/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/order/%5Bid%5D/tracking/page.tsx)) **não expõem nenhum painel ou botão de simulação de webhook ou avanço de status**. Toda confirmação de pagamento Pix (ou simulação de webhook em homologação) e progressão de etapas ocorre exclusivamente no painel da pizzaria (`/kds` e `/caixa`).
 
-1. O canal Realtime `order:{orderId}:tracking` recebe o evento de aprovação.
-2. A tela de pagamento redireciona automaticamente o cliente para `/order/[orderId]/tracking`.
-3. A tela de rastreamento se conecta ao canal de WebSocket e atualiza a timeline instantaneamente conforme a cozinha altera os estados:
-   - **Etapa 1: Confirmado** (Pedido aceito e em fila de produção)
-   - **Etapa 2: No Forno / Em Preparo** (Massa aberta, recheada e assando)
-   - **Etapa 3: A Caminho / Pronto** (Despachado com motoboy ou pronto para retirada)
-   - **Etapa 4: Entregue** (Finalizado com sucesso)
+1. **Persistência Server-Side de Pedidos Guest (`/api/orders`):**
+   - Implementada em [apps/web-client/src/app/api/orders/route.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/api/orders/route.ts) utilizando `SUPABASE_SERVICE_ROLE_KEY` no servidor Next.js.
+   - Permite que clientes em autoatendimento sem login prévio (_guest checkout_) gravem pedidos diretamente em `public.orders` com `order_number`, `status` (`pending_payment` para Pix ou `confirmed` para demais modalidades) e itens serializados para o KDS, contornando com segurança as restrições de RLS anônimo.
+2. **Sincronização Híbrida Tripla (`useOrderRealtime`):**
+   - O hook [useOrderRealtime.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/useOrderRealtime.ts) mantém a tela do cliente sincronizada em tempo real através de três canais complementares:
+     - **Supabase Realtime Broadcast:** Escuta eventos `STATUS_CHANGED`, `PIX_PAID` e `COURIER_ASSIGNED` no canal `order:{orderId}:tracking`.
+     - **Supabase Postgres Changes:** Escuta `UPDATE` diretamente na linha correspondente de `public.orders`.
+     - **Polling Leve via BFF (`GET /api/orders?id=...`):** Verifica alterações de `status`, `payment_status` e dados do entregador a cada 2 segundos e sincroniza imediatamente o `localStorage` do cliente (`saveOrderToStorage`).
+3. **Transição Automática da Tela Pix para o Rastreamento:**
+   - Assim que o operador da pizzaria confirma o pagamento Pix no **KDS** (`/kds`) ou no **Caixa** (`/caixa`) — ou quando o webhook bancário liquida a cobrança —, a tela `/order/[id]/payment` do cliente detecta `paymentStatus = 'paid'` / `status = 'confirmed'`, exibe o banner de aprovação e redireciona automaticamente o consumidor para `/order/[id]/tracking`.
+4. **Etapas da Timeline no Rastreamento ao Vivo:**
+   - **Etapa 1: Confirmado** (Pagamento aprovado e pedido na fila da cozinha)
+   - **Etapa 2: No Forno / Em Preparo** (Pizzaiolo clicou em _"Aceitar e Preparar"_ no KDS)
+   - **Etapa 3: A Caminho / Pronto** (Pedido pronto ou despachado com dados do entregador/veículo)
+   - **Etapa 4: Entregue** (Operador confirmou a entrega final no KDS)
 
 ### 6.7 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
 

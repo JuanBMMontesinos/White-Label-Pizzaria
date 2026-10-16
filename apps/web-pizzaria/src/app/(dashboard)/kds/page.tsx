@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { KdsOrder } from '../../../lib/kds-types';
-import type { OrderStatus } from '@pizzaria/database';
+import type { OrderStatus, PaymentStatus } from '@pizzaria/database';
 import {
   fetchKdsOrders,
   updateKdsOrderStatus,
+  approvePixPaymentInKds,
   createMockKitchenOrder,
   DEFAULT_TENANT_ID,
   KNOWN_TENANTS,
@@ -119,14 +120,30 @@ export default function KitchenDisplaySystemPage() {
         });
       })
       .on('broadcast', { event: 'STATUS_CHANGED' }, ({ payload }) => {
-        const { orderId, status } = payload as { orderId: string; status: OrderStatus };
+        const { orderId, status, paymentStatus, courierName } = payload as {
+          orderId: string;
+          status: OrderStatus;
+          paymentStatus?: PaymentStatus;
+          courierName?: string | null;
+        };
         if (!orderId || !status) return;
 
-        setOrders((prev) =>
-          prev.map((o) =>
-            o.id === orderId ? { ...o, status, updatedAt: new Date().toISOString() } : o,
-          ),
-        );
+        setOrders((prev) => {
+          if (status === 'delivered' || status === 'completed' || status === 'canceled') {
+            return prev.filter((o) => o.id !== orderId);
+          }
+          return prev.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  status,
+                  paymentStatus: paymentStatus || o.paymentStatus,
+                  courierName: courierName !== undefined ? courierName : o.courierName,
+                  updatedAt: new Date().toISOString(),
+                }
+              : o,
+          );
+        });
       })
       .on('broadcast', { event: 'ORDER_CANCELLED' }, ({ payload }) => {
         const { orderId, orderNumber } = payload as { orderId: string; orderNumber?: string };
@@ -170,63 +187,63 @@ export default function KitchenDisplaySystemPage() {
       },
       (payload) => {
         if (payload.eventType === 'INSERT') {
+          void fetchKdsOrders(tenantId).then((fetched) => {
+            setOrders((prev) => {
+              const map = new Map<string, KdsOrder>();
+              for (const o of fetched) {
+                map.set(o.id, o);
+              }
+              for (const o of prev) {
+                if (!map.has(o.id) && o.id.startsWith('mock-')) {
+                  map.set(o.id, o);
+                }
+              }
+              return Array.from(map.values());
+            });
+          });
+
           const row = payload.new as {
             id: string;
             order_number?: string;
-            customer_name?: string;
-            status?: OrderStatus;
-            created_at?: string;
           };
-
-          const newOrder: KdsOrder = {
-            id: row.id,
-            orderNumber: row.order_number || `#${row.id.slice(0, 6).toUpperCase()}`,
-            tenantId,
-            customerName: row.customer_name || 'Cliente Balcão',
-            status: row.status || 'received',
-            priority: false,
-            items: [
-              {
-                id: `it-${Date.now()}`,
-                productName: 'Pizza da Casa',
-                quantity: 1,
-                sizeName: 'Grande',
-                slices: 8,
-                flavors: ['Calabresa Especial', 'Margherita'],
-                crustName: 'Borda Tradicional',
-                notes: null,
-                isPizza: true,
-              },
-            ],
-            createdAt: row.created_at || new Date().toISOString(),
-            updatedAt: row.created_at || new Date().toISOString(),
-          };
-
-          setOrders((prev) => {
-            if (prev.some((o) => o.id === newOrder.id)) return prev;
-            return [newOrder, ...prev];
-          });
 
           kdsAudio.playDing();
           setBannerNotice({
             message: `Novo Pedido registrado no sistema!`,
-            orderNumber: newOrder.orderNumber,
+            orderNumber: row.order_number || `#${row.id.slice(0, 6).toUpperCase()}`,
             type: 'new',
           });
         } else if (payload.eventType === 'UPDATE') {
-          const updatedRow = payload.new as { id: string; status?: OrderStatus };
+          const updatedRow = payload.new as {
+            id: string;
+            status?: OrderStatus;
+            payment_status?: PaymentStatus;
+            courier_name?: string | null;
+          };
           if (updatedRow.status) {
-            setOrders((prev) =>
-              prev.map((o) =>
+            setOrders((prev) => {
+              if (
+                updatedRow.status === 'delivered' ||
+                updatedRow.status === 'completed' ||
+                updatedRow.status === 'canceled'
+              ) {
+                return prev.filter((o) => o.id !== updatedRow.id);
+              }
+              return prev.map((o) =>
                 o.id === updatedRow.id
                   ? {
                       ...o,
                       status: updatedRow.status as OrderStatus,
+                      paymentStatus: updatedRow.payment_status || o.paymentStatus,
+                      courierName:
+                        updatedRow.courier_name !== undefined
+                          ? updatedRow.courier_name
+                          : o.courierName,
                       updatedAt: new Date().toISOString(),
                     }
                   : o,
-              ),
-            );
+              );
+            });
           }
         }
       },
@@ -241,15 +258,31 @@ export default function KitchenDisplaySystemPage() {
 
     // 3. Local cross-tab / window custom event listener
     const handleLocalStatusChanged = (e: Event) => {
-      const customEvt = e as CustomEvent<{ orderId: string; status: OrderStatus }>;
+      const customEvt = e as CustomEvent<{
+        orderId: string;
+        status: OrderStatus;
+        paymentStatus?: PaymentStatus;
+      }>;
       if (customEvt.detail?.orderId && customEvt.detail?.status) {
-        setOrders((prev) =>
-          prev.map((o) =>
+        setOrders((prev) => {
+          if (
+            customEvt.detail.status === 'delivered' ||
+            customEvt.detail.status === 'completed' ||
+            customEvt.detail.status === 'canceled'
+          ) {
+            return prev.filter((o) => o.id !== customEvt.detail.orderId);
+          }
+          return prev.map((o) =>
             o.id === customEvt.detail.orderId
-              ? { ...o, status: customEvt.detail.status, updatedAt: new Date().toISOString() }
+              ? {
+                  ...o,
+                  status: customEvt.detail.status,
+                  paymentStatus: customEvt.detail.paymentStatus || o.paymentStatus,
+                  updatedAt: new Date().toISOString(),
+                }
               : o,
-          ),
-        );
+          );
+        });
       }
     };
 
@@ -260,21 +293,35 @@ export default function KitchenDisplaySystemPage() {
       try {
         const fetched = await fetchKdsOrders(tenantId);
         setOrders((prev) => {
-          const map = new Map<string, KdsOrder>();
-          for (const o of fetched) {
-            map.set(o.id, o);
-          }
+          const prevMap = new Map<string, KdsOrder>();
           for (const o of prev) {
-            if (!map.has(o.id)) {
-              map.set(o.id, o);
+            prevMap.set(o.id, o);
+          }
+
+          const merged = new Map<string, KdsOrder>();
+          for (const o of fetched) {
+            const existing = prevMap.get(o.id);
+            if (
+              existing &&
+              new Date(existing.updatedAt).getTime() > new Date(o.updatedAt).getTime()
+            ) {
+              merged.set(o.id, existing);
+            } else {
+              merged.set(o.id, o);
             }
           }
-          return Array.from(map.values());
+
+          for (const o of prev) {
+            if (!merged.has(o.id) && o.id.startsWith('mock-')) {
+              merged.set(o.id, o);
+            }
+          }
+          return Array.from(merged.values());
         });
       } catch {
         // Silent catch
       }
-    }, 3000);
+    }, 2500);
 
     return () => {
       channel.unsubscribe();
@@ -309,10 +356,10 @@ export default function KitchenDisplaySystemPage() {
       });
   }, [orders]);
 
-  // Column 3: Prontos / Aguardando Motoboy (Expedição)
+  // Column 3: Prontos / Expedição e Em Rota (Aguardando Motoboy ou Confirmação de Entrega)
   const readyOrders = useMemo(() => {
     return orders
-      .filter((o) => o.status === 'ready_for_pickup')
+      .filter((o) => o.status === 'ready_for_pickup' || o.status === 'in_transit')
       .sort((a, b) => {
         if (a.priority !== b.priority) return a.priority ? -1 : 1;
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
@@ -320,10 +367,47 @@ export default function KitchenDisplaySystemPage() {
   }, [orders]);
 
   // ---------------------------------------------------------------------------
-  // PHASE ADVANCE & ROLLBACK HANDLERS
+  // PIX APPROVAL & PHASE ADVANCE / ROLLBACK HANDLERS
   // ---------------------------------------------------------------------------
+  const handleApprovePixOrder = async (order: KdsOrder) => {
+    setProcessingOrderId(order.id);
+    const nowIso = new Date().toISOString();
+
+    // Optimistic UI update
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              status: 'confirmed',
+              paymentStatus: 'paid',
+              updatedAt: nowIso,
+            }
+          : o,
+      ),
+    );
+
+    setBannerNotice({
+      message: `⚡ Pagamento Pix confirmado! Pedido liberado para preparo.`,
+      orderNumber: order.orderNumber,
+      type: 'status',
+    });
+
+    try {
+      await approvePixPaymentInKds({ ...order, tenantId });
+    } catch (err) {
+      console.error('[KDS] Failed to approve Pix payment:', err);
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
   const handleAdvanceOrder = async (order: KdsOrder) => {
     let nextStatus: OrderStatus;
+    let nextPaymentStatus: PaymentStatus | undefined = undefined;
+    let courierName: string | null | undefined = undefined;
+    let courierPhone: string | null | undefined = undefined;
+    let courierVehicle: string | null | undefined = undefined;
     let toastMsg = '';
 
     if (
@@ -332,24 +416,46 @@ export default function KitchenDisplaySystemPage() {
       order.status === 'pending_payment'
     ) {
       nextStatus = 'preparing';
+      if (order.status === 'pending_payment' || order.paymentMethod === 'pix') {
+        nextPaymentStatus = 'paid';
+      }
       toastMsg = `🔥 Pedido ${order.orderNumber} aceito! Em preparo no forno.`;
     } else if (order.status === 'preparing') {
       nextStatus = 'ready_for_pickup';
       toastMsg = `✅ Pedido ${order.orderNumber} finalizado! Pronto para expedição.`;
-    } else {
+    } else if (order.status === 'ready_for_pickup') {
       nextStatus = 'in_transit';
+      courierName = order.deliveryType === 'takeaway' ? 'Retirada no Balcão' : 'Carlos Silva';
+      courierPhone = order.deliveryType === 'takeaway' ? null : '(11) 98765-4321';
+      courierVehicle =
+        order.deliveryType === 'takeaway' ? null : 'Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)';
       toastMsg = `🛵 Pedido ${order.orderNumber} despachado com sucesso!`;
+    } else {
+      nextStatus = 'delivered';
+      toastMsg = `🎉 Pedido ${order.orderNumber} entregue e concluído!`;
     }
 
     setProcessingOrderId(order.id);
+    const nowIso = new Date().toISOString();
 
     // Optimistic UI update
     setOrders((prev) => {
-      if (nextStatus === 'in_transit') {
-        // Dispatched orders leave active KDS view
+      if (nextStatus === 'delivered') {
         return prev.filter((o) => o.id !== order.id);
       }
-      return prev.map((o) => (o.id === order.id ? { ...o, status: nextStatus } : o));
+      return prev.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              status: nextStatus,
+              paymentStatus: nextPaymentStatus || o.paymentStatus,
+              courierName: courierName !== undefined ? courierName : o.courierName,
+              courierPhone: courierPhone !== undefined ? courierPhone : o.courierPhone,
+              courierVehicle: courierVehicle !== undefined ? courierVehicle : o.courierVehicle,
+              updatedAt: nowIso,
+            }
+          : o,
+      );
     });
 
     setBannerNotice({
@@ -361,7 +467,10 @@ export default function KitchenDisplaySystemPage() {
     try {
       await updateKdsOrderStatus(order.id, tenantId, nextStatus, {
         orderNumber: order.orderNumber,
-        courierName: nextStatus === 'in_transit' ? 'Entregador em Rota' : null,
+        paymentStatus: nextPaymentStatus,
+        courierName,
+        courierPhone,
+        courierVehicle,
       });
     } catch (err) {
       console.error('[KDS] Failed to update order status:', err);
@@ -373,17 +482,22 @@ export default function KitchenDisplaySystemPage() {
   const handleRollbackOrder = async (order: KdsOrder) => {
     let prevStatus: OrderStatus;
 
-    if (order.status === 'ready_for_pickup') {
+    if (order.status === 'in_transit') {
+      prevStatus = 'ready_for_pickup';
+    } else if (order.status === 'ready_for_pickup') {
       prevStatus = 'preparing';
     } else if (order.status === 'preparing') {
-      prevStatus = 'received';
+      prevStatus = 'confirmed';
     } else {
       return;
     }
 
     setProcessingOrderId(order.id);
+    const nowIso = new Date().toISOString();
 
-    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: prevStatus } : o)));
+    setOrders((prev) =>
+      prev.map((o) => (o.id === order.id ? { ...o, status: prevStatus, updatedAt: nowIso } : o)),
+    );
 
     setBannerNotice({
       message: `Pedido ${order.orderNumber} retornado para a fase anterior.`,
@@ -494,10 +608,11 @@ export default function KitchenDisplaySystemPage() {
             <KdsColumn
               stage="new"
               title="Novos Pedidos"
-              subtitle="Aguardando aceite e entrada no forno"
+              subtitle="Aguardando pagamento Pix ou aceite na cozinha"
               icon="📥"
               orders={newOrders}
               onAdvanceOrder={handleAdvanceOrder}
+              onApprovePixOrder={handleApprovePixOrder}
               onPrintOrder={(order) => setPrintingOrder(order)}
               processingOrderId={processingOrderId}
             />
@@ -519,7 +634,7 @@ export default function KitchenDisplaySystemPage() {
             <KdsColumn
               stage="ready"
               title="Prontos / Expedição"
-              subtitle="Aguardando retirada ou coleta de motoboy"
+              subtitle="Aguardando retirada, coleta de motoboy ou entrega em rota"
               icon="🛵"
               orders={readyOrders}
               onAdvanceOrder={handleAdvanceOrder}

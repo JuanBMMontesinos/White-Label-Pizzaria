@@ -5,10 +5,9 @@ import { createClient } from './supabase/client';
 import {
   getOrderFromStorage,
   saveOrderToStorage,
-  updateOrderStatus,
-  simulatePixWebhookApproval,
   type OrderEntity,
   type OrderStatusType,
+  type PaymentStatusType,
   type CourierInfo,
 } from './order-service';
 
@@ -17,27 +16,7 @@ export interface UseOrderRealtimeResult {
   status: OrderStatusType;
   isLive: boolean;
   connectionStatus: 'connecting' | 'connected' | 'reconnecting' | 'offline';
-  advanceSimulation: () => Promise<void>;
-  simulatePixApproval: () => Promise<void>;
-  assignDemoCourier: (courier?: CourierInfo) => Promise<void>;
 }
-
-const DEMO_COURIERS: CourierInfo[] = [
-  {
-    name: 'Carlos Silva',
-    phone: '(11) 98765-4321',
-    vehicle: 'Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)',
-    avatarUrl:
-      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-  },
-  {
-    name: 'Marcos Oliveira',
-    phone: '(11) 97654-3210',
-    vehicle: 'Yamaha Fazer 250 - Azul (Placa: MTO-9B88)',
-    avatarUrl:
-      'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80',
-  },
-];
 
 export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
   const [order, setOrder] = useState<OrderEntity | null>(() => getOrderFromStorage(orderId));
@@ -48,17 +27,70 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
 
   const channelRef = useRef<ReturnType<ReturnType<typeof createClient>['channel']> | null>(null);
 
-  const refreshOrder = useCallback(() => {
+  const applyRemoteUpdate = useCallback(
+    (remote: {
+      status?: OrderStatusType;
+      paymentStatus?: PaymentStatusType;
+      courier?: CourierInfo | null;
+      estimatedDeliveryMinutes?: number;
+      updatedAt?: string;
+    }) => {
+      setOrder((prev) => {
+        const base = prev || getOrderFromStorage(orderId);
+        if (!base) return prev;
+
+        const nextStatus = remote.status || base.status;
+        const impliedPaid =
+          base.paymentMethod === 'pix' &&
+          (nextStatus === 'confirmed' ||
+            nextStatus === 'preparing' ||
+            nextStatus === 'ready_for_pickup' ||
+            nextStatus === 'in_transit' ||
+            nextStatus === 'delivered');
+
+        const nextPaymentStatus: PaymentStatusType =
+          remote.paymentStatus || (impliedPaid ? 'paid' : base.paymentStatus);
+
+        const nextCourier = remote.courier !== undefined ? remote.courier : base.courier;
+        const nextEstMinutes =
+          remote.estimatedDeliveryMinutes !== undefined
+            ? remote.estimatedDeliveryMinutes
+            : base.estimatedDeliveryMinutes;
+
+        if (
+          base.status === nextStatus &&
+          base.paymentStatus === nextPaymentStatus &&
+          base.courier?.name === nextCourier?.name &&
+          base.estimatedDeliveryMinutes === nextEstMinutes
+        ) {
+          return base;
+        }
+
+        const updated: OrderEntity = {
+          ...base,
+          status: nextStatus,
+          paymentStatus: nextPaymentStatus,
+          courier: nextCourier,
+          estimatedDeliveryMinutes: nextEstMinutes,
+          updatedAt: remote.updatedAt || new Date().toISOString(),
+        };
+
+        saveOrderToStorage(updated);
+        return updated;
+      });
+    },
+    [orderId],
+  );
+
+  const refreshOrder = useCallback(async () => {
     const local = getOrderFromStorage(orderId);
     if (local) {
       setOrder((prev) => {
         if (!prev) return local;
-        // Only update if something changed
         if (
           prev.status !== local.status ||
           prev.paymentStatus !== local.paymentStatus ||
-          prev.courier?.name !== local.courier?.name ||
-          prev.updatedAt !== local.updatedAt
+          prev.courier?.name !== local.courier?.name
         ) {
           return local;
         }
@@ -66,46 +98,82 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
       });
     }
 
-    if (orderId) {
+    if (!orderId) return;
+
+    // 1. Primary check via BFF API route (/api/orders)
+    if (typeof window !== 'undefined') {
       try {
-        const supabase = createClient();
-        supabase
-          .from('orders')
-          .select('status, payment_status, updated_at')
-          .eq('id', orderId)
-          .maybeSingle()
-          .then(
-            ({ data }) => {
-              if (data?.status) {
-                const dbStatus = data.status as OrderStatusType;
-                setOrder((prev) => {
-                  if (!prev) return prev;
-                  if (prev.status !== dbStatus || prev.paymentStatus !== data.payment_status) {
-                    const updated: OrderEntity = {
-                      ...prev,
-                      status: dbStatus,
-                      paymentStatus: data.payment_status || prev.paymentStatus,
-                      updatedAt: data.updated_at || prev.updatedAt,
-                    };
-                    saveOrderToStorage(updated);
-                    return updated;
-                  }
-                  return prev;
-                });
-              }
-            },
-            () => {
-              // Non-blocking
-            },
-          );
+        const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const row = json?.order;
+          if (row?.status) {
+            const courier: CourierInfo | null | undefined = row.courier_name
+              ? {
+                  name: row.courier_name,
+                  phone: row.courier_phone || undefined,
+                  vehicle: row.courier_vehicle || undefined,
+                }
+              : undefined;
+
+            applyRemoteUpdate({
+              status: row.status as OrderStatusType,
+              paymentStatus: (row.payment_status as PaymentStatusType) || undefined,
+              courier,
+              estimatedDeliveryMinutes:
+                typeof row.estimated_delivery_minutes === 'number'
+                  ? row.estimated_delivery_minutes
+                  : undefined,
+              updatedAt: row.updated_at || undefined,
+            });
+            return;
+          }
+        }
       } catch {
-        // Non-blocking
+        // Fallback to direct Supabase query below
       }
     }
-  }, [orderId]);
+
+    // 2. Fallback direct Supabase check
+    try {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from('orders')
+        .select(
+          'status, payment_status, courier_name, courier_phone, courier_vehicle, estimated_delivery_minutes, updated_at',
+        )
+        .eq('id', orderId)
+        .maybeSingle();
+
+      if (data?.status) {
+        const courier: CourierInfo | null | undefined = data.courier_name
+          ? {
+              name: data.courier_name,
+              phone: data.courier_phone || undefined,
+              vehicle: data.courier_vehicle || undefined,
+            }
+          : undefined;
+
+        applyRemoteUpdate({
+          status: data.status as OrderStatusType,
+          paymentStatus: (data.payment_status as PaymentStatusType) || undefined,
+          courier,
+          estimatedDeliveryMinutes:
+            typeof data.estimated_delivery_minutes === 'number'
+              ? data.estimated_delivery_minutes
+              : undefined,
+          updatedAt: data.updated_at || undefined,
+        });
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [orderId, applyRemoteUpdate]);
 
   useEffect(() => {
-    refreshOrder();
+    void refreshOrder();
 
     // 1. Supabase Realtime channel: order:{orderId}:tracking
     const supabase = createClient();
@@ -118,28 +186,59 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
       .on('broadcast', { event: 'STATUS_CHANGED' }, (payload) => {
         setIsLive(true);
         if (payload?.payload) {
-          const { status, courier, estimatedDeliveryMinutes } = payload.payload;
-          setOrder((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              status,
-              courier: courier !== undefined ? courier : prev.courier,
-              estimatedDeliveryMinutes:
-                estimatedDeliveryMinutes !== undefined
-                  ? estimatedDeliveryMinutes
-                  : prev.estimatedDeliveryMinutes,
-              updatedAt: new Date().toISOString(),
-            };
+          const { status, paymentStatus, courier, estimatedDeliveryMinutes, updatedAt } =
+            payload.payload;
+          applyRemoteUpdate({
+            status,
+            paymentStatus,
+            courier,
+            estimatedDeliveryMinutes,
+            updatedAt,
           });
         }
-        refreshOrder();
       })
       .on('broadcast', { event: 'COURIER_ASSIGNED' }, (payload) => {
         if (payload?.payload?.courier) {
-          setOrder((prev) => (prev ? { ...prev, courier: payload.payload.courier } : null));
+          applyRemoteUpdate({
+            courier: payload.payload.courier,
+          });
         }
       })
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'orders',
+          filter: `id=eq.${orderId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            status?: OrderStatusType;
+            payment_status?: PaymentStatusType;
+            courier_name?: string | null;
+            courier_phone?: string | null;
+            courier_vehicle?: string | null;
+            estimated_delivery_minutes?: number | null;
+            updated_at?: string;
+          };
+          if (row?.status) {
+            applyRemoteUpdate({
+              status: row.status,
+              paymentStatus: row.payment_status,
+              courier: row.courier_name
+                ? {
+                    name: row.courier_name,
+                    phone: row.courier_phone || undefined,
+                    vehicle: row.courier_vehicle || undefined,
+                  }
+                : undefined,
+              estimatedDeliveryMinutes: row.estimated_delivery_minutes || undefined,
+              updatedAt: row.updated_at,
+            });
+          }
+        },
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setIsLive(true);
@@ -161,15 +260,17 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === `pizzaria_order_${orderId}`) {
-        refreshOrder();
+        void refreshOrder();
       }
     };
 
     window.addEventListener('pizzaria:order_updated', handleCustomUpdate);
     window.addEventListener('storage', handleStorageChange);
 
-    // 3. Fallback Polling every 3 seconds
-    const interval = setInterval(refreshOrder, 3000);
+    // 3. Fallback Polling every 2.5 seconds
+    const interval = setInterval(() => {
+      void refreshOrder();
+    }, 2500);
 
     return () => {
       clearInterval(interval);
@@ -179,63 +280,12 @@ export function useOrderRealtime(orderId: string): UseOrderRealtimeResult {
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, [orderId, refreshOrder]);
-
-  const advanceSimulation = useCallback(async () => {
-    if (!order) return;
-    const current = order.status;
-
-    let nextStatus: OrderStatusType = 'preparing';
-    let courierToAssign = order.courier;
-
-    if (current === 'pending_payment') {
-      nextStatus = 'confirmed';
-      await simulatePixWebhookApproval(orderId);
-      refreshOrder();
-      return;
-    } else if (current === 'received' || current === 'confirmed') {
-      nextStatus = 'preparing';
-    } else if (current === 'preparing') {
-      nextStatus = 'in_transit';
-      courierToAssign = DEMO_COURIERS[0];
-    } else if (current === 'in_transit' || current === 'ready_for_pickup') {
-      nextStatus = 'delivered';
-    } else {
-      nextStatus = 'received';
-    }
-
-    await updateOrderStatus(orderId, nextStatus, {
-      courier: courierToAssign,
-      statusReason: `Avanço de simulação para ${nextStatus}`,
-    });
-    refreshOrder();
-  }, [order, orderId, refreshOrder]);
-
-  const simulatePixApproval = useCallback(async () => {
-    await simulatePixWebhookApproval(orderId);
-    refreshOrder();
-  }, [orderId, refreshOrder]);
-
-  const assignDemoCourier = useCallback(
-    async (courier?: CourierInfo) => {
-      const selectedCourier = courier || DEMO_COURIERS[0];
-      if (!selectedCourier) return;
-      await updateOrderStatus(orderId, 'in_transit', {
-        courier: selectedCourier,
-        statusReason: `Entregador ${selectedCourier.name} atribuído`,
-      });
-      refreshOrder();
-    },
-    [orderId, refreshOrder],
-  );
+  }, [orderId, refreshOrder, applyRemoteUpdate]);
 
   return {
     order,
     status: order?.status || 'received',
     isLive,
     connectionStatus,
-    advanceSimulation,
-    simulatePixApproval,
-    assignDemoCourier,
   };
 }

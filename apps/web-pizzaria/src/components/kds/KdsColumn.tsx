@@ -10,6 +10,7 @@ interface KdsColumnProps {
   icon: string;
   orders: KdsOrder[];
   onAdvanceOrder: (order: KdsOrder) => void;
+  onApprovePixOrder?: (order: KdsOrder) => void;
   onRollbackOrder?: (order: KdsOrder) => void;
   onPrintOrder: (order: KdsOrder) => void;
   processingOrderId: string | null;
@@ -22,6 +23,7 @@ export function KdsColumn({
   icon,
   orders,
   onAdvanceOrder,
+  onApprovePixOrder,
   onRollbackOrder,
   onPrintOrder,
   processingOrderId,
@@ -85,6 +87,7 @@ export function KdsColumn({
               order={order}
               stage={stage}
               onAdvance={onAdvanceOrder}
+              onApprovePix={onApprovePixOrder}
               onRollback={onRollbackOrder}
               onPrint={onPrintOrder}
               isProcessing={processingOrderId === order.id}
