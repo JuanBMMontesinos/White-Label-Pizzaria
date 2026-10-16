@@ -9,6 +9,8 @@ import {
   fetchAddressByCep,
   calculateDeliveryFreight,
   createOrder,
+  getLatestOrderId,
+  getOrderFromStorage,
   type DeliveryType,
   type PaymentMethodType,
   type DeliveryAddress,
@@ -94,6 +96,11 @@ export default function CheckoutPage() {
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [redirectingOrder, setRedirectingOrder] = useState<{
+    id: string;
+    paymentMethod: PaymentMethodType;
+    tenantSlug: string;
+  } | null>(null);
   const [submitError, setSubmitError] = useState('');
 
   // Resolve active tenant and load strictly isolated customer profile
@@ -110,6 +117,27 @@ export default function CheckoutPage() {
       }
 
       setActiveTenant(resolvedSlug);
+
+      // Immediately sync local tenant details fallback before async query resolves
+      if (resolvedSlug === 'pizzaria-teste') {
+        setTenantDetails({
+          id: '33333333-3333-3333-3333-333333333333',
+          name: 'Pizzaria Teste',
+          slug: 'pizzaria-teste',
+        });
+      } else if (resolvedSlug === 'don-corleone') {
+        setTenantDetails({
+          id: '22222222-2222-2222-2222-222222222222',
+          name: 'Don Corleone Pizzaria Gourmet',
+          slug: 'don-corleone',
+        });
+      } else if (resolvedSlug === 'bella-napoli') {
+        setTenantDetails({
+          id: '11111111-1111-1111-1111-111111111111',
+          name: 'Pizzaria Bella Napoli',
+          slug: 'bella-napoli',
+        });
+      }
 
       // Clean unpartitioned legacy customer profile to prevent cross-tenant leaks
       if (typeof window !== 'undefined') {
@@ -133,27 +161,6 @@ export default function CheckoutPage() {
             localStorage.setItem('pizzaria_active_tenant_id', data.id);
             localStorage.setItem('pizzaria_active_tenant_name', data.business_name);
             localStorage.setItem('pizzaria_active_tenant_slug', data.slug);
-          } else {
-            // Seed defaults
-            if (resolvedSlug === 'pizzaria-teste') {
-              setTenantDetails({
-                id: '33333333-3333-3333-3333-333333333333',
-                name: 'Pizzaria Teste',
-                slug: 'pizzaria-teste',
-              });
-            } else if (resolvedSlug === 'don-corleone') {
-              setTenantDetails({
-                id: '22222222-2222-2222-2222-222222222222',
-                name: 'Don Corleone Pizzaria Gourmet',
-                slug: 'don-corleone',
-              });
-            } else {
-              setTenantDetails({
-                id: '11111111-1111-1111-1111-111111111111',
-                name: 'Forneria Napoletana Artesanal',
-                slug: 'forneria-napoletana',
-              });
-            }
           }
         });
 
@@ -516,15 +523,23 @@ export default function CheckoutPage() {
         installments: paymentMethod === 'credit_card' ? cardInstallments : 1,
       });
 
+      const resolvedTenantSlug = tenantDetails.slug || activeTenantSlug || 'forneria-napoletana';
+      const targetUrl =
+        finalPaymentMethod === 'pix'
+          ? `/order/${order.id}/payment?tenant=${resolvedTenantSlug}`
+          : `/order/${order.id}/tracking?tenant=${resolvedTenantSlug}`;
+
+      setRedirectingOrder({
+        id: order.id,
+        paymentMethod: finalPaymentMethod,
+        tenantSlug: resolvedTenantSlug,
+      });
+
       // Clear shopping cart for THIS tenant
-      clearCart(tenantDetails.slug);
+      clearCart(resolvedTenantSlug);
 
       // Route according to payment method, preserving tenant
-      if (finalPaymentMethod === 'pix') {
-        router.push(`/order/${order.id}/payment?tenant=${tenantDetails.slug}`);
-      } else {
-        router.push(`/order/${order.id}/tracking?tenant=${tenantDetails.slug}`);
-      }
+      router.push(targetUrl);
     } catch (err: unknown) {
       console.error('Order creation error:', err);
       const msg =
@@ -549,7 +564,47 @@ export default function CheckoutPage() {
     );
   }
 
+  if (redirectingOrder || (isSubmitting && items.length === 0)) {
+    const isPixRedirect = (redirectingOrder?.paymentMethod ?? paymentMethod) === 'pix';
+    const fallbackHref = redirectingOrder
+      ? redirectingOrder.paymentMethod === 'pix'
+        ? `/order/${redirectingOrder.id}/payment?tenant=${redirectingOrder.tenantSlug}`
+        : `/order/${redirectingOrder.id}/tracking?tenant=${redirectingOrder.tenantSlug}`
+      : null;
+
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background-light dark:bg-background-dark font-body">
+        <div className="max-w-md w-full bg-surface-light dark:bg-surface-dark-card rounded-3xl p-8 border border-border-light dark:border-border-dark shadow-xl text-center space-y-5">
+          <div className="w-16 h-16 mx-auto border-4 border-primary border-t-transparent rounded-full animate-spin" />
+          <h2 className="text-xl font-black text-text-main-light dark:text-text-main-dark font-display">
+            {isPixRedirect ? 'Gerando seu QR Code Pix...' : 'Confirmando seu pedido...'}
+          </h2>
+          <p className="text-sm text-text-sec-light dark:text-text-sec-dark">
+            {isPixRedirect
+              ? 'Estamos preparando o ambiente seguro de pagamento instantâneo para o seu pedido.'
+              : 'Encaminhando seu pedido diretamente para a cozinha.'}
+          </p>
+          {fallbackHref && (
+            <Link href={fallbackHref} className="block pt-2">
+              <Button variant="primary" size="lg" className="w-full shadow-brand font-bold">
+                {isPixRedirect ? 'Ver QR Code Pix Agora →' : 'Acompanhar Pedido →'}
+              </Button>
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (items.length === 0) {
+    const latestOrderId = getLatestOrderId();
+    const latestOrder = latestOrderId ? getOrderFromStorage(latestOrderId) : null;
+    const hasPendingPixOrder =
+      latestOrder &&
+      latestOrder.paymentMethod === 'pix' &&
+      latestOrder.status === 'pending_payment' &&
+      (!latestOrder.pix?.expiresAt || new Date(latestOrder.pix.expiresAt).getTime() > Date.now());
+
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background-light dark:bg-background-dark font-body">
         <div className="max-w-md w-full bg-surface-light dark:bg-surface-dark-card rounded-3xl p-8 border border-border-light dark:border-border-dark shadow-xl text-center space-y-5">
@@ -563,8 +618,37 @@ export default function CheckoutPage() {
             Não há pizzas no carrinho para {tenantDetails.name}. Adicione itens no cardápio para
             continuar.
           </p>
-          <Link href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}>
-            <Button variant="primary" size="lg" className="w-full shadow-brand font-bold">
+
+          {hasPendingPixOrder && latestOrder && (
+            <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-left space-y-3">
+              <div className="text-xs">
+                <strong className="text-primary font-bold block">
+                  Pedido {latestOrder.orderNumber} aguardando pagamento Pix
+                </strong>
+                <span className="text-text-sec-light dark:text-text-sec-dark">
+                  Total: R$ {latestOrder.total.toFixed(2).replace('.', ',')}
+                </span>
+              </div>
+              <Link
+                href={`/order/${latestOrder.id}/payment?tenant=${tenantDetails.slug || activeTenantSlug}`}
+                className="block"
+              >
+                <Button variant="primary" size="md" className="w-full shadow-brand font-bold">
+                  Abrir QR Code Pix do Pedido {latestOrder.orderNumber} →
+                </Button>
+              </Link>
+            </div>
+          )}
+
+          <Link
+            href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}
+            className="block"
+          >
+            <Button
+              variant={hasPendingPixOrder ? 'secondary' : 'primary'}
+              size="lg"
+              className="w-full shadow-brand font-bold"
+            >
               Ver Cardápio
             </Button>
           </Link>
