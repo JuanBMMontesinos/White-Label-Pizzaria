@@ -17,6 +17,7 @@ import {
   type CustomerData,
 } from '../../lib/order-service';
 import { createClient } from '../../lib/supabase/client';
+import { resolveClientTenantSlug } from '../../lib/tenant';
 import {
   validateLuhn,
   detectCardBrand,
@@ -106,15 +107,7 @@ export default function CheckoutPage() {
   // Resolve active tenant and load strictly isolated customer profile
   useEffect(() => {
     try {
-      let resolvedSlug = 'forneria-napoletana';
-      if (typeof window !== 'undefined') {
-        const urlParams = new URLSearchParams(window.location.search);
-        const querySlug = urlParams.get('tenant') || urlParams.get('tenantId');
-        const storedSlug = localStorage.getItem('pizzaria_active_tenant_slug');
-        resolvedSlug = (querySlug || storedSlug || activeTenantSlug || 'forneria-napoletana')
-          .toLowerCase()
-          .trim();
-      }
+      const resolvedSlug = resolveClientTenantSlug(activeTenantSlug);
 
       setActiveTenant(resolvedSlug);
 
@@ -525,9 +518,7 @@ export default function CheckoutPage() {
 
       const resolvedTenantSlug = tenantDetails.slug || activeTenantSlug || 'forneria-napoletana';
       const targetUrl =
-        finalPaymentMethod === 'pix'
-          ? `/order/${order.id}/payment?tenant=${resolvedTenantSlug}`
-          : `/order/${order.id}/tracking?tenant=${resolvedTenantSlug}`;
+        finalPaymentMethod === 'pix' ? `/order/${order.id}/payment` : `/order/${order.id}/tracking`;
 
       setRedirectingOrder({
         id: order.id,
@@ -568,8 +559,8 @@ export default function CheckoutPage() {
     const isPixRedirect = (redirectingOrder?.paymentMethod ?? paymentMethod) === 'pix';
     const fallbackHref = redirectingOrder
       ? redirectingOrder.paymentMethod === 'pix'
-        ? `/order/${redirectingOrder.id}/payment?tenant=${redirectingOrder.tenantSlug}`
-        : `/order/${redirectingOrder.id}/tracking?tenant=${redirectingOrder.tenantSlug}`
+        ? `/order/${redirectingOrder.id}/payment`
+        : `/order/${redirectingOrder.id}/tracking`
       : null;
 
     return (
@@ -634,10 +625,7 @@ export default function CheckoutPage() {
                   Total: R$ {latestOrder.total.toFixed(2).replace('.', ',')}
                 </span>
               </div>
-              <Link
-                href={`/order/${latestOrder.id}/payment?tenant=${tenantDetails.slug || activeTenantSlug}`}
-                className="block"
-              >
+              <Link href={`/order/${latestOrder.id}/payment`} className="block">
                 <Button variant="primary" size="md" className="w-full shadow-brand font-bold">
                   Abrir QR Code Pix do Pedido {latestOrder.orderNumber} →
                 </Button>
@@ -655,10 +643,7 @@ export default function CheckoutPage() {
                   Total: R$ {latestOrder.total.toFixed(2).replace('.', ',')}
                 </span>
               </div>
-              <Link
-                href={`/order/${latestOrder.id}/tracking?tenant=${tenantDetails.slug || activeTenantSlug}`}
-                className="block"
-              >
+              <Link href={`/order/${latestOrder.id}/tracking`} className="block">
                 <Button variant="primary" size="md" className="w-full shadow-brand font-bold">
                   Acompanhar Pedido {latestOrder.orderNumber} ao Vivo →
                 </Button>
@@ -666,10 +651,7 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          <Link
-            href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}
-            className="block"
-          >
+          <Link href="/" className="block">
             <Button
               variant={hasPendingPixOrder || hasActiveTrackingOrder ? 'secondary' : 'primary'}
               size="lg"
@@ -689,7 +671,7 @@ export default function CheckoutPage() {
       <header className="sticky top-0 z-30 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-b border-border-light dark:border-border-dark py-4 transition-all">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between">
           <Link
-            href={tenantDetails.slug ? `/?tenant=${tenantDetails.slug}` : '/'}
+            href="/"
             className="flex items-center gap-2 text-text-sec-light dark:text-text-sec-dark hover:text-primary font-bold text-sm transition-colors"
           >
             <span className="material-symbols-outlined text-xl">arrow_back</span>

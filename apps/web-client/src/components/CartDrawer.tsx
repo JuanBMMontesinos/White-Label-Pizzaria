@@ -21,7 +21,6 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
     clearCart,
     getSubtotal,
     getTotalItems,
-    activeTenantSlug,
     activeTenantName,
   } = useCartStore();
 
@@ -292,11 +291,7 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
             </div>
 
             {/* Prominent Checkout Button */}
-            <Link
-              href={activeTenantSlug ? `/checkout?tenant=${activeTenantSlug}` : '/checkout'}
-              onClick={closeCart}
-              className="block w-full"
-            >
+            <Link href="/checkout" onClick={closeCart} className="block w-full">
               <Button
                 data-testid="proceed-to-checkout-btn"
                 variant="primary"

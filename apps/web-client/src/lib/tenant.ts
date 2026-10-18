@@ -6,8 +6,46 @@ export interface ResolvedTenant {
   source: 'header' | 'subdomain' | 'query' | 'cookie' | 'default';
 }
 
+const SYSTEM_SUBDOMAINS = ['www', 'admin', 'app', 'api', 'backoffice', 'mailpit', 'kds'];
+
 /**
- * Resolves the tenant from incoming request headers, query param, or subdomain.
+ * Optional map for custom root domains when purchased in the future.
+ * Example: ['fornerianapoletana.com.br', 'forneria-napoletana']
+ */
+export const CUSTOM_DOMAIN_MAP: ReadonlyMap<string, string> = new Map<string, string>([]);
+
+/**
+ * Extracts tenant slug from a hostname (supports *.vercel.app, *.localhost, and custom domains).
+ */
+export function extractTenantSlugFromHostname(hostname: string): string | null {
+  const cleanHost = (hostname.split(':')[0] || '').toLowerCase().trim();
+  if (!cleanHost) return null;
+
+  // 1. Check custom domain mapping first
+  const mappedCustomDomain = CUSTOM_DOMAIN_MAP.get(cleanHost);
+  if (mappedCustomDomain) {
+    return mappedCustomDomain;
+  }
+
+  // 2. Subdomain resolution (e.g. 'forneria-napoletana.vercel.app' or 'forneria-napoletana.localhost')
+  const parts = cleanHost.split('.');
+  if (parts.length >= 2) {
+    const subdomain = parts[0]?.toLowerCase();
+    if (
+      subdomain &&
+      !SYSTEM_SUBDOMAINS.includes(subdomain) &&
+      subdomain !== 'localhost' &&
+      subdomain !== '127'
+    ) {
+      return subdomain;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves the tenant from incoming request headers, subdomain, cookie, or query param.
  */
 export function resolveTenant(request: NextRequest): ResolvedTenant {
   // 1. Explicit header injection (e.g. from reverse proxy or test runner)
@@ -21,7 +59,17 @@ export function resolveTenant(request: NextRequest): ResolvedTenant {
     };
   }
 
-  // 2. Query param (dev/preview testing)
+  // 2. Subdomain / Custom Domain resolution (primary method on Vercel & *.localhost)
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || '';
+  const subdomainSlug = extractTenantSlugFromHostname(host);
+  if (subdomainSlug) {
+    return {
+      slug: subdomainSlug,
+      source: 'subdomain',
+    };
+  }
+
+  // 3. Query param (fallback for plain localhost:3000 & E2E test runner)
   const queryTenant = request.nextUrl.searchParams.get('tenant');
   if (queryTenant) {
     return {
@@ -30,7 +78,7 @@ export function resolveTenant(request: NextRequest): ResolvedTenant {
     };
   }
 
-  // 2.1 Cookie check
+  // 4. Cookie check (persists tenant across clean URLs when browsing on plain localhost:3000)
   const cookieTenant = request.cookies.get('pizzaria_tenant_slug')?.value;
   if (cookieTenant) {
     return {
@@ -39,32 +87,51 @@ export function resolveTenant(request: NextRequest): ResolvedTenant {
     };
   }
 
-  // 3. Subdomain resolution
-  const host = request.headers.get('host') || '';
-  const hostname = host.split(':')[0] || '';
-  const parts = hostname.split('.');
-
-  // Example: 'bella-napoli.localhost' or 'bella-napoli.delivery.com'
-  if (parts.length >= 2) {
-    const subdomain = parts[0]?.toLowerCase();
-    const systemSubdomains = ['www', 'admin', 'app', 'api', 'backoffice', 'mailpit', 'kds'];
-    if (
-      subdomain &&
-      !systemSubdomains.includes(subdomain) &&
-      subdomain !== 'localhost' &&
-      subdomain !== '127'
-    ) {
-      return {
-        slug: subdomain,
-        source: 'subdomain',
-      };
-    }
-  }
-
-  // 4. Default fallback tenant
-  const defaultSlug = process.env.DEFAULT_TENANT_SLUG || 'bella-napoli';
+  // 5. Default fallback tenant
+  const defaultSlug = process.env.DEFAULT_TENANT_SLUG || 'forneria-napoletana';
   return {
     slug: defaultSlug,
     source: 'default',
   };
+}
+
+/**
+ * Resolves the active tenant slug on the client-side (browser) without requiring ?tenant= in URLs.
+ */
+export function resolveClientTenantSlug(fallbackSlug?: string | null): string {
+  if (typeof window !== 'undefined') {
+    // 1. Subdomain / Custom Domain in browser URL
+    const fromHost = extractTenantSlugFromHostname(window.location.hostname);
+    if (fromHost) {
+      return fromHost;
+    }
+
+    // 2. Query param fallback (only if explicitly provided on localhost)
+    const urlParams = new URLSearchParams(window.location.search);
+    const querySlug = urlParams.get('tenant') || urlParams.get('tenantId');
+    if (querySlug) {
+      return querySlug.toLowerCase().trim();
+    }
+
+    // 3. Cookie set by Next.js middleware
+    const cookieMatch = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('pizzaria_tenant_slug='));
+    const cookieSlug = cookieMatch?.split('=')[1];
+    if (cookieSlug) {
+      return decodeURIComponent(cookieSlug).toLowerCase().trim();
+    }
+
+    // 4. LocalStorage fallback
+    try {
+      const storedSlug = localStorage.getItem('pizzaria_active_tenant_slug');
+      if (storedSlug) {
+        return storedSlug.toLowerCase().trim();
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  return (fallbackSlug || 'forneria-napoletana').toLowerCase().trim();
 }
