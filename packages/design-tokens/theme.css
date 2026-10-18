@@ -9,11 +9,18 @@
 :root {
   /* --- Cores da Marca --- */
   --pizzaria-color-primary: #fa6f29;
+  --pizzaria-color-primary-rgb: 250 111 41;
   --pizzaria-color-primary-dark: #e05a18;
+  --pizzaria-color-primary-dark-rgb: 224 90 24;
   --pizzaria-color-primary-light: #ff8a4c;
+  --pizzaria-color-primary-light-rgb: 255 138 76;
   --pizzaria-color-primary-subtle: #fff0eb;
   --pizzaria-color-primary-fiery: #f2460d;
-  --pizzaria-color-primary-rgb: 250, 111, 41;
+
+  /* --- Cores Secundárias da Marca --- */
+  --pizzaria-color-secondary: #23160f;
+  --pizzaria-color-secondary-rgb: 35 22 15;
+  --pizzaria-color-secondary-subtle: #f5f1f0;
 
   /* --- Fundos (Light Mode) --- */
   --pizzaria-color-bg: #f8f6f5;
@@ -109,8 +116,8 @@
   --pizzaria-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
   --pizzaria-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
   --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.08);
-  --pizzaria-shadow-brand: 0 8px 20px -4px rgba(250, 111, 41, 0.3);
-  --pizzaria-shadow-brand-sm: 0 4px 12px 0 rgba(250, 111, 41, 0.22);
+  --pizzaria-shadow-brand: 0 8px 20px -4px rgb(var(--pizzaria-color-primary-rgb) / 0.3);
+  --pizzaria-shadow-brand-sm: 0 4px 12px 0 rgb(var(--pizzaria-color-primary-rgb) / 0.22);
   --pizzaria-shadow-bottom-sheet: 0 -4px 20px rgba(0, 0, 0, 0.08);
 
   /* --- Transições --- */
@@ -166,7 +173,7 @@
 
   /* Sombras Dark Mode */
   --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
-  --pizzaria-shadow-brand: 0 8px 25px -4px rgba(250, 111, 41, 0.4);
+  --pizzaria-shadow-brand: 0 8px 25px -4px rgb(var(--pizzaria-color-primary-rgb) / 0.4);
   --pizzaria-shadow-bottom-sheet: 0 -4px 25px rgba(0, 0, 0, 0.5);
 }
 
@@ -214,7 +221,7 @@
 
     /* Sombras Dark Mode */
     --pizzaria-shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.4);
-    --pizzaria-shadow-brand: 0 8px 25px -4px rgba(250, 111, 41, 0.4);
+    --pizzaria-shadow-brand: 0 8px 25px -4px rgb(var(--pizzaria-color-primary-rgb) / 0.4);
     --pizzaria-shadow-bottom-sheet: 0 -4px 25px rgba(0, 0, 0, 0.5);
   }
 }
@@ -355,5 +362,5 @@
 .pizzaria-input:focus {
   outline: none;
   border-color: var(--pizzaria-color-primary);
-  box-shadow: 0 0 0 3px rgba(var(--pizzaria-color-primary-rgb), 0.2);
+  box-shadow: 0 0 0 3px rgb(var(--pizzaria-color-primary-rgb) / 0.2);
 }

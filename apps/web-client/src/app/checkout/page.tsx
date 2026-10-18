@@ -18,6 +18,7 @@ import {
 } from '../../lib/order-service';
 import { createClient } from '../../lib/supabase/client';
 import { resolveClientTenantSlug } from '../../lib/tenant';
+import { applyTenantThemeToDom } from '../../lib/theme';
 import {
   validateLuhn,
   detectCardBrand,
@@ -118,18 +119,21 @@ export default function CheckoutPage() {
           name: 'Pizzaria Teste',
           slug: 'pizzaria-teste',
         });
+        applyTenantThemeToDom('#FA6F29', '#23160F');
       } else if (resolvedSlug === 'don-corleone') {
         setTenantDetails({
           id: '22222222-2222-2222-2222-222222222222',
           name: 'Don Corleone Pizzaria Gourmet',
           slug: 'don-corleone',
         });
-      } else if (resolvedSlug === 'bella-napoli') {
+        applyTenantThemeToDom('#1B4332', '#2D6A4F');
+      } else {
         setTenantDetails({
           id: '11111111-1111-1111-1111-111111111111',
-          name: 'Pizzaria Bella Napoli',
-          slug: 'bella-napoli',
+          name: 'Forneria Napoletana Artesanal',
+          slug: 'forneria-napoletana',
         });
+        applyTenantThemeToDom('#C1121F', '#780000');
       }
 
       // Clean unpartitioned legacy customer profile to prevent cross-tenant leaks
@@ -137,14 +141,14 @@ export default function CheckoutPage() {
         localStorage.removeItem('pizzaria_customer_profile');
       }
 
-      // Fetch tenant official information
+      // Fetch tenant official information and settings
       const supabase = createClient();
       supabase
         .from('tenants')
         .select('id, business_name, slug')
         .eq('slug', resolvedSlug)
         .maybeSingle()
-        .then(({ data }) => {
+        .then(async ({ data }) => {
           if (data) {
             setTenantDetails({
               id: data.id,
@@ -154,6 +158,16 @@ export default function CheckoutPage() {
             localStorage.setItem('pizzaria_active_tenant_id', data.id);
             localStorage.setItem('pizzaria_active_tenant_name', data.business_name);
             localStorage.setItem('pizzaria_active_tenant_slug', data.slug);
+
+            const { data: settings } = await supabase
+              .from('tenant_settings')
+              .select('primary_color, secondary_color')
+              .eq('tenant_id', data.id)
+              .maybeSingle();
+
+            if (settings?.primary_color) {
+              applyTenantThemeToDom(settings.primary_color, settings.secondary_color || undefined);
+            }
           }
         });
 

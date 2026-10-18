@@ -8,6 +8,7 @@ import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
 import { PizzaBuilderModal } from './PizzaBuilderModal';
 import { CartDrawer } from './CartDrawer';
 import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
+import { applyTenantThemeToDom } from '../lib/theme';
 import {
   getLatestOrderForTenant,
   hydrateOrderFromDbRow,
@@ -159,16 +160,23 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
-  // Synchronize active tenant in localStorage and cart store
+  // Synchronize active tenant in localStorage, DOM theme and cart store
   useEffect(() => {
     if (tenant?.slug && typeof window !== 'undefined') {
       try {
         localStorage.setItem('pizzaria_active_tenant_id', tenant.id);
         localStorage.setItem('pizzaria_active_tenant_name', tenant.businessName);
         localStorage.setItem('pizzaria_active_tenant_slug', tenant.slug);
+        if (tenant.primaryColor) {
+          localStorage.setItem('pizzaria_active_tenant_primary_color', tenant.primaryColor);
+        }
+        if (tenant.secondaryColor) {
+          localStorage.setItem('pizzaria_active_tenant_secondary_color', tenant.secondaryColor);
+        }
       } catch {
         // Ignore
       }
+      applyTenantThemeToDom(tenant.primaryColor, tenant.secondaryColor);
       setActiveTenant(tenant.slug, tenant.id, tenant.businessName);
     }
   }, [tenant, setActiveTenant]);
@@ -409,6 +417,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-background-dark via-background-dark/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-tr from-secondary/40 via-transparent to-primary/20 pointer-events-none" />
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 flex flex-col items-center text-center space-y-4">
