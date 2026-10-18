@@ -4,16 +4,13 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Cores da Marca (Dinâmicas por Tenant via CSS Variables)
+        // Cores da Marca
         primary: {
-          DEFAULT: 'rgb(var(--pizzaria-color-primary-rgb, 250 111 41) / <alpha-value>)',
-          dark: 'rgb(var(--pizzaria-color-secondary-rgb, 224 90 24) / <alpha-value>)',
-          light: 'rgb(var(--pizzaria-color-primary-rgb, 250 111 41) / 0.85)',
-          subtle: 'var(--pizzaria-color-primary-subtle, rgb(250 111 41 / 0.1))',
-          fiery: 'rgb(var(--pizzaria-color-secondary-rgb, 242 70 13) / <alpha-value>)',
-        },
-        secondary: {
-          DEFAULT: 'rgb(var(--pizzaria-color-secondary-rgb, 35 22 15) / <alpha-value>)',
+          DEFAULT: '#FA6F29',
+          dark: '#E05A18',
+          light: '#FF8A4C',
+          subtle: '#FFF0EB',
+          fiery: '#F2460D',
         },
         // Fundos
         background: {
@@ -122,8 +119,8 @@ module.exports = {
       },
       boxShadow: {
         card: '0 4px 20px -4px rgba(0, 0, 0, 0.08)',
-        brand: '0 8px 20px -4px rgb(var(--pizzaria-color-primary-rgb, 250 111 41) / 0.30)',
-        'brand-sm': '0 4px 12px 0 rgb(var(--pizzaria-color-primary-rgb, 250 111 41) / 0.22)',
+        brand: '0 8px 20px -4px rgba(250, 111, 41, 0.30)',
+        'brand-sm': '0 4px 12px 0 rgba(250, 111, 41, 0.22)',
         'bottom-sheet': '0 -4px 20px rgba(0, 0, 0, 0.08)',
       },
       keyframes: {

@@ -14,7 +14,6 @@ import {
   lookupCustomerOrders,
   type OrderEntity,
 } from '../lib/order-service';
-import { applyTenantThemeToDocument, buildTenantThemeStyle } from '../lib/theme';
 
 export interface StorefrontClientProps {
   catalog: CatalogData;
@@ -160,16 +159,13 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
-  // Synchronize active tenant in localStorage, cart store, and document theme CSS variables
+  // Synchronize active tenant in localStorage and cart store
   useEffect(() => {
     if (tenant?.slug && typeof window !== 'undefined') {
-      applyTenantThemeToDocument(tenant.primaryColor, tenant.secondaryColor);
       try {
         localStorage.setItem('pizzaria_active_tenant_id', tenant.id);
         localStorage.setItem('pizzaria_active_tenant_name', tenant.businessName);
         localStorage.setItem('pizzaria_active_tenant_slug', tenant.slug);
-        localStorage.setItem('pizzaria_active_tenant_primary_color', tenant.primaryColor);
-        localStorage.setItem('pizzaria_active_tenant_secondary_color', tenant.secondaryColor);
       } catch {
         // Ignore
       }
@@ -250,16 +246,8 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     );
   };
 
-  const tenantThemeStyle = useMemo(
-    () => buildTenantThemeStyle(tenant.primaryColor, tenant.secondaryColor),
-    [tenant.primaryColor, tenant.secondaryColor],
-  );
-
   return (
-    <div
-      style={tenantThemeStyle}
-      className="min-h-screen flex flex-col bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark"
-    >
+    <div className="min-h-screen flex flex-col bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark">
       {/* 1. TOP NAVBAR (STICKY) */}
       <header className="sticky top-0 z-40 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-md border-b border-border-light dark:border-border-dark shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 sm:h-20 flex items-center justify-between gap-4">
@@ -384,7 +372,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
               <div className="flex items-center gap-2 shrink-0">
                 {activeOrder.status === 'pending_payment' ? (
                   <Link
-                    href={`/order/${activeOrder.id}/payment`}
+                    href={`/order/${activeOrder.id}/payment?tenant=${tenant.slug}`}
                     data-testid="recover-pix-qrcode-btn"
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 text-xs sm:text-sm shadow-sm transition-all"
                   >
@@ -393,7 +381,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
                   </Link>
                 ) : (
                   <Link
-                    href={`/order/${activeOrder.id}/tracking`}
+                    href={`/order/${activeOrder.id}/tracking?tenant=${tenant.slug}`}
                     data-testid="recover-order-tracking-btn"
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-feedback-success hover:opacity-95 text-white font-black px-4 py-2 text-xs sm:text-sm shadow-sm transition-all"
                   >
@@ -407,9 +395,9 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
         )}
 
       {/* 2. HERO BANNER SECTION */}
-      <section className="relative overflow-hidden bg-secondary text-white border-b border-border-dark">
-        {/* Background Image with Brand Secondary/Primary Vignette */}
-        <div className="absolute inset-0 z-0 opacity-35">
+      <section className="relative overflow-hidden bg-surface-dark text-white border-b border-border-dark">
+        {/* Background Image with Dark Vignette */}
+        <div className="absolute inset-0 z-0 opacity-25">
           {tenant.bannerUrl && (
             <Image
               src={tenant.bannerUrl}
@@ -420,7 +408,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
               unoptimized
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-secondary via-secondary/80 to-primary/25" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background-dark via-background-dark/80 to-transparent" />
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 flex flex-col items-center text-center space-y-4">
@@ -690,14 +678,14 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
                 <div className="flex gap-2 pt-1">
                   {activeOrder.status === 'pending_payment' ? (
                     <Link
-                      href={`/order/${activeOrder.id}/payment`}
+                      href={`/order/${activeOrder.id}/payment?tenant=${tenant.slug}`}
                       className="w-full text-center rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 text-xs shadow-sm transition-all"
                     >
                       📱 Abrir QR Code Pix ({activeOrder.orderNumber})
                     </Link>
                   ) : (
                     <Link
-                      href={`/order/${activeOrder.id}/tracking`}
+                      href={`/order/${activeOrder.id}/tracking?tenant=${tenant.slug}`}
                       className="w-full text-center rounded-xl bg-primary hover:bg-primary-dark text-white font-black py-2.5 text-xs shadow-sm transition-all"
                     >
                       🛵 Ver Rastreamento ao Vivo ({activeOrder.orderNumber})
@@ -758,14 +746,14 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
                       </div>
                       {ord.status === 'pending_payment' ? (
                         <Link
-                          href={`/order/${ord.id}/payment`}
+                          href={`/order/${ord.id}/payment?tenant=${tenant.slug}`}
                           className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3 py-2 text-xs transition-all"
                         >
                           QR Code Pix
                         </Link>
                       ) : (
                         <Link
-                          href={`/order/${ord.id}/tracking`}
+                          href={`/order/${ord.id}/tracking?tenant=${tenant.slug}`}
                           className="shrink-0 rounded-xl bg-primary hover:bg-primary-dark text-white font-black px-3 py-2 text-xs transition-all"
                         >
                           Rastrear
