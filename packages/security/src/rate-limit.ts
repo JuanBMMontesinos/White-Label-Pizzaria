@@ -67,6 +67,15 @@ export const RATE_LIMIT_RULES = {
     windowSeconds: 60,
   },
   /**
+   * Order Status Polling & Tracking: Max 120 requests per minute per IP.
+   */
+  ORDER_STATUS: {
+    name: 'order_status',
+    limit: 120,
+    windowSeconds: 60,
+    tenantLimit: 600,
+  },
+  /**
    * Kitchen Display System (KDS) & Backoffice: Max 300 requests per minute.
    */
   BACKOFFICE: {

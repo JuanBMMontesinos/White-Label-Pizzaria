@@ -15,6 +15,7 @@ export async function middleware(request: NextRequest) {
       rateLimitRules: [
         {
           pattern: /(\/api\/auth|\/login)/i,
+          methods: ['POST'],
           rule: RATE_LIMIT_RULES.AUTH,
         },
         {

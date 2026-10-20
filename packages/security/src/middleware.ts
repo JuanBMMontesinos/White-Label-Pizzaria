@@ -15,6 +15,11 @@ import {
 export interface RouteRateLimitRule {
   pattern: RegExp | string;
   rule: RateLimitRule;
+  /**
+   * Optional HTTP method(s) to match (e.g. ['POST'], 'POST', ['POST', 'PUT']).
+   * If omitted, matches all HTTP methods.
+   */
+  methods?: string[] | string;
 }
 
 export interface SecurityMiddlewareOptions {
@@ -41,13 +46,21 @@ export interface SecurityMiddlewareOptions {
  */
 export const DEFAULT_MIDDLEWARE_RATE_LIMIT_RULES: RouteRateLimitRule[] = [
   {
-    // Checkout & Order creation: Max 10 req/min per IP
+    // Checkout submission & Order creation: Max 10 req/min per IP (mutations only to prevent spam and card testing)
     pattern: /(\/api\/orders|\/checkout)/i,
+    methods: ['POST', 'PUT', 'PATCH', 'DELETE'],
     rule: RATE_LIMIT_RULES.CHECKOUT!,
   },
   {
-    // Authentication & Password reset: Max 5 req/min per IP
+    // Order tracking & status lookup: Max 120 req/min per IP (smooth client-side polling)
+    pattern: /^\/api\/orders/i,
+    methods: ['GET'],
+    rule: RATE_LIMIT_RULES.ORDER_STATUS ?? RATE_LIMIT_RULES.PUBLIC_CATALOG!,
+  },
+  {
+    // Authentication & Password reset: Max 5 req/min per IP (POST actions only)
     pattern: /(\/api\/auth|\/login|\/auth)/i,
+    methods: ['POST'],
     rule: RATE_LIMIT_RULES.AUTH!,
   },
   {
@@ -122,11 +135,21 @@ export async function handleSecurityMiddleware(
   // 4. Rate Limiting Check
   const url = new URL(req.url);
   const pathname = url.pathname;
+  const method = (req.method ?? 'GET').toUpperCase();
   const clientIp = extractClientIp(req.headers);
   const tenantId = resolveTenantId(req);
 
   let matchedRule: RateLimitRule | undefined;
   for (const item of rateLimitRules) {
+    if (item.methods) {
+      const allowedMethods = Array.isArray(item.methods)
+        ? item.methods.map((m) => m.toUpperCase())
+        : [item.methods.toUpperCase()];
+      if (!allowedMethods.includes(method)) {
+        continue;
+      }
+    }
+
     if (typeof item.pattern === 'string') {
       if (pathname.startsWith(item.pattern)) {
         matchedRule = item.rule;

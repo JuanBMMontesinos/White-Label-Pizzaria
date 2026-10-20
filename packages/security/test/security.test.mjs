@@ -79,7 +79,10 @@ describe('@pizzaria/security Test Suite', () => {
       assert.equal(maskName('Maria Clara dos Santos'), 'Maria C. dos S.');
       assert.equal(maskName('Carlos Alberto'), 'Carlos A.');
       assert.equal(maskZipCode('01310-100'), '01310-***');
-      assert.equal(maskAddress('Avenida Paulista, 1578, Apto 42'), 'Avenida Paulista, [NÚMERO RESTRITO]');
+      assert.equal(
+        maskAddress('Avenida Paulista, 1578, Apto 42'),
+        'Avenida Paulista, [NÚMERO RESTRITO]',
+      );
     });
 
     test('maskObjectPii recursively redacts and masks objects for logging and UI', () => {
@@ -209,7 +212,7 @@ describe('@pizzaria/security Test Suite', () => {
           assert.ok(err instanceof IdempotencyMismatchError);
           assert.equal(err.statusCode, 422);
           return true;
-        }
+        },
       );
     });
 
@@ -251,7 +254,7 @@ describe('@pizzaria/security Test Suite', () => {
           assert.ok(err instanceof IdempotencyConflictError);
           assert.equal(err.statusCode, 409);
           return true;
-        }
+        },
       );
 
       // Finish first request
@@ -263,7 +266,10 @@ describe('@pizzaria/security Test Suite', () => {
 
   describe('3. Input Sanitization & Attack Detection', () => {
     test('escapeHtml properly escapes dangerous HTML characters', () => {
-      assert.equal(escapeHtml('<script>alert("XSS")</script>'), '&lt;script&gt;alert(&quot;XSS&quot;)&lt;&#x2F;script&gt;');
+      assert.equal(
+        escapeHtml('<script>alert("XSS")</script>'),
+        '&lt;script&gt;alert(&quot;XSS&quot;)&lt;&#x2F;script&gt;',
+      );
       assert.equal(escapeHtml("Test ' OR '1'='1"), 'Test &#x27; OR &#x27;1&#x27;=&#x27;1');
     });
 
@@ -328,7 +334,10 @@ describe('@pizzaria/security Test Suite', () => {
       assert.equal(headers['X-Content-Type-Options'], 'nosniff');
       assert.equal(headers['X-Frame-Options'], 'DENY');
       assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
-      assert.equal(headers['Strict-Transport-Security'], 'max-age=63072000; includeSubDomains; preload');
+      assert.equal(
+        headers['Strict-Transport-Security'],
+        'max-age=63072000; includeSubDomains; preload',
+      );
       assert.ok(headers['Content-Security-Policy'].includes("default-src 'self'"));
       assert.ok(headers['Content-Security-Policy'].includes("frame-ancestors 'none'"));
       assert.ok(headers['Permissions-Policy'].includes('camera=()'));
@@ -427,18 +436,20 @@ describe('@pizzaria/security Test Suite', () => {
       assert.equal(result.blockedResponse, undefined);
     });
 
-    test('handleSecurityMiddleware blocks abuse on /checkout after exceeding limit', async () => {
+    test('handleSecurityMiddleware blocks abuse on POST /checkout after exceeding limit', async () => {
       const ip = '189.20.30.40';
 
       for (let i = 0; i < 10; i++) {
         const req = new Request('https://pizzaria.com.br/checkout', {
+          method: 'POST',
           headers: { 'cf-connecting-ip': ip },
         });
         await handleSecurityMiddleware(req);
       }
 
-      // 11th request to checkout
+      // 11th request to checkout POST must be blocked
       const blockedReq = new Request('https://pizzaria.com.br/checkout', {
+        method: 'POST',
         headers: { 'cf-connecting-ip': ip },
       });
       const blockedResult = await handleSecurityMiddleware(blockedReq);
@@ -448,6 +459,34 @@ describe('@pizzaria/security Test Suite', () => {
       const json = await blockedResult.blockedResponse.json();
       assert.equal(json.status, 429);
       assert.equal(json.code, 'IP_LIMIT_EXCEEDED');
+    });
+
+    test('handleSecurityMiddleware allows GET /checkout page views without hitting mutation limit', async () => {
+      const ip = '189.20.30.41';
+
+      // 15 page reloads of GET /checkout should not be blocked
+      for (let i = 0; i < 15; i++) {
+        const req = new Request('https://pizzaria.com.br/checkout', {
+          method: 'GET',
+          headers: { 'cf-connecting-ip': ip },
+        });
+        const result = await handleSecurityMiddleware(req);
+        assert.equal(result.blockedResponse, undefined);
+      }
+    });
+
+    test('handleSecurityMiddleware allows GET /api/orders polling beyond 10 req/min', async () => {
+      const ip = '189.20.30.42';
+
+      // 15 polling requests (e.g. 1 every 4s) to GET /api/orders?id=... should not be blocked by 10 req/min
+      for (let i = 0; i < 15; i++) {
+        const req = new Request('https://pizzaria.com.br/api/orders?id=order-123', {
+          method: 'GET',
+          headers: { 'cf-connecting-ip': ip },
+        });
+        const result = await handleSecurityMiddleware(req);
+        assert.equal(result.blockedResponse, undefined, `Request #${i + 1} should be allowed`);
+      }
     });
   });
 });
