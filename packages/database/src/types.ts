@@ -150,6 +150,62 @@ export interface Database {
         };
         Relationships: [];
       };
+      tenant_customers: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          user_id: string;
+          full_name: string;
+          email: string | null;
+          phone: string | null;
+          cep: string | null;
+          street: string | null;
+          number: string | null;
+          complement: string | null;
+          neighborhood: string | null;
+          city: string;
+          state: string;
+          reference_point: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          user_id: string;
+          full_name: string;
+          email?: string | null;
+          phone?: string | null;
+          cep?: string | null;
+          street?: string | null;
+          number?: string | null;
+          complement?: string | null;
+          neighborhood?: string | null;
+          city?: string;
+          state?: string;
+          reference_point?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          user_id?: string;
+          full_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          cep?: string | null;
+          street?: string | null;
+          number?: string | null;
+          complement?: string | null;
+          neighborhood?: string | null;
+          city?: string;
+          state?: string;
+          reference_point?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       categories: {
         Row: {
           id: string;
