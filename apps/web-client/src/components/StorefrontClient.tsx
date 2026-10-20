@@ -7,8 +7,11 @@ import { Button, Badge } from '@pizzaria/ui';
 import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
 import { PizzaBuilderModal } from './PizzaBuilderModal';
 import { CartDrawer } from './CartDrawer';
+import { CustomerAccountModal } from './CustomerAccountModal';
 import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
 import { applyTenantThemeToDom } from '../lib/theme';
+import { createClient } from '../lib/supabase/client';
+import { fetchTenantCustomerProfile } from '../lib/customer-profile-service';
 import {
   getLatestOrderForTenant,
   hydrateOrderFromDbRow,
@@ -64,6 +67,12 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   const [isBuilderOpen, setIsBuilderOpen] = useState<boolean>(false);
   const [initialFlavorForBuilder, setInitialFlavorForBuilder] = useState<PizzaFlavor | null>(null);
 
+  // Customer Account Modal & Auth State (Isolated per Pizzeria)
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
+  const [accountModalTab, setAccountModalTab] = useState<'profile' | 'orders'>('profile');
+  const [customerDisplayName, setCustomerDisplayName] = useState<string>('');
+  const [isCustomerAuthenticated, setIsCustomerAuthenticated] = useState<boolean>(false);
+
   // Guest / WhatsApp Order Recovery State (No Login Required)
   const [activeOrder, setActiveOrder] = useState<OrderEntity | null>(null);
   const [isOrderLookupOpen, setIsOrderLookupOpen] = useState<boolean>(false);
@@ -71,6 +80,79 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   const [lookupResults, setLookupResults] = useState<OrderEntity[]>([]);
   const [isSearchingOrders, setIsSearchingOrders] = useState<boolean>(false);
   const [hasSearchedOrders, setHasSearchedOrders] = useState<boolean>(false);
+
+  // Synchronize Customer Auth & Tenant-isolated Profile in Header
+  useEffect(() => {
+    if (typeof window === 'undefined' || !tenant?.id) return;
+
+    const cleanSlug = (tenant.slug || 'forneria-napoletana').trim().toLowerCase();
+    try {
+      const savedRaw = localStorage.getItem(`pizzaria_customer_profile_${cleanSlug}`);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw) as { name?: string };
+        if (parsed?.name && parsed.name !== 'Administrador Global') {
+          setCustomerDisplayName(parsed.name);
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+
+    const supabase = createClient();
+    const syncCustomerSession = (
+      user: {
+        id: string;
+        email?: string;
+        user_metadata?: Record<string, unknown>;
+        app_metadata?: Record<string, unknown>;
+      } | null,
+    ) => {
+      if (!user) {
+        setIsCustomerAuthenticated(false);
+        return;
+      }
+
+      const role = (user.user_metadata?.role || user.app_metadata?.role) as string | undefined;
+      const isStaff =
+        role && ['superadmin', 'tenant_admin', 'kitchen', 'attendant', 'courier'].includes(role);
+      const isSuperadmin =
+        user.user_metadata?.full_name === 'Administrador Global' ||
+        user.email?.includes('superadmin@');
+
+      if (isStaff || isSuperadmin) {
+        return;
+      }
+
+      setIsCustomerAuthenticated(true);
+      const metaName =
+        (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name) ||
+        (typeof user.user_metadata?.name === 'string' && user.user_metadata.name) ||
+        '';
+      if (metaName) {
+        setCustomerDisplayName((prev) => prev || metaName);
+      }
+
+      void fetchTenantCustomerProfile(tenant.id, tenant.slug).then((remote) => {
+        if (remote?.name && remote.name !== 'Administrador Global') {
+          setCustomerDisplayName(remote.name);
+        }
+      });
+    };
+
+    void supabase.auth.getUser().then(({ data: { user } }) => {
+      syncCustomerSession(user);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      syncCustomerSession(session?.user ?? null);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [tenant.id, tenant.slug]);
 
   const syncActiveOrder = useCallback(async () => {
     if (typeof window === 'undefined' || !tenant?.id) return;
@@ -254,6 +336,25 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     );
   };
 
+  const handleRepeatOrder = (order: OrderEntity) => {
+    for (const item of order.items) {
+      addItem(
+        {
+          productId: item.productId || item.id,
+          tenantId: tenant.id,
+          tenantSlug: tenant.slug,
+          name: item.name,
+          isPizza: item.isPizza,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          notes: item.notes,
+        },
+        tenant.slug,
+      );
+    }
+    openCart();
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-background-light dark:bg-background-dark font-body text-text-main-light dark:text-text-main-dark">
       {/* 1. TOP NAVBAR (STICKY) */}
@@ -296,7 +397,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             </div>
           </div>
 
-          {/* Header Right Actions: Quick Pizza Builder, Order Recovery & Cart Button */}
+          {/* Header Right Actions: Quick Pizza Builder, Order Recovery, Account & Cart Button */}
           <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
             <button
               onClick={() => handleOpenPizzaBuilder()}
@@ -304,6 +405,29 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             >
               <span className="text-lg">🍕</span>
               <span>Montar Pizza Fracionada</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="open-customer-account-btn"
+              onClick={() => {
+                setAccountModalTab('profile');
+                setIsAccountModalOpen(true);
+              }}
+              className="relative flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card hover:border-primary/60 text-text-main-light dark:text-text-main-dark font-bold text-xs sm:text-sm transition-all cursor-pointer"
+              aria-label="Minha Conta, Endereço e Histórico de Compras"
+            >
+              <span className="material-symbols-outlined text-lg text-primary">
+                {isCustomerAuthenticated ? 'account_circle' : 'person'}
+              </span>
+              <span className="hidden sm:inline truncate max-w-[125px]">
+                {customerDisplayName
+                  ? `Olá, ${customerDisplayName.split(' ')[0]}`
+                  : 'Entrar / Conta'}
+              </span>
+              {isCustomerAuthenticated && (
+                <span className="w-2 h-2 rounded-full bg-feedback-success" />
+              )}
             </button>
 
             <button
@@ -637,6 +761,22 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
 
       {/* 7. CART DRAWER */}
       <CartDrawer deliveryFeeBase={tenant.deliveryFeeBase} />
+
+      {/* 7.2 CUSTOMER ACCOUNT MODAL (PROFILE, DELIVERY ADDRESS & ORDER HISTORY ISOLATED BY TENANT) */}
+      <CustomerAccountModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        tenantId={tenant.id}
+        tenantSlug={tenant.slug}
+        tenantName={tenant.businessName}
+        initialTab={accountModalTab}
+        onProfileUpdated={(updated) => {
+          if (updated.name) {
+            setCustomerDisplayName(updated.name);
+          }
+        }}
+        onRepeatOrder={handleRepeatOrder}
+      />
 
       {/* 7.5 WHATSAPP GUEST ORDER LOOKUP MODAL (NO LOGIN REQUIRED) */}
       {isOrderLookupOpen && (
