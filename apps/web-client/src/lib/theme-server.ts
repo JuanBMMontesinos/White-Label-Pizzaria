@@ -1,24 +1,31 @@
 import { createClient } from './supabase/server';
+import { normalizeTenantSlug } from './tenant';
 import type { TenantBranding } from './theme';
 
 /**
  * Server-side helper to load tenant branding colors and name.
  */
 export async function getTenantBranding(slug = 'forneria-napoletana'): Promise<TenantBranding> {
-  const cleanSlug = slug.toLowerCase().trim();
+  const cleanSlug = normalizeTenantSlug(slug);
 
   // Known fallback presets aligned with database seeds
   const isNapoletana = cleanSlug.includes('napoletana');
   const isCorleone = cleanSlug.includes('corleone');
   const isTeste = cleanSlug.includes('teste');
 
-  const fallbackName = isNapoletana
-    ? 'Forneria Napoletana Artesanal'
+  const fallbackId = isTeste
+    ? '33333333-3333-3333-3333-333333333333'
     : isCorleone
-      ? 'Don Corleone Pizzaria Gourmet'
+      ? '22222222-2222-2222-2222-222222222222'
+      : '11111111-1111-1111-1111-111111111111';
+
+  const fallbackName = isNapoletana
+    ? 'Forneria Napoletana Artesanal LTDA'
+    : isCorleone
+      ? 'Don Corleone Pizzaria Gourmet ME'
       : isTeste
         ? 'Pizzaria Teste'
-        : 'Forneria Napoletana Artesanal';
+        : 'Forneria Napoletana Artesanal LTDA';
 
   const fallbackPrimary = isNapoletana ? '#C1121F' : isCorleone ? '#1B4332' : '#FA6F29';
   const fallbackSecondary = isNapoletana ? '#780000' : isCorleone ? '#2D6A4F' : '#23160F';
@@ -53,6 +60,7 @@ export async function getTenantBranding(slug = 'forneria-napoletana'): Promise<T
   }
 
   return {
+    id: fallbackId,
     slug: cleanSlug,
     businessName: fallbackName,
     primaryColor: fallbackPrimary,

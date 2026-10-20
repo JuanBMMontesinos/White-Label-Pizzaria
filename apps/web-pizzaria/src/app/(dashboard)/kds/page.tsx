@@ -26,10 +26,24 @@ export default function KitchenDisplaySystemPage() {
         const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
         if (urlTenant) {
           if (
+            urlTenant === 'pizzaria-teste-online' ||
             urlTenant === 'pizzaria-teste' ||
             urlTenant === '33333333-3333-3333-3333-333333333333'
           ) {
             return '33333333-3333-3333-3333-333333333333';
+          }
+          if (
+            urlTenant === 'don-corleone-pizzaria' ||
+            urlTenant === 'don-corleone' ||
+            urlTenant === '22222222-2222-2222-2222-222222222222'
+          ) {
+            return '22222222-2222-2222-2222-222222222222';
+          }
+          if (
+            urlTenant === 'forneria-napoletana' ||
+            urlTenant === '11111111-1111-1111-1111-111111111111'
+          ) {
+            return '11111111-1111-1111-1111-111111111111';
           }
           return urlTenant;
         }

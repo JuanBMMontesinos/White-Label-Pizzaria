@@ -1,4 +1,5 @@
 import { createClient } from './supabase/server';
+import { normalizeTenantSlug } from './tenant';
 import type {
   CatalogData,
   Category,
@@ -390,8 +391,8 @@ export function calculateOperatingStatus(
  * Loads the complete Tenant and Catalog data server-side (RSC).
  * Gracefully integrates with Supabase or falls back to seed-aligned default data.
  */
-export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogData> {
-  const cleanSlug = slug.toLowerCase().trim();
+export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<CatalogData> {
+  const cleanSlug = normalizeTenantSlug(slug);
 
   try {
     const supabase = await createClient();
@@ -561,18 +562,22 @@ export async function getTenantCatalog(slug = 'bella-napoli'): Promise<CatalogDa
   const isTeste = cleanSlug.includes('teste');
 
   const tenantName = isNapoletana
-    ? 'Forneria Napoletana Artesanal'
+    ? 'Forneria Napoletana Artesanal LTDA'
     : isCorleone
-      ? 'Don Corleone Pizzaria Gourmet'
+      ? 'Don Corleone Pizzaria Gourmet ME'
       : isTeste
         ? 'Pizzaria Teste'
-        : 'Pizzaria Bella Napoli';
+        : 'Forneria Napoletana Artesanal LTDA';
 
   const tenantColor = isNapoletana ? '#C1121F' : isCorleone ? '#1B4332' : '#FA6F29';
   const tenantSecColor = isNapoletana ? '#780000' : isCorleone ? '#2D6A4F' : '#23160F';
 
   const defaultTenant: TenantInfo = {
-    id: isTeste ? '33333333-3333-3333-3333-333333333333' : '11111111-1111-1111-1111-111111111111',
+    id: isTeste
+      ? '33333333-3333-3333-3333-333333333333'
+      : isCorleone
+        ? '22222222-2222-2222-2222-222222222222'
+        : '11111111-1111-1111-1111-111111111111',
     slug: cleanSlug,
     businessName: tenantName,
     primaryColor: tenantColor,

@@ -31,7 +31,7 @@ const initialTenants: TenantWithDetails[] = [
   },
   {
     id: '22222222-2222-2222-2222-222222222222',
-    slug: 'don-corleone',
+    slug: 'don-corleone-pizzaria',
     business_name: 'Don Corleone Pizzaria Gourmet ME',
     cnpj: '98.765.432/0001-10',
     cnpj_hash: sha256('98.765.432/0001-10'),

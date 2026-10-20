@@ -114,24 +114,24 @@ export default function CheckoutPage() {
       setActiveTenant(resolvedSlug);
 
       // Immediately sync local tenant details fallback before async query resolves
-      if (resolvedSlug === 'pizzaria-teste') {
+      if (resolvedSlug === 'pizzaria-teste-online' || resolvedSlug === 'pizzaria-teste') {
         setTenantDetails({
           id: '33333333-3333-3333-3333-333333333333',
           name: 'Pizzaria Teste',
-          slug: 'pizzaria-teste',
+          slug: 'pizzaria-teste-online',
         });
         applyTenantThemeToDom('#FA6F29', '#23160F');
-      } else if (resolvedSlug === 'don-corleone') {
+      } else if (resolvedSlug === 'don-corleone-pizzaria' || resolvedSlug === 'don-corleone') {
         setTenantDetails({
           id: '22222222-2222-2222-2222-222222222222',
-          name: 'Don Corleone Pizzaria Gourmet',
-          slug: 'don-corleone',
+          name: 'Don Corleone Pizzaria Gourmet ME',
+          slug: 'don-corleone-pizzaria',
         });
         applyTenantThemeToDom('#1B4332', '#2D6A4F');
       } else {
         setTenantDetails({
           id: '11111111-1111-1111-1111-111111111111',
-          name: 'Forneria Napoletana Artesanal',
+          name: 'Forneria Napoletana Artesanal LTDA',
           slug: 'forneria-napoletana',
         });
         applyTenantThemeToDom('#C1121F', '#780000');

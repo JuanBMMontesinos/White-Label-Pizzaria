@@ -98,7 +98,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
     }
 
     // 2. Fallback: if customer previously saved their phone in checkout for this tenant, auto-check active orders
-    const cleanSlug = (tenant.slug || 'bella-napoli').trim().toLowerCase();
+    const cleanSlug = (tenant.slug || 'forneria-napoletana').trim().toLowerCase();
     try {
       const savedProfileRaw = localStorage.getItem(`pizzaria_customer_profile_${cleanSlug}`);
       if (savedProfileRaw) {

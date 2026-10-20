@@ -33,9 +33,17 @@ VALUES
   ),
   (
     '22222222-2222-2222-2222-222222222222',
-    'don-corleone',
+    'don-corleone-pizzaria',
     'Don Corleone Pizzaria Gourmet ME',
     encode(digest('98.765.432/0001-10'::bytea, 'sha256'), 'hex'),
+    true,
+    'standard'
+  ),
+  (
+    '33333333-3333-3333-3333-333333333333',
+    'pizzaria-teste-online',
+    'Pizzaria Teste',
+    encode(digest('45.123.789/0001-55'::bytea, 'sha256'), 'hex'),
     true,
     'standard'
   )

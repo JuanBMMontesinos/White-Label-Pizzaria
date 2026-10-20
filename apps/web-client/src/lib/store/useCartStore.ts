@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { useState, useEffect } from 'react';
 import type { CartItem } from '../types';
+import { normalizeTenantSlug } from '../tenant';
 
 export interface CartStore {
   activeTenantSlug: string;
@@ -35,7 +36,7 @@ function calculateItemSubtotal(unitPrice: number, quantity: number): number {
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
-      activeTenantSlug: 'bella-napoli',
+      activeTenantSlug: 'forneria-napoletana',
       activeTenantId: undefined,
       activeTenantName: undefined,
       cartsByTenant: {},
@@ -43,7 +44,7 @@ export const useCartStore = create<CartStore>()(
       isOpen: false,
 
       setActiveTenant: (tenantSlug, tenantId, tenantName) => {
-        const cleanSlug = (tenantSlug || 'bella-napoli').toLowerCase().trim();
+        const cleanSlug = normalizeTenantSlug(tenantSlug || 'forneria-napoletana');
         const currentCarts = get().cartsByTenant || {};
         const tenantItems = currentCarts[cleanSlug] || [];
 
@@ -61,14 +62,12 @@ export const useCartStore = create<CartStore>()(
 
       addItem: (newItem, targetTenantSlug) => {
         set((state) => {
-          const currentSlug = (
+          const currentSlug = normalizeTenantSlug(
             targetTenantSlug ||
-            newItem.tenantSlug ||
-            state.activeTenantSlug ||
-            'bella-napoli'
-          )
-            .toLowerCase()
-            .trim();
+              newItem.tenantSlug ||
+              state.activeTenantSlug ||
+              'forneria-napoletana',
+          );
 
           const currentCarts = { ...(state.cartsByTenant || {}) };
           const tenantItems = [...(currentCarts[currentSlug] || [])];
@@ -165,7 +164,7 @@ export const useCartStore = create<CartStore>()(
 
       clearCart: (targetTenantSlug) => {
         set((state) => {
-          const targetSlug = (targetTenantSlug || state.activeTenantSlug).toLowerCase().trim();
+          const targetSlug = normalizeTenantSlug(targetTenantSlug || state.activeTenantSlug);
           const currentCarts = { ...(state.cartsByTenant || {}) };
           currentCarts[targetSlug] = [];
 
@@ -207,8 +206,9 @@ export const useCartStore = create<CartStore>()(
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
-          const activeSlug = state.activeTenantSlug || 'bella-napoli';
+          const activeSlug = normalizeTenantSlug(state.activeTenantSlug || 'forneria-napoletana');
           const carts = state.cartsByTenant || {};
+          state.activeTenantSlug = activeSlug;
           state.items = carts[activeSlug] || [];
         }
       },

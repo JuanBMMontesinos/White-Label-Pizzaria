@@ -56,11 +56,12 @@ export async function middleware(request: NextRequest) {
     pathname === '/' || PROTECTED_ROUTES.some((route) => pathname.startsWith(route));
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
 
+  const tenantQuery = request.nextUrl.searchParams.get('tenant');
   const isE2ETest =
     request.headers.get('x-e2e-test') === 'true' ||
     request.nextUrl.searchParams.get('e2e') === 'true' ||
     (process.env.NODE_ENV !== 'production' &&
-      request.nextUrl.searchParams.get('tenant') === 'pizzaria-teste');
+      (tenantQuery === 'pizzaria-teste-online' || tenantQuery === 'pizzaria-teste'));
 
   if (isProtectedRoute) {
     if (isE2ETest) {
