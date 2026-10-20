@@ -49,6 +49,8 @@ export default function CheckoutPage() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authError, setAuthError] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
@@ -202,35 +204,88 @@ export default function CheckoutPage() {
         setIsProfileLoaded(true);
       }
 
+      // Check for OAuth callback error in URL query parameters
+      if (typeof window !== 'undefined') {
+        const currentUrl = new URL(window.location.href);
+        const oauthErr =
+          currentUrl.searchParams.get('auth_error') ||
+          currentUrl.searchParams.get('error_description');
+        if (oauthErr) {
+          setAuthError(
+            oauthErr.includes('provider is not enabled')
+              ? 'O login com Google ainda não está habilitado no servidor de autenticação.'
+              : `Não foi possível concluir o login com Google: ${oauthErr}`,
+          );
+          currentUrl.searchParams.delete('auth_error');
+          currentUrl.searchParams.delete('error');
+          currentUrl.searchParams.delete('error_code');
+          currentUrl.searchParams.delete('error_description');
+          window.history.replaceState({}, '', currentUrl.toString());
+        }
+      }
+
+      // Helper to apply authenticated Google/Supabase user session
+      const applyAuthenticatedUser = (user: {
+        id: string;
+        email?: string;
+        phone?: string;
+        user_metadata?: Record<string, unknown>;
+        app_metadata?: Record<string, unknown>;
+      }) => {
+        const role = (user.user_metadata?.role || user.app_metadata?.role) as string | undefined;
+        const isStaffRole =
+          role && ['superadmin', 'tenant_admin', 'kitchen', 'attendant', 'courier'].includes(role);
+        const isSuperadminUser =
+          user.user_metadata?.full_name === 'Administrador Global' ||
+          user.email?.includes('superadmin@');
+
+        if (isStaffRole || isSuperadminUser) {
+          return;
+        }
+
+        setAuthUserId(user.id);
+        setIsAuthenticated(true);
+        setAuthError('');
+
+        const metaName =
+          (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name) ||
+          (typeof user.user_metadata?.name === 'string' && user.user_metadata.name) ||
+          '';
+
+        if (metaName) {
+          setCustomerName((prev) => prev || metaName);
+        }
+        if (user.email) {
+          setCustomerEmail((prev) => prev || user.email || '');
+        }
+        if (user.phone) {
+          setCustomerPhone((prev) => prev || user.phone || '');
+        }
+      };
+
       // Check active Supabase Auth session (strictly non-staff accounts)
       supabase.auth.getUser().then(({ data: { user } }) => {
         if (user) {
-          const role = user.user_metadata?.role || user.app_metadata?.role;
-          const isStaffRole =
-            role &&
-            ['superadmin', 'tenant_admin', 'kitchen', 'attendant', 'courier'].includes(role);
-          const isSuperadminUser =
-            user.user_metadata?.full_name === 'Administrador Global' ||
-            user.email?.includes('superadmin@');
-
-          if (isStaffRole || isSuperadminUser) {
-            return;
-          }
-
-          setIsAuthenticated(true);
-          if (user.user_metadata?.full_name && !customerName) {
-            setCustomerName(user.user_metadata.full_name);
-          }
-          if (user.email && !customerEmail) {
-            setCustomerEmail(user.email);
-          }
-          if (user.phone && !customerPhone) {
-            setCustomerPhone(user.phone);
-          }
+          applyAuthenticatedUser(user);
         }
       });
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (session?.user) {
+          applyAuthenticatedUser(session.user);
+        } else {
+          setAuthUserId(null);
+        }
+      });
+
+      return () => {
+        subscription.unsubscribe();
+      };
     } catch {
       // Ignore storage errors
+      return undefined;
     }
   }, [activeTenantSlug, setActiveTenant]);
 
@@ -305,30 +360,60 @@ export default function CheckoutPage() {
     }
   };
 
-  // Google Social Sign-in
+  // Google Social Sign-in (OAuth 2.0 PKCE via /auth/callback)
   const handleGoogleSignIn = async () => {
     try {
       setIsAuthLoading(true);
+      setAuthError('');
       const supabase = createClient();
+
+      let redirectTo: string | undefined = undefined;
+      if (typeof window !== 'undefined') {
+        const searchParams = new URLSearchParams(window.location.search);
+        const tenantParam = searchParams.get('tenant');
+        const nextPath = tenantParam
+          ? `/checkout?tenant=${encodeURIComponent(tenantParam)}`
+          : '/checkout';
+        redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo:
-            typeof window !== 'undefined' ? `${window.location.origin}/checkout` : undefined,
+          redirectTo,
+          queryParams: {
+            prompt: 'select_account',
+          },
         },
       });
+
       if (error) {
-        // Fallback for local demo
-        setCustomerName('Cliente Google Conectado');
-        setCustomerEmail('cliente@gmail.com');
-        setIsAuthenticated(true);
+        setAuthError(
+          error.message.includes('provider is not enabled')
+            ? 'O provedor Google não está habilitado no Supabase Authentication.'
+            : `Erro ao iniciar login com Google: ${error.message}`,
+        );
+        setIsAuthLoading(false);
       }
-    } catch {
-      setCustomerName('Cliente Google Conectado');
-      setCustomerEmail('cliente@gmail.com');
-      setIsAuthenticated(true);
-    } finally {
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? `Falha ao conectar com Google: ${err.message}`
+          : 'Não foi possível redirecionar para o login do Google.',
+      );
       setIsAuthLoading(false);
+    }
+  };
+
+  // Sign out from Google session
+  const handleGoogleSignOut = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      setAuthUserId(null);
+      setCustomerEmail('');
+    } catch {
+      // Ignore signout error
     }
   };
 
@@ -744,38 +829,78 @@ export default function CheckoutPage() {
 
               {/* Login Social Google Option */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={isAuthLoading}
-                  className="flex items-center justify-center gap-3 p-3 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:bg-border-light/20 transition-all text-xs font-bold"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                  <span>Continuar com Google</span>
-                </button>
+                {authUserId ? (
+                  <div className="flex items-center justify-between gap-2 p-3 rounded-2xl border border-feedback-success/40 bg-feedback-success/10 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="material-symbols-outlined text-feedback-success text-base shrink-0">
+                        check_circle
+                      </span>
+                      <div className="truncate">
+                        <span className="font-bold text-text-main-light dark:text-text-main-dark block truncate">
+                          Conectado com Google
+                        </span>
+                        {customerEmail && (
+                          <span className="text-[11px] text-text-sec-light dark:text-text-sec-dark block truncate">
+                            {customerEmail}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignOut}
+                      className="text-[11px] font-bold text-primary hover:underline shrink-0 px-2 py-1"
+                    >
+                      Trocar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="google-signin-btn"
+                    onClick={handleGoogleSignIn}
+                    disabled={isAuthLoading}
+                    className="flex items-center justify-center gap-3 p-3 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark hover:bg-border-light/20 transition-all text-xs font-bold disabled:opacity-60 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                      />
+                    </svg>
+                    <span>
+                      {isAuthLoading ? 'Redirecionando ao Google...' : 'Continuar com Google'}
+                    </span>
+                  </button>
+                )}
 
                 <div className="flex items-center justify-center p-3 rounded-2xl border border-primary/30 bg-primary/5 text-primary text-xs font-bold">
                   <span className="material-symbols-outlined text-base mr-1.5">chat</span>
                   <span>WhatsApp Sem Senha</span>
                 </div>
               </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-feedback-error/10 border border-feedback-error/30 text-feedback-error text-xs font-semibold flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-base shrink-0">error</span>
+                  <span>{authError}</span>
+                </div>
+              )}
 
               {/* Direct inputs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
