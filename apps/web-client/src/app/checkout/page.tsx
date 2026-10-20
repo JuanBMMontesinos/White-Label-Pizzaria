@@ -27,6 +27,7 @@ import {
   validateCardExpiry,
   validateCardCvv,
 } from '../../lib/payment-utils';
+import { CardBrandIcon } from '../../components/CardBrandIcon';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -1170,11 +1171,15 @@ export default function CheckoutPage() {
                     </span>
                     <span
                       data-testid="card-brand-badge"
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 ${cardBrandDetails.badgeBg} ${cardBrandDetails.badgeText} ${cardBrandDetails.badgeBorder}`}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-2 ${cardBrandDetails.badgeBg} ${cardBrandDetails.badgeText} ${cardBrandDetails.badgeBorder}`}
                     >
-                      <span className="material-symbols-outlined text-sm">
-                        {cardBrandDetails.iconName}
-                      </span>
+                      {cardBrandDetails.key !== 'unknown' ? (
+                        <CardBrandIcon brand={cardBrandDetails.key} size="xs" />
+                      ) : (
+                        <span className="material-symbols-outlined text-sm">
+                          {cardBrandDetails.iconName}
+                        </span>
+                      )}
                       <span>{cardBrandDetails.name}</span>
                     </span>
                   </div>
@@ -1183,20 +1188,14 @@ export default function CheckoutPage() {
                     <label className="block text-xs font-semibold text-text-sec-light dark:text-text-sec-dark mb-1">
                       Número do Cartão *
                     </label>
-                    <div className="relative">
-                      {/* Left Badge / Icon Indicator */}
-                      <div className="absolute left-2.5 top-0 bottom-0 flex items-center justify-center pointer-events-none z-10">
-                        {cardBrandDetails.key !== 'unknown' ? (
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider border shadow-xs transition-all ${cardBrandDetails.badgeBg} ${cardBrandDetails.badgeText} ${cardBrandDetails.badgeBorder}`}
-                          >
-                            {cardBrandDetails.name}
-                          </span>
-                        ) : (
-                          <span className="material-symbols-outlined text-text-sec-light dark:text-text-sec-dark text-lg">
-                            credit_card
-                          </span>
-                        )}
+                    <div className="relative flex items-center">
+                      {/* Left Brand Logo / Icon Indicator */}
+                      <div className="absolute left-3 top-0 bottom-0 flex items-center justify-center pointer-events-none z-10">
+                        <CardBrandIcon
+                          brand={cardBrandDetails.key}
+                          size="md"
+                          className="transition-all duration-200"
+                        />
                       </div>
 
                       <input
@@ -1212,9 +1211,7 @@ export default function CheckoutPage() {
                             : '0000 0000 0000 0000'
                         }
                         maxLength={cardBrandDetails.formatPattern === 'amex' ? 17 : 19}
-                        className={`w-full ${
-                          cardBrandDetails.key !== 'unknown' ? 'pl-20' : 'pl-9'
-                        } pr-20 py-2.5 text-sm rounded-xl border bg-surface-light dark:bg-surface-dark-card focus:outline-none transition-all font-mono ${
+                        className={`w-full pl-[56px] pr-20 py-2.5 text-sm rounded-xl border bg-surface-light dark:bg-surface-dark-card focus:outline-none transition-all font-mono tracking-wide ${
                           isCardNumberComplete
                             ? isCardNumberValid
                               ? 'border-feedback-success ring-1 ring-feedback-success/30'
