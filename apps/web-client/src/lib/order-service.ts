@@ -422,12 +422,14 @@ export async function lookupCustomerOrders(params: {
   tenantId?: string;
   phone?: string;
   orderNumber?: string;
+  customerProfileId?: string;
 }): Promise<OrderEntity[]> {
   if (typeof window === 'undefined') return [];
   const search = new URLSearchParams();
   if (params.tenantId) search.set('tenantId', params.tenantId);
   if (params.phone) search.set('phone', params.phone);
   if (params.orderNumber) search.set('orderNumber', params.orderNumber);
+  if (params.customerProfileId) search.set('customerProfileId', params.customerProfileId);
 
   try {
     const res = await fetch(`/api/orders?${search.toString()}`, {
@@ -448,6 +450,7 @@ export async function lookupCustomerOrders(params: {
 export interface CreateOrderParams {
   tenantId?: string;
   tenantName?: string;
+  customerProfileId?: string | null;
   customer: CustomerData;
   deliveryType: DeliveryType;
   deliveryAddress?: DeliveryAddress;
@@ -579,6 +582,7 @@ export async function createOrder(params: CreateOrderParams): Promise<OrderEntit
   const orderRowPayload = {
     id: orderId,
     tenant_id: orderEntity.tenantId,
+    customer_profile_id: params.customerProfileId || null,
     order_number: orderNumber,
     customer_name: params.customer.name,
     customer_phone: params.customer.phone,

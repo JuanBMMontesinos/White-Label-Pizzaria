@@ -31,11 +31,57 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = getServerSupabase();
+    const customerProfileId =
+      typeof body.customer_profile_id === 'string' && body.customer_profile_id.trim()
+        ? body.customer_profile_id.trim()
+        : null;
+
+    if (customerProfileId) {
+      // Ensure global public.profiles row exists to satisfy orders.customer_profile_id FK
+      await supabase.from('profiles').upsert(
+        {
+          id: customerProfileId,
+          tenant_id: body.tenant_id,
+          full_name: body.customer_name || 'Cliente',
+          role: 'customer',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' },
+      );
+
+      // Also persist customer details and delivery address in public.tenant_customers
+      const addrObj =
+        body.delivery_address_json && typeof body.delivery_address_json === 'object'
+          ? (body.delivery_address_json as Record<string, unknown>)
+          : {};
+
+      await supabase.from('tenant_customers').upsert(
+        {
+          tenant_id: body.tenant_id,
+          user_id: customerProfileId,
+          full_name: body.customer_name || 'Cliente',
+          phone: body.customer_phone || null,
+          cep: typeof addrObj.cep === 'string' ? addrObj.cep : null,
+          street: typeof addrObj.street === 'string' ? addrObj.street : null,
+          number: typeof addrObj.number === 'string' ? addrObj.number : null,
+          complement: typeof addrObj.complement === 'string' ? addrObj.complement : null,
+          neighborhood: typeof addrObj.neighborhood === 'string' ? addrObj.neighborhood : null,
+          city: typeof addrObj.city === 'string' ? addrObj.city : 'São Paulo',
+          state: typeof addrObj.state === 'string' ? addrObj.state : 'SP',
+          reference_point:
+            typeof addrObj.referencePoint === 'string' ? addrObj.referencePoint : null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'tenant_id,user_id' },
+      );
+    }
+
     const { data, error } = await supabase
       .from('orders')
       .insert({
         id: body.id,
         tenant_id: body.tenant_id,
+        customer_profile_id: customerProfileId,
         order_number: body.order_number || null,
         customer_name: body.customer_name || null,
         customer_phone: body.customer_phone || null,
@@ -73,19 +119,20 @@ export async function GET(request: NextRequest) {
     const orderId = searchParams.get('id');
     const phoneParam = searchParams.get('phone');
     const orderNumberParam = searchParams.get('orderNumber');
+    const customerProfileIdParam = searchParams.get('customerProfileId');
     const tenantIdParam = searchParams.get('tenantId');
 
     const supabase = getServerSupabase();
     const selectFields =
-      'id, order_number, tenant_id, status, payment_method, payment_status, total_amount, delivery_fee, customer_name, customer_phone, customer_notes, delivery_address_json, courier_name, courier_phone, courier_vehicle, estimated_delivery_minutes, estimated_delivery_at, created_at, updated_at';
+      'id, order_number, tenant_id, customer_profile_id, status, payment_method, payment_status, total_amount, delivery_fee, customer_name, customer_phone, customer_notes, delivery_address_json, courier_name, courier_phone, courier_vehicle, estimated_delivery_minutes, estimated_delivery_at, created_at, updated_at';
 
-    // 1. Lookup by customer phone or order number (WhatsApp guest recovery)
-    if (!orderId && (phoneParam || orderNumberParam)) {
+    // 1. Lookup by customerProfileId, customer phone, or order number (strictly isolated by tenantId when provided)
+    if (!orderId && (customerProfileIdParam || phoneParam || orderNumberParam)) {
       let query = supabase
         .from('orders')
         .select(selectFields)
         .order('created_at', { ascending: false })
-        .limit(25);
+        .limit(50);
 
       if (tenantIdParam) {
         query = query.eq('tenant_id', tenantIdParam);
@@ -98,8 +145,12 @@ export async function GET(request: NextRequest) {
 
       const cleanPhoneQuery = (phoneParam || '').replace(/\D/g, '');
       const cleanOrderNumQuery = (orderNumberParam || '').replace(/[^0-9]/g, '');
+      const cleanProfileIdQuery = (customerProfileIdParam || '').trim();
 
       const matched = (rows || []).filter((row) => {
+        if (cleanProfileIdQuery && row.customer_profile_id === cleanProfileIdQuery) {
+          return true;
+        }
         if (cleanOrderNumQuery) {
           const rowNum = (row.order_number || '').replace(/[^0-9]/g, '');
           if (rowNum === cleanOrderNumQuery) return true;

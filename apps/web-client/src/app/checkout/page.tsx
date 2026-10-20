@@ -17,6 +17,10 @@ import {
   type CustomerData,
 } from '../../lib/order-service';
 import { createClient } from '../../lib/supabase/client';
+import {
+  fetchTenantCustomerProfile,
+  saveTenantCustomerProfile,
+} from '../../lib/customer-profile-service';
 import { resolveClientTenantSlug } from '../../lib/tenant';
 import { applyTenantThemeToDom } from '../../lib/theme';
 import {
@@ -289,7 +293,41 @@ export default function CheckoutPage() {
     }
   }, [activeTenantSlug, setActiveTenant]);
 
-  // Auto-persist customer profile and address changes strictly isolated per tenant
+  // Load customer profile and delivery address from Supabase (`public.tenant_customers`) when logged in
+  useEffect(() => {
+    if (!authUserId || !tenantDetails.id) return;
+    let isMounted = true;
+
+    fetchTenantCustomerProfile(tenantDetails.id, tenantDetails.slug).then((remoteProfile) => {
+      if (!isMounted || !remoteProfile) return;
+      if (remoteProfile.name && remoteProfile.name !== 'Administrador Global') {
+        setCustomerName(remoteProfile.name);
+      }
+      if (remoteProfile.email) {
+        setCustomerEmail(remoteProfile.email);
+      }
+      if (remoteProfile.phone) {
+        setCustomerPhone((prev) => prev || remoteProfile.phone);
+      }
+      if (remoteProfile.address) {
+        const addr = remoteProfile.address;
+        if (addr.cep) setCep((prev) => prev || addr.cep);
+        if (addr.street) setStreet((prev) => prev || addr.street);
+        if (addr.number) setNumber((prev) => prev || addr.number);
+        if (addr.neighborhood) setNeighborhood((prev) => prev || addr.neighborhood);
+        if (addr.city) setCity(addr.city);
+        if (addr.state) setState(addr.state);
+        if (addr.complement) setComplement((prev) => prev || addr.complement || '');
+        if (addr.referencePoint) setReferencePoint((prev) => prev || addr.referencePoint || '');
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [authUserId, tenantDetails.id, tenantDetails.slug]);
+
+  // Auto-persist customer profile and address changes strictly isolated per tenant (localStorage + Supabase)
   useEffect(() => {
     if (!isProfileLoaded || typeof window === 'undefined') return;
     const currentSlug = tenantDetails.slug || activeTenantSlug;
@@ -302,29 +340,49 @@ export default function CheckoutPage() {
 
     if (hasCustomerData || hasAddressData) {
       const tenantProfileKey = `pizzaria_customer_profile_${currentSlug}`;
+      const addressObj: DeliveryAddress = {
+        cep: cep.trim(),
+        street: street.trim(),
+        number: number.trim(),
+        neighborhood: neighborhood.trim(),
+        city: city.trim() || 'São Paulo',
+        state: state.trim() || 'SP',
+        complement: complement.trim() || undefined,
+        referencePoint: referencePoint.trim() || undefined,
+      };
+
       try {
         const profileToSave = {
           name: customerName.trim(),
           phone: customerPhone.trim(),
           email: customerEmail.trim() || undefined,
-          address: {
-            cep: cep.trim(),
-            street: street.trim(),
-            number: number.trim(),
-            neighborhood: neighborhood.trim(),
-            city: city.trim() || 'São Paulo',
-            state: state.trim() || 'SP',
-            complement: complement.trim() || undefined,
-            referencePoint: referencePoint.trim() || undefined,
-          },
+          address: addressObj,
         };
         localStorage.setItem(tenantProfileKey, JSON.stringify(profileToSave));
       } catch {
         // Ignore localStorage quota errors
       }
+
+      if (authUserId && tenantDetails.id && customerName.trim().length >= 2) {
+        const syncTimer = setTimeout(() => {
+          void saveTenantCustomerProfile({
+            tenantId: tenantDetails.id,
+            tenantSlug: currentSlug,
+            name: customerName.trim(),
+            email: customerEmail.trim() || undefined,
+            phone: customerPhone.trim(),
+            address: hasAddressData ? addressObj : undefined,
+          });
+        }, 900);
+
+        return () => clearTimeout(syncTimer);
+      }
     }
+    return undefined;
   }, [
     isProfileLoaded,
+    authUserId,
+    tenantDetails.id,
     customerName,
     customerPhone,
     customerEmail,
@@ -583,6 +641,17 @@ export default function CheckoutPage() {
         );
       }
 
+      if (authUserId && tenantDetails.id) {
+        await saveTenantCustomerProfile({
+          tenantId: tenantDetails.id,
+          tenantSlug: tenantDetails.slug,
+          name: customer.name,
+          email: customer.email,
+          phone: customer.phone,
+          address: deliveryAddress,
+        });
+      }
+
       // Determine final payment method code
       let finalPaymentMethod: PaymentMethodType = paymentMethod;
       if (paymentMethod === 'cash') {
@@ -596,6 +665,7 @@ export default function CheckoutPage() {
       const order = await createOrder({
         tenantId: tenantDetails.id,
         tenantName: tenantDetails.name,
+        customerProfileId: authUserId,
         customer,
         deliveryType,
         deliveryAddress,
