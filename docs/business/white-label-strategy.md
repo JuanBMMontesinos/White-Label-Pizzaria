@@ -47,15 +47,16 @@ A plataforma opera sob o padrão **Single-Database, Shared-Schema Multi-Tenancy*
 ```mermaid
 graph TD
     subgraph MultiTenantModel ["Modelo Shared-Database com Isolamento RLS"]
-        TenantA["Tenant A: Pizzaria Bella Napoli<br/>(slug: bella-napoli)"]
-        TenantB["Tenant B: Fornalha Mineira<br/>(slug: fornalha-mineira)"]
-        TenantC["Tenant C: Don Corleone<br/>(slug: don-corleone)"]
+        TenantA["Tenant A: Forneria Napoletana Artesanal LTDA<br/>(slug: forneria-napoletana)"]
+        TenantB["Tenant B: Don Corleone Pizzaria Gourmet ME<br/>(slug: don-corleone-pizzaria)"]
+        TenantC["Tenant C: Pizzaria Teste<br/>(slug: pizzaria-teste-online)"]
 
         subgraph SharedDatabase ["Banco Compartilhado (PostgreSQL 15)"]
             T_Tenants["public.tenants (Organizações)"]
             T_Orders["public.orders (Filtrado por tenant_id)"]
             T_Products["public.products (Filtrado por tenant_id)"]
-            T_Profiles["public.profiles (Vinculado a tenant_id)"]
+            T_Profiles["public.profiles (Colaboradores e Identidade Auth)"]
+            T_TenantCustomers["public.tenant_customers (Clientes Isolados por tenant_id)"]
         end
 
         TenantA -.->|"Consultas com RLS (tenant_id = A)"| SharedDatabase
@@ -137,6 +138,14 @@ A plataforma suporta dois modelos de endereçamento para as pizzarias contratant
 | :---------------------- | :--------------------------------------------------------------------------------- | :----------------------------------------------------------------- | :--------------------------------------------------------------------------- |
 | **Subdomínio Nativo**   | `https://{slug}.pizzaria.com.br`<br/>_(Ex: https://bella-napoli.pizzaria.com.br)_  | Instantânea (Zero Config). Gerado imediatamente após o onboarding. | Certificado Wildcard gerenciado pela Cloudflare (`*.pizzaria.com.br`).       |
 | **Domínio Customizado** | `https://pedidos.bellanapoli.com.br`<br/>_(ou https://pizzariabellanapoli.com.br)_ | Requer apontamento CNAME na zona de DNS do cliente.                | Provisionado automaticamente via **Cloudflare for SaaS (Custom Hostnames)**. |
+
+#### Ambientes Oficiais de Produção Multi-Tenant (Vercel + Supabase):
+
+| Pizzaria (Razão Social / Nome Fantasia) | URL de Produção (Vercel)                    | Slug Oficial (`public.tenants.slug`) | `tenant_id` (`UUID`)                   |
+| :-------------------------------------- | :------------------------------------------ | :----------------------------------- | :------------------------------------- |
+| **Pizzaria Teste \| Pedidos Online**    | `https://pizzaria-teste-online.vercel.app/` | `pizzaria-teste-online`              | `33333333-3333-3333-3333-333333333333` |
+| **Forneria Napoletana Artesanal LTDA**  | `https://forneria-napoletana.vercel.app/`   | `forneria-napoletana`                | `11111111-1111-1111-1111-111111111111` |
+| **Don Corleone Pizzaria Gourmet ME**    | `https://don-corleone-pizzaria.vercel.app/` | `don-corleone-pizzaria`              | `22222222-2222-2222-2222-222222222222` |
 
 ### 4.2 Integração com Cloudflare for SaaS (SSL/TLS Automatizado)
 

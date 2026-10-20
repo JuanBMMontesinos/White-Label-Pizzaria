@@ -20,7 +20,7 @@ graph TD
     subgraph Packages ["Pacotes Compartilhados (packages/)"]
         Tokens["@pizzaria/design-tokens<br>Tokens Visuais & Multiplatform Theme"]
         Contracts["@pizzaria/api-contracts<br>Esquemas Zod & DTOs Tipados"]
-        Database["@pizzaria/database<br>Supabase Client, 8 Migrations & RLS"]
+        Database["@pizzaria/database<br>Supabase Client, 9 Migrations & RLS"]
         Security["@pizzaria/security<br>Sanitização, CSP & Rate Limiting"]
         AiEngine["@pizzaria/ai-engine<br>Gemini OCR, WMA Stock & Self-Healing"]
     end
@@ -83,7 +83,7 @@ graph TD
 ├── packages/
 │   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque e self-healing
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
-│   ├── database/                  # Cliente Supabase, 8 migrações SQL e políticas RLS
+│   ├── database/                  # Cliente Supabase, 9 migrações SQL e políticas RLS
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── tests/
@@ -103,7 +103,7 @@ graph TD
 │   │   └── white-label-guide.md   # Guia de customização e compilação de novas marcas
 │   ├── web/                       # Documentação técnica e operacional das interfaces Web (Fase 3)
 │   │   ├── README.md              # Índice mestre e visão geral da arquitetura web
-│   │   ├── client-architecture.md # Arquitetura do web-client, SEO e montador fracionado
+│   │   ├── client-architecture.md # Arquitetura do web-client, OAuth Google, Minha Conta e montador fracionado
 │   │   ├── kds-operator-manual.md # Manual da Cozinha (KDS), Frente de Caixa (PDV) e Impressoras
 │   │   ├── backoffice-guide.md    # Guia administrativo do SaaS, split BACEN e assinaturas
 │   │   └── e2e-testing-guide.md   # Guia da suite de testes E2E com Playwright
@@ -116,7 +116,7 @@ graph TD
 │   ├── openapi.yaml               # Especificação OpenAPI 3.1 completa e tipada
 │   ├── api-guidelines.md          # Diretrizes de API e padrão RFC 7807
 │   ├── security-architecture.md   # Arquitetura de segurança, RLS e conformidade
-│   ├── database-dictionary.md     # Dicionário do banco de dados e modelos (19 tabelas)
+│   ├── database-dictionary.md     # Dicionário do banco de dados e modelos (20 tabelas)
 │   └── design-system.md           # Especificação completa da identidade visual
 ├── infrastructure/
 │   ├── docker-compose.yml         # Serviços auxiliares locais (Redis 7, Mailpit)
@@ -228,7 +228,7 @@ O monorepo adota a estratégia **Zero-Trust** e práticas **Shift-Left Security*
    - **Trivy Scanner:** Mapeia vulnerabilidades conhecidas (CVEs) no sistema de arquivos e configurações.
    - **CodeQL (GitHub):** Análise estática profunda de vulnerabilidades de código (CWE/OWASP).
 6. **Segregação de Sessões & Storage por Portal (Cookie Sandboxing):**
-   - Os cookies e chaves de sessão Supabase utilizam namespaces independentes (`sb-client-auth-token` no web-client, `sb-tenant-auth-token` no web-pizzaria e `sb-admin-auth-token` no backoffice-admin), impedindo que acessos administrativos contaminem a vitrine do cliente.
+   - Os cookies e chaves de sessão Supabase utilizam namespaces independentes (`sb-customer-auth-token` no web-client, `sb-tenant-auth-token` no web-pizzaria e `sb-admin-auth-token` no backoffice-admin), impedindo que acessos administrativos contaminem a vitrine do cliente.
 
 ---
 
@@ -248,10 +248,11 @@ O pacote `@pizzaria/design-tokens` centraliza todas as definições visuais extr
 A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validação de ponta a ponta:
 
 1. **`web-client` ([docs/web/client-architecture.md](docs/web/client-architecture.md)):**
-   - Storefront multi-tenant por subdomínio/query param (`?tenant=pizzaria-teste`).
+   - Storefront multi-tenant com resolução automática de subdomínio Vercel (`pizzaria-teste-online.vercel.app`, `forneria-napoletana.vercel.app`, `don-corleone-pizzaria.vercel.app`), query param (`?tenant=pizzaria-teste-online`) e normalização de slugs legados (`normalizeTenantSlug`).
+   - **Autenticação Google OAuth 2.0 (PKCE) & Área "Minha Conta" Isolada por Pizzaria:** Login social Google na vitrine e no checkout (`/auth/callback`), persistência automática de Nome, Celular/WhatsApp, E-mail e Endereço de Entrega no Supabase (`public.tenant_customers` isolado por `tenant_id, user_id`), edição cadastral e visualização de **Histórico de Compras** exclusivo da pizzaria com botão **"Pedir Novamente"**.
    - Montador fracionado de pizzas com divisão vetorial SVG (1 a 4 sabores) e precificação dinâmica (`highest` ou `weighted_average`).
    - Carrinho reativo com particionamento estrito por estabelecimento (`cartsByTenant`) prevenindo mistura de produtos entre pizzarias distintas.
-   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), blindagem de transição pós-submissão (`redirectingOrder`) com recuperação rápida de QR Code Pix pendente ao reabrir `/checkout`, rastreamento reativo WebSocket, canal de WhatsApp dinâmico e retenção inteligente de identificação e endereço de entrega por tenant no localStorage (`pizzaria_customer_profile_${tenantSlug}`) sem necessidade de redigitação conforme LGPD.
+   - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), blindagem de transição pós-submissão (`redirectingOrder`) com recuperação rápida de QR Code Pix pendente ao reabrir `/checkout`, rastreamento reativo WebSocket, canal de WhatsApp dinâmico e retenção inteligente de identificação e endereço de entrega por tenant no Supabase (`public.tenant_customers`) e `localStorage` (`pizzaria_customer_profile_${tenantSlug}`) sem necessidade de redigitação conforme LGPD.
 2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
    - **KDS de Cozinha:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
    - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.

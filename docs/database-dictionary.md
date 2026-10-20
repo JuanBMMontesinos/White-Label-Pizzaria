@@ -41,11 +41,13 @@ erDiagram
     tenants ||--o{ stock_prediction_reports : "1:N relatórios estoque IA (Fase 5)"
     tenants ||--o| dynamic_pricing_configs : "1:1 config precificação IA (Fase 5)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos flash sale/pico (Fase 5)"
+    tenants ||--o{ tenant_customers : "1:N clientes isolados por pizzaria"
 
     categories ||--o{ products : "contém"
     products ||--o| pizza_flavors : "define sabor adicional"
 
     profiles ||--o{ orders : "realiza pedidos"
+    profiles ||--o{ tenant_customers : "1:N perfil por pizzaria"
     profiles ||--o{ user_devices : "registra dispositivos"
     profiles ||--o{ notification_logs : "recebe notificações"
     orders ||--o{ order_items : "contém"
@@ -79,10 +81,29 @@ erDiagram
 
     profiles {
         uuid id PK,FK "auth.users"
-        uuid tenant_id FK "Nullable apenas p/ superadmin"
+        uuid tenant_id FK "Nullable p/ superadmin e customer (OAuth)"
         text full_name "Nome do usuário"
         text phone_hash "Hash SHA-256 (LGPD)"
         user_role role "Papel no tenant"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    tenant_customers {
+        uuid id PK
+        uuid tenant_id FK
+        uuid user_id FK
+        text full_name "Nome do cliente na pizzaria"
+        text email "E-mail do cliente"
+        text phone "Telefone/WhatsApp"
+        text cep "CEP de entrega"
+        text street "Logradouro"
+        text number "Número"
+        text complement "Complemento"
+        text neighborhood "Bairro"
+        text city "Cidade"
+        text state "UF"
+        text reference_point "Ponto de referência"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -287,19 +308,19 @@ Configurações visuais, taxas de frete e horários de operação específicas d
 
 Extensão de perfil dos usuários do sistema, sincronizada com o provedor de autenticação (`auth.users`).
 
-| Coluna       | Tipo          | Nulo | Padrão                   | Restrições / Chaves                          | Descrição                                                         | Classificação LGPD      |
-| :----------- | :------------ | :--: | :----------------------- | :------------------------------------------- | :---------------------------------------------------------------- | :---------------------- |
-| `id`         | `UUID`        | Não  | —                        | PK, FK -> `auth.users(id)` ON DELETE CASCADE | ID do usuário autenticado.                                        | Identificador Auth      |
-| `tenant_id`  | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE CASCADE        | Tenant ao qual o usuário pertence (nulo apenas para superadmin).  | Isolamento Multi-Tenant |
-| `full_name`  | `TEXT`        | Não  | —                        | NOT NULL                                     | Nome completo cadastrado.                                         | Dado Pessoal (PII)      |
-| `phone_hash` | `TEXT`        | Sim  | `NULL`                   | —                                            | Hash SHA-256 do telefone para verificação sem exposição em claro. | Pseudonimizado (LGPD)   |
-| `role`       | `user_role`   | Não  | `'customer'`             | NOT NULL                                     | Papel funcional do usuário no tenant.                             | Controle de Acesso      |
-| `created_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Registro de criação.                                              | Auditoria               |
-| `updated_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Atualizado via trigger `handle_updated_at()`.                     | Auditoria               |
+| Coluna       | Tipo          | Nulo | Padrão                   | Restrições / Chaves                          | Descrição                                                                          | Classificação LGPD      |
+| :----------- | :------------ | :--: | :----------------------- | :------------------------------------------- | :--------------------------------------------------------------------------------- | :---------------------- |
+| `id`         | `UUID`        | Não  | —                        | PK, FK -> `auth.users(id)` ON DELETE CASCADE | ID do usuário autenticado.                                                         | Identificador Auth      |
+| `tenant_id`  | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE CASCADE        | Tenant ao qual o colaborador pertence (nulo para `superadmin` e `customer` OAuth). | Isolamento Multi-Tenant |
+| `full_name`  | `TEXT`        | Não  | —                        | NOT NULL                                     | Nome completo cadastrado.                                                          | Dado Pessoal (PII)      |
+| `phone_hash` | `TEXT`        | Sim  | `NULL`                   | —                                            | Hash SHA-256 do telefone para verificação sem exposição em claro.                  | Pseudonimizado (LGPD)   |
+| `role`       | `user_role`   | Não  | `'customer'`             | NOT NULL                                     | Papel funcional do usuário no tenant.                                              | Controle de Acesso      |
+| `created_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Registro de criação.                                                               | Auditoria               |
+| `updated_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Atualizado via trigger `handle_updated_at()`.                                      | Auditoria               |
 
 > **Constraint de Segurança**:
-> `CONSTRAINT chk_profile_tenant CHECK (role = 'superadmin' OR tenant_id IS NOT NULL)`
-> Impede inconsistências onde usuários operacionais ou clientes fiquem sem tenant associado.
+> `CONSTRAINT chk_profile_tenant CHECK (role IN ('superadmin', 'customer') OR tenant_id IS NOT NULL)`
+> Garante que todos os colaboradores operacionais (`tenant_admin`, `kitchen`, `attendant`, `courier`) estejam vinculados a um `tenant_id`, enquanto consumidores finais (`customer` autenticados via Google OAuth) utilizam `public.tenant_customers` para isolamento individual por pizzaria.
 
 ---
 
@@ -638,6 +659,33 @@ Registro histórico de ativação, métricas da cozinha e ciclo de vida de promo
 
 ---
 
+### 4.20 Tabela `public.tenant_customers` (Perfis e Endereços de Clientes Isolados por Pizzaria)
+
+Armazena os dados cadastrais e de endereço de entrega do consumidor final isolados estritamente por pizzaria (`UNIQUE (tenant_id, user_id)`), permitindo que um cliente autenticado via Google OAuth 2.0 mantenha cadastros e endereços independentes em cada estabelecimento da plataforma.
+
+| Coluna            | Tipo          | Nulo | Padrão                   | Restrições / Chaves                      | Descrição                                                   | Classificação LGPD      |
+| :---------------- | :------------ | :--: | :----------------------- | :--------------------------------------- | :---------------------------------------------------------- | :---------------------- |
+| `id`              | `UUID`        | Não  | `gen_random_uuid()`      | PK                                       | Identificador único do vínculo cliente-pizzaria.            | Operacional             |
+| `tenant_id`       | `UUID`        | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE    | Pizzaria à qual este cadastro de cliente pertence.          | Isolamento Multi-Tenant |
+| `user_id`         | `UUID`        | Não  | —                        | FK -> `auth.users(id)` ON DELETE CASCADE | Identificador do usuário autenticado no Supabase Auth.      | Identificador Auth      |
+| `full_name`       | `TEXT`        | Não  | `''`                     | NOT NULL                                 | Nome completo do cliente nesta pizzaria.                    | Dado Pessoal (PII)      |
+| `email`           | `TEXT`        | Sim  | `NULL`                   | —                                        | Endereço de e-mail para contato e comprovantes.             | Dado Pessoal (PII)      |
+| `phone`           | `TEXT`        | Sim  | `NULL`                   | —                                        | Telefone celular / WhatsApp para contato de entrega.        | Dado Pessoal (PII)      |
+| `cep`             | `TEXT`        | Sim  | `NULL`                   | —                                        | CEP do endereço de entrega (8 dígitos).                     | Dado Pessoal (LGPD)     |
+| `street`          | `TEXT`        | Sim  | `NULL`                   | —                                        | Logradouro / Rua / Avenida de entrega.                      | Dado Pessoal (LGPD)     |
+| `number`          | `TEXT`        | Sim  | `NULL`                   | —                                        | Número da residência ou edifício.                           | Dado Pessoal (LGPD)     |
+| `complement`      | `TEXT`        | Sim  | `NULL`                   | —                                        | Complemento (apartamento, bloco, casa).                     | Dado Pessoal (LGPD)     |
+| `neighborhood`    | `TEXT`        | Sim  | `NULL`                   | —                                        | Bairro de entrega.                                          | Dado Pessoal (LGPD)     |
+| `city`            | `TEXT`        | Sim  | `NULL`                   | —                                        | Cidade de entrega.                                          | Dado Pessoal (LGPD)     |
+| `state`           | `TEXT`        | Sim  | `NULL`                   | —                                        | Unidade Federativa (UF).                                    | Dado Pessoal (LGPD)     |
+| `reference_point` | `TEXT`        | Sim  | `NULL`                   | —                                        | Ponto de referência para o entregador.                      | Dado Pessoal (LGPD)     |
+| `created_at`      | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                 | Data do primeiro cadastro na pizzaria.                      | Auditoria               |
+| `updated_at`      | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                 | Atualizado automaticamente via trigger `handle_updated_at`. | Auditoria               |
+
+> **Constraint**: `CONSTRAINT uq_tenant_customers_tenant_user UNIQUE (tenant_id, user_id)`
+
+---
+
 ## 5. Matriz de Políticas RLS (Row Level Security)
 
 Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` com `SET search_path = public`):
@@ -669,6 +717,7 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `stock_prediction_reports` |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `dynamic_pricing_configs`  |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `dynamic_pricing_events`   |  SELECT (se ativo no cardápio)   |            SELECT (promoções relâmpago ativas)            |                      SELECT (eventos de pico ativos)                       |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `tenant_customers`         |            Bloqueado             |   SELECT + INSERT + UPDATE (próprio `user_id` por loja)   |                                 Bloqueado                                  |                                          Bloqueado                                           |          SELECT (clientes do próprio tenant)           |                     ALL (Global)                      |
 
 ---
 
@@ -678,9 +727,9 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 
 Disparado pelo evento `AFTER INSERT ON auth.users`:
 
-- Mapeia automaticamente os metadados do Supabase Auth (`raw_user_meta_data`).
+- Mapeia automaticamente os metadados do Supabase Auth (`raw_user_meta_data`), extraindo `full_name` ou `name` (compatível com o payload do provedor Google OAuth 2.0).
 - Converte o papel enviado ou adota o padrão `customer`.
-- Associa o `tenant_id` apropriado.
+- Associa o `tenant_id` apropriado para usuários operacionais ou mantém `NULL` para clientes globais autenticados via OAuth (`customer`), cujo isolamento por pizzaria ocorre na tabela `public.tenant_customers`.
 - Se informado telefone, gera automaticamente o `phone_hash` via `digest(..., 'sha256')`.
 - Insere ou atualiza o perfil correspondente na tabela `public.profiles`.
 

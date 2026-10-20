@@ -97,11 +97,13 @@ erDiagram
     tenants ||--o{ stock_prediction_reports : "1:N relatórios preditivos semanais (tenant_id)"
     tenants ||--o| dynamic_pricing_configs : "1:1 parâmetros de precificação dinâmica (tenant_id)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos de promoção e picos (tenant_id)"
+    tenants ||--o{ tenant_customers : "1:N clientes isolados por pizzaria (tenant_id)"
 
     categories ||--o{ products : "1:N agrupa produtos (category_id)"
     products ||--o| pizza_flavors : "1:1 define preço adicional de sabor (product_id)"
 
     profiles ||--o{ orders : "1:N histórico de compras do cliente (customer_profile_id)"
+    profiles ||--o{ tenant_customers : "1:N perfis por pizzaria (user_id)"
     profiles ||--o{ order_status_history : "0:N ator da transição de status (changed_by)"
     profiles ||--o{ audit_logs : "0:N autor da ação auditada (actor_id)"
     profiles ||--o{ user_devices : "1:N dispositivos cadastrados (user_id)"
@@ -146,10 +148,29 @@ erDiagram
 
     profiles {
         uuid id PK,FK "ID sincronizado com auth.users"
-        uuid tenant_id FK "Tenant do usuário (nulo só p/ superadmin)"
+        uuid tenant_id FK "Tenant do usuário (nulo p/ superadmin e customer)"
         text full_name "Nome completo do titular"
         text phone_hash "Hash SHA-256 (Blind Index LGPD)"
         user_role role "Papel no sistema (RBAC)"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    tenant_customers {
+        uuid id PK "Identificador único do vínculo"
+        uuid tenant_id FK "Pizzaria associada"
+        uuid user_id FK "Usuário autenticado (auth.users)"
+        text full_name "Nome do cliente na pizzaria"
+        text email "E-mail do cliente"
+        text phone "Celular/WhatsApp"
+        text cep "CEP de entrega"
+        text street "Logradouro"
+        text number "Número"
+        text complement "Complemento"
+        text neighborhood "Bairro"
+        text city "Cidade"
+        text state "UF"
+        text reference_point "Ponto de referência"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -382,11 +403,24 @@ Configurações de identidade visual, taxas de entrega e regras operacionais.
 Tabela de perfis sincronizada automaticamente com o `auth.users` do Supabase via trigger.
 
 - **`id`** (`UUID`, PK, FK -> `auth.users(id)` ON DELETE CASCADE): Identificador do usuário.
-- **`tenant_id`** (`UUID`, FK -> `tenants(id)` ON DELETE CASCADE): Inquilino ao qual o colaborador pertence. É nulo exclusivamente para usuários com role `'superadmin'`.
+- **`tenant_id`** (`UUID`, FK -> `tenants(id)` ON DELETE CASCADE): Inquilino ao qual o colaborador pertence. É nulo para usuários com role `'superadmin'` e para clientes finais `'customer'` autenticados via OAuth (cujo isolamento por pizzaria é gerenciado em `public.tenant_customers`).
 - **`full_name`** (`TEXT`, NOT NULL): Nome completo informado no cadastro.
 - **`phone_hash`** (`TEXT`, NULL): Hash SHA-256 para busca indexada sem violação da LGPD.
 - **`role`** (`user_role`, NOT NULL, DEFAULT `'customer'`): Papel funcional de acesso (RBAC).
-- **Constraint**: `CONSTRAINT chk_profile_tenant CHECK (role = 'superadmin' OR tenant_id IS NOT NULL)`
+- **Constraint**: `CONSTRAINT chk_profile_tenant CHECK (role IN ('superadmin', 'customer') OR tenant_id IS NOT NULL)`
+
+#### Tabela `public.tenant_customers`
+
+Tabela de perfis e endereços de entrega dos clientes finais isolada estritamente por pizzaria (`UNIQUE (tenant_id, user_id)`).
+
+- **`id`** (`UUID`, PK): Identificador único gerado via `gen_random_uuid()`.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Pizzaria à qual o perfil pertence.
+- **`user_id`** (`UUID`, NOT NULL, FK -> `auth.users(id)` ON DELETE CASCADE): Usuário autenticado no Supabase Auth.
+- **`full_name`** (`TEXT`, NOT NULL): Nome completo salvo na pizzaria.
+- **`email`** (`TEXT`, NULL): E-mail de contato do cliente.
+- **`phone`** (`TEXT`, NULL): Celular / WhatsApp do cliente.
+- **`cep`, `street`, `number`, `complement`, `neighborhood`, `city`, `state`, `reference_point`** (`TEXT`, NULL): Endereço completo de entrega persistido por pizzaria.
+- **Constraint**: `CONSTRAINT uq_tenant_customers_tenant_user UNIQUE (tenant_id, user_id)`
 
 ---
 
@@ -662,6 +696,8 @@ A tabela a seguir consolida todos os índices implementados e suas justificativa
 | `idx_stock_reports_tenant_created`         | `public.stock_prediction_reports` | `(tenant_id, created_at DESC)`           | B-Tree Composto | Listagem dos relatórios preditivos gerados para o tenant em ordem cronológica.          |
 | `idx_dynamic_pricing_configs_tenant`       | `public.dynamic_pricing_configs`  | `(tenant_id)`                            | B-Tree          | Resolução das regras de capacidade e precificação dinâmica da loja.                     |
 | `idx_dynamic_pricing_events_tenant_active` | `public.dynamic_pricing_events`   | `(tenant_id, status)`                    | B-Tree Composto | Verificação em tempo real de promoções relâmpago ativas e modulações de pico.           |
+| `idx_tenant_customers_tenant_user`         | `public.tenant_customers`         | `(tenant_id, user_id)`                   | B-Tree Composto | Busca instantânea dos dados e endereço de entrega do cliente logado na pizzaria ativa.  |
+| `idx_tenant_customers_user`                | `public.tenant_customers`         | `(user_id)`                              | B-Tree          | Suporte às políticas RLS de leitura/atualização pelo próprio titular autenticado.       |
 
 ---
 

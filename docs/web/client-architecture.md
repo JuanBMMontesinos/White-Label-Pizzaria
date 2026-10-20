@@ -22,10 +22,15 @@ apps/web-client/
 │   │   ├── api/                # Rotas internas de API (Backend for Frontend - BFF)
 │   │   │   ├── cep/
 │   │   │   │   └── route.ts    # Proxy interno de consulta ViaCEP com cache HTTP e proteção CSP
+│   │   │   ├── customer-profile/
+│   │   │   │   └── route.ts    # BFF (GET/PUT) para leitura e persistência de dados do cliente em public.tenant_customers
 │   │   │   └── orders/
-│   │   │       └── route.ts    # BFF Server-Side (Service Role) para criação de pedidos guest e consulta de status ao vivo
-│   │   ├── checkout/           # Fluxo de finalização de compra e endereço
-│   │   │   └── page.tsx        # Formulário de entrega, cálculo de frete e pagamento
+│   │   │       └── route.ts    # BFF Server-Side (Service Role) para criação de pedidos, vínculo customer_profile_id e consulta
+│   │   ├── auth/
+│   │   │   └── callback/
+│   │   │       └── route.ts    # Rota de callback OAuth 2.0 PKCE (exchangeCodeForSession do Google Login)
+│   │   ├── checkout/           # Fluxo de finalização de compra, login Google e endereço
+│   │   │   └── page.tsx        # Formulário de entrega, cálculo de frete, login OAuth e pagamento
 │   │   ├── order/[id]/         # Rotas dinâmicas de acompanhamento do pedido
 │   │   │   ├── payment/        # Tela de pagamento Pix com QR Code e Copia-e-Cola
 │   │   │   │   └── page.tsx
@@ -36,17 +41,19 @@ apps/web-client/
 │   │   └── page.tsx            # Landing page dinâmica renderizada no servidor (RSC)
 │   ├── components/             # Componentes de interface do usuário
 │   │   ├── CartDrawer.tsx      # Gaveta lateral interativa do carrinho de compras
+│   │   ├── CustomerAccountModal.tsx # Modal "Minha Conta" (Login Google, Meus Dados/Endereço e Histórico por Pizzaria)
 │   │   ├── PizzaBuilderModal.tsx # Modal interativo para montagem de pizza fracionada
-│   │   └── StorefrontClient.tsx  # Vitrine de produtos com busca com debounce e filtros
+│   │   └── StorefrontClient.tsx  # Vitrine de produtos com busca, filtros e acesso à conta do cliente
 │   ├── lib/                    # Camada de lógica de domínio, serviços e integrações
 │   │   ├── catalog.ts          # Resolução do catálogo do tenant (Supabase + fallback)
+│   │   ├── customer-profile-service.ts # Serviço de sincronização do perfil/endereço do cliente com Supabase
 │   │   ├── order-service.ts    # Lógica de criação de pedido, ViaCEP e gerador de Pix EMV
-│   │   ├── tenant.ts           # Resolução de subdomínio, cabeçalhos e query params
+│   │   ├── tenant.ts           # Resolução de subdomínio, normalização de slugs, cabeçalhos e query params
 │   │   ├── types.ts            # Tipagens do cardápio, produtos e tamanhos
 │   │   ├── useOrderRealtime.ts # Hook de telemetria e sincronização WebSocket
 │   │   ├── store/
 │   │   │   └── useCartStore.ts # Gerenciador de estado do carrinho via Zustand (Persist)
-│   │   └── supabase/           # Clientes SSR e Browser do Supabase
+│   │   └── supabase/           # Clientes SSR e Browser do Supabase (cookie sb-customer-auth-token)
 │   └── middleware.ts           # Middleware de segurança, CSP e resolução de tenant
 ├── next.config.js              # Configurações de compilação, imagens e CSP
 ├── postcss.config.js           # Pipeline de transformação CSS
@@ -71,12 +78,23 @@ flowchart TD
     SyncAuth --> ForwardNext[Encaminha para Server Component RSC]
 ```
 
-### 3.1 Resolução de Tenant Hierárquica (`resolveTenant`)
+### 3.1 Resolução de Tenant Hierárquica (`resolveTenant`) e Normalização de Slugs (`normalizeTenantSlug`)
+
+A resolução de tenant em [tenant.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/tenant.ts) suporta os três domínios oficiais em produção na Vercel e garante retrocompatibilidade automática com slugs legados através de `normalizeTenantSlug`:
+
+| Estabelecimento                                   | Domínio de Produção (Vercel)                | Slug Oficial no Supabase | UUID do Tenant                         | Alias Legado Normalizado |
+| :------------------------------------------------ | :------------------------------------------ | :----------------------- | :------------------------------------- | :----------------------- |
+| **Pizzaria Teste \| Pedidos Online**              | `https://pizzaria-teste-online.vercel.app/` | `pizzaria-teste-online`  | `33333333-3333-3333-3333-333333333333` | `pizzaria-teste`         |
+| **Forneria Napoletana Artesanal LTDA \| Pedidos** | `https://forneria-napoletana.vercel.app/`   | `forneria-napoletana`    | `11111111-1111-1111-1111-111111111111` | —                        |
+| **Don Corleone Pizzaria Gourmet ME \| Pedidos**   | `https://don-corleone-pizzaria.vercel.app/` | `don-corleone-pizzaria`  | `22222222-2222-2222-2222-222222222222` | `don-corleone`           |
+
+Ordem de precedência na resolução:
 
 1. **Cabeçalho Explícito (`x-tenant-slug`):** Injetado por CDNs ou proxies reversos (ex: Cloudflare, Traefik, Kong).
-2. **Parâmetro de Consulta (`?tenant=pizzaria-teste`):** Utilizado para ambientes de preview, testes de homologação e validações E2E automatizadas.
-3. **Subdomínio Dinâmico:** Extrai o identificador do host (ex: `pizzaria-teste.localhost:3000` ou `bella-napoli.pizzaria.com`). Subdomínios de sistema reservados como `www`, `admin`, `api` e `kds` são automaticamente ignorados.
-4. **Fallback Padrão:** Assume a configuração do tenant modelo (`DEFAULT_TENANT_SLUG = 'bella-napoli'`), permitindo inicialização limpa em desenvolvimento.
+2. **Parâmetro de Consulta (`?tenant=pizzaria-teste-online`):** Utilizado para ambientes de preview, testes de homologação e validações E2E automatizadas.
+3. **Subdomínio Dinâmico:** Extrai o identificador do host (ex: `pizzaria-teste-online.vercel.app`, `forneria-napoletana.vercel.app` ou `don-corleone-pizzaria.vercel.app`). Subdomínios de sistema reservados como `www`, `admin`, `api` e `kds` são automaticamente ignorados.
+4. **Cookie de Contexto (`pizzaria_tenant_slug`):** Mantém a continuidade do tenant durante redirecionamentos OAuth (`/auth/callback`) e rotas internas (`/checkout`).
+5. **Fallback Padrão:** Assume a configuração do tenant modelo (`DEFAULT_TENANT_SLUG = 'bella-napoli'`), permitindo inicialização limpa em desenvolvimento.
 
 ### 3.2 Cabeçalhos de Segurança Injetados
 
@@ -85,17 +103,17 @@ flowchart TD
 - **MIME Sniffing:** `X-Content-Type-Options: nosniff`.
 - **HSTS:** Força HTTPS estrito em ambientes de produção com preloading (`max-age=63072000; includeSubDomains; preload`).
 
-### 3.3 Isolamento Criptográfico de Sessões e Cookies (`sb-client-auth-token`)
+### 3.3 Isolamento Criptográfico de Sessões e Cookies (`sb-customer-auth-token`)
 
 A plataforma implementa segregação estrita de armazenamento de credenciais de autenticação entre os diferentes portais do monorepo, impedindo que a sessão de um colaborador autenticado no painel administrativo (`backoffice-admin`) ou de operações de cozinha/caixa (`web-pizzaria`) seja herdada na vitrine do consumidor (`web-client`):
 
 | Aplicação                   | Cookie & Chave de Storage | Finalidade                                                      |
 | :-------------------------- | :------------------------ | :-------------------------------------------------------------- |
-| **`apps/web-client`**       | `sb-client-auth-token`    | Sessões de clientes e autoatendimento na vitrine                |
+| **`apps/web-client`**       | `sb-customer-auth-token`  | Sessões de clientes e autoatendimento na vitrine (OAuth/PKCE)   |
 | **`apps/web-pizzaria`**     | `sb-tenant-auth-token`    | Sessões operacionais de caixas, gerentes e pizzaiolos (KDS/PDV) |
 | **`apps/backoffice-admin`** | `sb-admin-auth-token`     | Sessões privilegiadas de superadministradores do SaaS           |
 
-Essa segregação impede que credenciais administrativas (ex: "Administrador Global") vazem para telas públicas mesmo quando ambos os portais são acessados no mesmo dispositivo, navegador ou domínio compartilhado.
+No `apps/web-client`, os adaptadores SSR ([server.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/supabase/server.ts) e [middleware.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/supabase/middleware.ts)) preservam as opções de cookie nativas do `@supabase/ssr` (sem forçar `httpOnly: true` sobre `sb-customer-auth-token`), permitindo que o `createBrowserClient` no cliente hidrate imediatamente a sessão após o `exchangeCodeForSession` do fluxo Google OAuth 2.0 PKCE.
 
 ---
 
@@ -324,3 +342,62 @@ Como as compras realizadas pelo link do WhatsApp ocorrem sem criação de conta 
 ### 6.8 Canal Direto de Suporte e Pós-Venda (WhatsApp Dinâmico)
 
 Na tela de rastreamento `/order/[id]/tracking`, o botão de suporte via WhatsApp resolve dinamicamente as informações do estabelecimento responsável pelo pedido (`tenant.business_name` e `tenant.phone`), gerando um link direto `https://wa.me/...` com mensagem pré-formatada referenciando o número do pedido em questão. Isso substitui textos estáticos genéricos por um canal oficial e personalizado de cada pizzaria parceira.
+
+---
+
+## 7. Autenticação Google OAuth 2.0 (PKCE), Persistência em Banco e Área "Minha Conta" Isolada por Pizzaria
+
+### 7.1 Arquitetura Multi-Domínio OAuth 2.0 (Google Cloud & Supabase Auth)
+
+Para suportar o login social com Google nos três domínios de produção simultaneamente sem perda de contexto do estabelecimento:
+
+1. **Google Cloud Console (`APIs & Services > Credentials > OAuth 2.0 Client ID`):**
+   - **Authorized JavaScript origins:**
+     - `https://pizzaria-teste-online.vercel.app`
+     - `https://forneria-napoletana.vercel.app`
+     - `https://don-corleone-pizzaria.vercel.app`
+     - `http://localhost:3000` (desenvolvimento local)
+   - **Authorized redirect URIs:**
+     - `https://ggzswfbptadqtmfhcwgs.supabase.co/auth/v1/callback`
+2. **Supabase Dashboard (`Authentication > URL Configuration`):**
+   - **Site URL:** `https://forneria-napoletana.vercel.app` (URL base padrão quando nenhum `redirectTo` é especificado).
+   - **Redirect URLs (Allowlist com Wildcards para PKCE):**
+     - `https://pizzaria-teste-online.vercel.app/**`
+     - `https://forneria-napoletana.vercel.app/**`
+     - `https://don-corleone-pizzaria.vercel.app/**`
+     - `http://localhost:3000/**`
+
+### 7.2 Fluxo de Callback OAuth 2.0 PKCE (`/auth/callback/route.ts`)
+
+1. Ao clicar em **"Continuar com Google"** no checkout ([checkout/page.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/checkout/page.tsx)) ou no modal **"Minha Conta"** ([CustomerAccountModal.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/CustomerAccountModal.tsx)), o cliente invoca `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })` passando dinamicamente `window.location.origin + '/auth/callback?next=...'`.
+2. Após a autenticação no Google, o Supabase redireciona para a rota [apps/web-client/src/app/auth/callback/route.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/auth/callback/route.ts) no mesmo domínio de origem da pizzaria.
+3. A rota executa `supabase.auth.exchangeCodeForSession(code)`, grava os cookies de sessão sob a chave isolada `sb-customer-auth-token` e redireciona o usuário de volta ao destino seguro (`next=/checkout` ou `next=/`).
+4. Caso ocorra qualquer erro ou cancelamento no provedor OAuth, a rota redireciona de forma resiliente anexando `?auth_error=...`, exibindo um alerta amigável na interface.
+
+### 7.3 Persistência de Dados do Cliente no Supabase (`public.tenant_customers`)
+
+Os dados cadastrais e de entrega do cliente autenticado são persistidos no banco de dados PostgreSQL do Supabase com **isolamento rigoroso por pizzaria (`tenant_id`)**:
+
+- **Tabela `public.tenant_customers` (Migração `00009_tenant_customers_and_oauth_fix.sql`):**
+  - Chave única composta `UNIQUE (tenant_id, user_id)`: o mesmo usuário Google (`auth.users.id`) possui um registro independente para cada pizzaria em que se cadastrar ou comprar.
+  - Armazena `full_name`, `email`, `phone` e o endereço completo de entrega (`cep`, `street`, `number`, `complement`, `neighborhood`, `city`, `state`, `reference_point`).
+- **API BFF `/api/customer-profile` ([route.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/app/api/customer-profile/route.ts)) e Serviço ([customer-profile-service.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/customer-profile-service.ts)):**
+  - `GET /api/customer-profile?tenantId=...`: Valida a sessão autenticada do cliente (`supabase.auth.getUser()`), busca o perfil correspondente em `public.tenant_customers` para aquele `tenant_id` e faz fallback inicial para os metadados do Google (`full_name`, `email`) no primeiro acesso.
+  - `PUT /api/customer-profile`: Executa `UPSERT` atômico em `public.profiles` e em `public.tenant_customers` (chave `tenant_id, user_id`).
+- **Sincronização Automática no Checkout e nos Pedidos:**
+  - Ao logar com Google no `/checkout`, os dados salvos no Supabase para aquela pizzaria preenchem automaticamente Nome, Celular/WhatsApp, E-mail e Endereço de Entrega (calculando o frete imediatamente).
+  - Alterações nos campos durante o checkout (com debounce) e a confirmação do pedido (`POST /api/orders`) atualizam automaticamente `public.tenant_customers` e vinculam `customer_profile_id = authUser.id` na tabela `public.orders`.
+
+### 7.4 Área do Cliente na Vitrine ("Minha Conta" — `CustomerAccountModal.tsx`)
+
+O cabeçalho da vitrine ([StorefrontClient.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/StorefrontClient.tsx)) disponibiliza o botão **"Entrar / Conta"** (`data-testid="open-customer-account-btn"`), que exibe **"Olá, [Primeiro Nome]"** quando o cliente está autenticado e abre o modal [CustomerAccountModal.tsx](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/CustomerAccountModal.tsx):
+
+1. **Autenticação Integrada por Pizzaria:**
+   - Permite entrar com Google (`signInWithOAuth`) ou encerrar a sessão (`signOut`) diretamente da página inicial do cardápio, exibindo claramente um aviso de que os dados e o histórico pertencem exclusivamente à pizzaria ativa (`tenant.name`).
+2. **Aba 1 — "Meus Dados & Endereço":**
+   - Permite visualizar e editar Nome Completo, WhatsApp/Telefone, E-mail e Endereço de Entrega completo (com busca automática ViaCEP ao digitar 8 dígitos).
+   - Ao clicar em **"Salvar Dados na Pizzaria"**, grava os dados em `public.tenant_customers` no Supabase e sincroniza o cache local (`pizzaria_customer_profile_${tenant.slug}`).
+3. **Aba 2 — "Histórico de Compras":**
+   - Consulta `GET /api/orders?tenantId=${tenant.id}&customerProfileId=${user.id}` (complementado por pedidos locais do mesmo tenant), listando exclusivamente os pedidos realizados naquela pizzaria em ordem cronológica reversa.
+   - Exibe número do pedido, data/hora, badge de status em tempo real, resumo dos itens, endereço/retirada e valor total.
+   - Oferece ações diretas para **"Abrir QR Code Pix"** (pedidos pendentes), **"Rastrear ao Vivo"** (pedidos em preparo/trânsito) e **"Pedir Novamente"** (re-adiciona os itens ao carrinho da pizzaria e abre a gaveta para finalização rápida).
