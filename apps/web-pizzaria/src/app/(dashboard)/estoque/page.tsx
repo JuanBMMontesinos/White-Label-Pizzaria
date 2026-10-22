@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useTransition } from 'react';
 import { OperationalNav } from '../../../components/OperationalNav';
+import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
 import {
   predictWeekendDemand,
   reconcileStockWithDemand,
@@ -14,9 +15,8 @@ import {
 } from '@pizzaria/ai-engine';
 
 export default function PredictiveStockPage() {
-  const [selectedTenantId, setSelectedTenantId] = useState<string>(
-    '11111111-1111-1111-1111-111111111111',
-  );
+  const { tenant } = useTenantSession();
+  const selectedTenantId = tenant.id;
 
   // Fatores de Cenário Interativo
   const [isRainy, setIsRainy] = useState<boolean>(false);
@@ -159,10 +159,7 @@ export default function PredictiveStockPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <OperationalNav
-        currentTenantId={selectedTenantId}
-        onSelectTenant={(id) => setSelectedTenantId(id)}
-      />
+      <OperationalNav currentTenantId={selectedTenantId} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Header da Página */}

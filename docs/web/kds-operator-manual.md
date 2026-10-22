@@ -84,13 +84,29 @@ Cada comanda exibe um cronômetro com atualização em tempo real a cada segundo
 
 Para cozinhas de alta demanda, a interface foi otimizada para operação rápida:
 
-| Ação Operacional            | Toque em Tela                     | Tecla de Atalho                      | Descrição                                                 |
-| :-------------------------- | :-------------------------------- | :----------------------------------- | :-------------------------------------------------------- |
-| **Avançar Fase**            | Toque no botão grande (mín. 52px) | <kbd>Enter</kbd> / <kbd>Espaço</kbd> | Move o pedido selecionado para a próxima etapa            |
-| **Voltar Etapa (Rollback)** | Botão `↩` no rodapé da comanda    | <kbd>Backspace</kbd>                 | Retorna o pedido caso tenha sido clicado por engano       |
-| **Imprimir Cupom**          | Botão `🖨️ Imprimir` no card       | <kbd>P</kbd>                         | Abre o visualizador de comanda térmica 80mm/58mm          |
-| **Simular Pedido de Teste** | Botão `+ Teste` no header         | <kbd>T</kbd>                         | Gera pedido de demonstração para testar áudio e impressão |
-| **Alternar Unidade/Tenant** | Seletor de Tenant no topo         | <kbd>1</kbd> a <kbd>9</kbd>          | Alterna a visualização entre filiais da franquia          |
+| Ação Operacional            | Toque em Tela                      | Tecla de Atalho                      | Descrição                                                 |
+| :-------------------------- | :--------------------------------- | :----------------------------------- | :-------------------------------------------------------- |
+| **Avançar Fase**            | Toque no botão grande (mín. 52px)  | <kbd>Enter</kbd> / <kbd>Espaço</kbd> | Move o pedido selecionado para a próxima etapa            |
+| **Voltar Etapa (Rollback)** | Botão `↩` no rodapé da comanda     | <kbd>Backspace</kbd>                 | Retorna o pedido caso tenha sido clicado por engano       |
+| **Imprimir Cupom**          | Botão `🖨️ Imprimir` no card        | <kbd>P</kbd>                         | Abre o visualizador de comanda térmica 80mm/58mm          |
+| **Simular Pedido de Teste** | Botão `+ Simular Pedido` no header | <kbd>T</kbd>                         | Gera pedido de demonstração para testar áudio e impressão |
+| **Pausar Item (86)**        | Botão `⏸️ Pausar 86` no header     | —                                    | Abre o painel de pausa instantânea de itens da unidade    |
+| **Encerrar Sessão**         | Botão `Sair` no header             | —                                    | Encerra a sessão do operador logado no subdomínio         |
+
+### 4.1 Isolamento Multi-Tenant por Subdomínio e Controle de Acesso (RBAC)
+
+Cada pizzaria opera em seu próprio subdomínio isolado na porta `3001` (sem seletor global de outras pizzarias):
+
+- `http://pizzaria-teste-online.localhost:3001/` (`Pizzaria Teste`)
+- `http://forneria-napoletana.localhost:3001/` (`Forneria Napoletana Artesanal LTDA`)
+- `http://don-corleone-pizzaria.localhost:3001/` (`Don Corleone Pizzaria Gourmet ME`)
+
+O middleware e os componentes operacionais validam que `profile.tenant_id` corresponde ao subdomínio ativo e restringem as telas por cargo (`role`):
+
+- **`tenant_admin` (Gestor / Admin):** Acesso completo a Painel (`/`), KDS (`/kds`), PDV & Fechamento de Caixa (`/caixa/*`), Cardápio e Importador IA (`/cardapio/*`), Estoque IA (`/estoque`) e Precificação Dinâmica (`/precificacao`).
+- **`attendant` (Atendimento / Caixa):** Acesso ao Painel (`/`), PDV Balcão (`/caixa/pdv`), Fechamento de Caixa (`/caixa/fechamento`), KDS (`/kds`) e Pausa/Consulta de Cardápio (`/cardapio`, `/cardapio/disponibilidade`).
+- **`kitchen` (Cozinha / Pizzaiolo):** Acesso exclusivo ao KDS (`/kds`) e à Pausa Rápida de Cardápio (`/cardapio/disponibilidade`).
+- **`courier` (Entregador / Expedição):** Acesso exclusivo ao `/kds` em **Modo Expedição**, visualizando apenas pedidos prontos para coleta e em rota de entrega.
 
 ---
 

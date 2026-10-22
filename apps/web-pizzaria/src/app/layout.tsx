@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
+import { getOperationalSession } from '@/lib/tenant';
+import { TenantSessionProvider } from '@/components/providers/TenantSessionProvider';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -8,12 +10,19 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   variable: '--font-plus-jakarta-sans',
 });
 
-export const metadata: Metadata = {
-  title: 'Portal da Pizzaria | Gestão de Cozinha & Pedidos',
-  description: 'Painel operacional para gestão de comandas, forno e despachos.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { tenant, user, hasSubdomain } = await getOperationalSession();
+  const titlePrefix = hasSubdomain || user ? tenant.name : 'Portal da Pizzaria';
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return {
+    title: `${titlePrefix} | Gestão de Cozinha & Pedidos`,
+    description: `Painel operacional exclusivo (${tenant.name}) para gestão de comandas, forno, PDV e expedição.`,
+  };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { tenant, user, hasSubdomain } = await getOperationalSession();
+
   return (
     <html lang="pt-BR" className={plusJakartaSans.variable}>
       <head>
@@ -25,7 +34,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-screen antialiased font-body bg-[var(--color-background)] text-[var(--color-text-main)]">
-        {children}
+        <TenantSessionProvider
+          initialTenant={tenant}
+          initialUser={user}
+          initialHasSubdomain={hasSubdomain}
+        >
+          {children}
+        </TenantSessionProvider>
       </body>
     </html>
   );

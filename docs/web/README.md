@@ -54,11 +54,11 @@ A documentação desta fase foi dividida em guias especializados para atender di
 
 ## 🚀 3. Matriz de Aplicações e Portas de Execução
 
-| Aplicação              | Diretório               | Porta Local             | Usuário Alvo     | Tecnologias Principais                         |
-| :--------------------- | :---------------------- | :---------------------- | :--------------- | :--------------------------------------------- |
-| **`web-client`**       | `apps/web-client`       | `http://localhost:3000` | Consumidor Final | Next.js 15, Zustand, Supabase Realtime, QRCode |
-| **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://localhost:3001` | Cozinha e Caixa  | Next.js 15, Web Audio API, ESC/POS, Lucide     |
-| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002` | Dono do SaaS     | Next.js 15, Recharts, Supabase Auth/RLS        |
+| Aplicação              | Diretório               | Portas / Subdomínios Locais                                                                                                                   | Usuário Alvo                              | Tecnologias Principais                         |
+| :--------------------- | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- | :--------------------------------------------- |
+| **`web-client`**       | `apps/web-client`       | `http://pizzaria-teste-online.localhost:3000`<br>`http://forneria-napoletana.localhost:3000`<br>`http://don-corleone-pizzaria.localhost:3000` | Consumidor Final                          | Next.js 15, Zustand, Supabase Realtime, QRCode |
+| **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://pizzaria-teste-online.localhost:3001`<br>`http://forneria-napoletana.localhost:3001`<br>`http://don-corleone-pizzaria.localhost:3001` | Gestor, Atendimento, Cozinha e Entregador | Next.js 15, RBAC Multi-Tenant, Web Audio API   |
+| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002`                                                                                                                       | Dono do SaaS (`superadmin`)               | Next.js 15, Recharts, Supabase Auth/RLS        |
 
 ---
 

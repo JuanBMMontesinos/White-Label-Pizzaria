@@ -8,8 +8,6 @@ import {
   updateKdsOrderStatus,
   approvePixPaymentInKds,
   createMockKitchenOrder,
-  DEFAULT_TENANT_ID,
-  KNOWN_TENANTS,
 } from '../../../lib/kds-service';
 import { kdsAudio } from '../../../lib/kds-audio';
 import { createClient } from '../../../lib/supabase/client';
@@ -17,43 +15,27 @@ import { getKdsChannelName } from '@pizzaria/api-contracts';
 import { KdsHeader } from '../../../components/kds/KdsHeader';
 import { KdsColumn } from '../../../components/kds/KdsColumn';
 import { ThermalTicketModal } from '../../../components/kds/ThermalTicketModal';
+import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
+import { resolvePortalTenant } from '../../../lib/rbac';
 
 export default function KitchenDisplaySystemPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
+  const { tenant, user } = useTenantSession();
+  const [urlTenantOverride, setUrlTenantOverride] = useState<string | null>(null);
+
+  useEffect(() => {
     if (typeof window !== 'undefined') {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
-        if (urlTenant) {
-          if (
-            urlTenant === 'pizzaria-teste-online' ||
-            urlTenant === 'pizzaria-teste' ||
-            urlTenant === '33333333-3333-3333-3333-333333333333'
-          ) {
-            return '33333333-3333-3333-3333-333333333333';
-          }
-          if (
-            urlTenant === 'don-corleone-pizzaria' ||
-            urlTenant === 'don-corleone' ||
-            urlTenant === '22222222-2222-2222-2222-222222222222'
-          ) {
-            return '22222222-2222-2222-2222-222222222222';
-          }
-          if (
-            urlTenant === 'forneria-napoletana' ||
-            urlTenant === '11111111-1111-1111-1111-111111111111'
-          ) {
-            return '11111111-1111-1111-1111-111111111111';
-          }
-          return urlTenant;
-        }
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlTenant = urlParams.get('tenant') || urlParams.get('tenantId');
+      if (urlTenant) {
+        const resolved = resolvePortalTenant(urlTenant);
+        setUrlTenantOverride(resolved ? resolved.id : urlTenant);
       }
     }
-    return DEFAULT_TENANT_ID;
-  });
+  }, []);
+
+  const tenantId = urlTenantOverride || tenant.id;
+  const activeTenant = useMemo(() => resolvePortalTenant(tenantId) || tenant, [tenantId, tenant]);
+  const isCourier = user?.role === 'courier';
 
   const [orders, setOrders] = useState<KdsOrder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -65,7 +47,6 @@ export default function KitchenDisplaySystemPage() {
     type: 'new' | 'status' | 'info';
   } | null>(null);
 
-  // Load initial orders whenever tenant changes
   const loadOrders = useCallback(async (selectedTenant: string) => {
     setIsLoading(true);
     try {
@@ -79,22 +60,9 @@ export default function KitchenDisplaySystemPage() {
   }, []);
 
   useEffect(() => {
-    loadOrders(tenantId);
+    void loadOrders(tenantId);
   }, [tenantId, loadOrders]);
 
-  // Persist tenant switch
-  const handleSelectTenant = (newTenantId: string) => {
-    setTenantId(newTenantId);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('kds_selected_tenant_id', newTenantId);
-      } catch {
-        // Ignore
-      }
-    }
-  };
-
-  // Auto-dismiss banner notice after 5 seconds
   useEffect(() => {
     if (!bannerNotice) return;
     const timer = setTimeout(() => {
@@ -112,19 +80,16 @@ export default function KitchenDisplaySystemPage() {
 
     const channel = supabase.channel(channelName);
 
-    // 1. Listen for Broadcast Events (NEW_ORDER, STATUS_CHANGED, ORDER_CANCELLED, ORDER_PRIORITY)
     channel
       .on('broadcast', { event: 'NEW_ORDER' }, ({ payload }) => {
         const newOrder = payload as KdsOrder;
         if (!newOrder || !newOrder.id) return;
 
         setOrders((prev) => {
-          // Avoid duplicate insertion
           if (prev.some((o) => o.id === newOrder.id)) return prev;
           return [newOrder, ...prev];
         });
 
-        // Trigger authentic Web Audio API kitchen chime
         kdsAudio.playDing();
 
         setBannerNotice({
@@ -190,7 +155,6 @@ export default function KitchenDisplaySystemPage() {
         );
       });
 
-    // 2. Listen for Database Postgres Changes on `orders` table
     channel.on(
       'postgres_changes',
       {
@@ -263,14 +227,12 @@ export default function KitchenDisplaySystemPage() {
       },
     );
 
-    // Subscribe to channel
     channel.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         console.info(`[KDS] Conectado com sucesso ao canal Realtime: ${channelName}`);
       }
     });
 
-    // 3. Local cross-tab / window custom event listener
     const handleLocalStatusChanged = (e: Event) => {
       const customEvt = e as CustomEvent<{
         orderId: string;
@@ -302,7 +264,6 @@ export default function KitchenDisplaySystemPage() {
 
     window.addEventListener('pizzaria:kds_status_changed', handleLocalStatusChanged);
 
-    // 4. Automatic background sync fallback (updates without F5)
     const syncInterval = setInterval(async () => {
       try {
         const fetched = await fetchKdsOrders(tenantId);
@@ -347,7 +308,6 @@ export default function KitchenDisplaySystemPage() {
   // ---------------------------------------------------------------------------
   // KANBAN COLUMN SEGREGATION: 3 Continuous Flow Stages
   // ---------------------------------------------------------------------------
-  // Column 1: Novos Pedidos (Aguardando aceite/confirmação)
   const newOrders = useMemo(() => {
     return orders
       .filter(
@@ -360,7 +320,6 @@ export default function KitchenDisplaySystemPage() {
       });
   }, [orders]);
 
-  // Column 2: Em Preparo / Forno (Pizzas sendo montadas e assadas)
   const preparingOrders = useMemo(() => {
     return orders
       .filter((o) => o.status === 'preparing')
@@ -370,7 +329,6 @@ export default function KitchenDisplaySystemPage() {
       });
   }, [orders]);
 
-  // Column 3: Prontos / Expedição e Em Rota (Aguardando Motoboy ou Confirmação de Entrega)
   const readyOrders = useMemo(() => {
     return orders
       .filter((o) => o.status === 'ready_for_pickup' || o.status === 'in_transit')
@@ -384,10 +342,10 @@ export default function KitchenDisplaySystemPage() {
   // PIX APPROVAL & PHASE ADVANCE / ROLLBACK HANDLERS
   // ---------------------------------------------------------------------------
   const handleApprovePixOrder = async (order: KdsOrder) => {
+    if (isCourier) return;
     setProcessingOrderId(order.id);
     const nowIso = new Date().toISOString();
 
-    // Optimistic UI update
     setOrders((prev) =>
       prev.map((o) =>
         o.id === order.id
@@ -429,20 +387,22 @@ export default function KitchenDisplaySystemPage() {
       order.status === 'confirmed' ||
       order.status === 'pending_payment'
     ) {
+      if (isCourier) return;
       nextStatus = 'preparing';
       if (order.status === 'pending_payment' || order.paymentMethod === 'pix') {
         nextPaymentStatus = 'paid';
       }
       toastMsg = `🔥 Pedido ${order.orderNumber} aceito! Em preparo no forno.`;
     } else if (order.status === 'preparing') {
+      if (isCourier) return;
       nextStatus = 'ready_for_pickup';
       toastMsg = `✅ Pedido ${order.orderNumber} finalizado! Pronto para expedição.`;
     } else if (order.status === 'ready_for_pickup') {
       nextStatus = 'in_transit';
-      courierName = order.deliveryType === 'takeaway' ? 'Retirada no Balcão' : 'Carlos Silva';
+      const defaultCourierName = user?.fullName || 'Entregador da Unidade';
+      courierName = order.deliveryType === 'takeaway' ? 'Retirada no Balcão' : defaultCourierName;
       courierPhone = order.deliveryType === 'takeaway' ? null : '(11) 98765-4321';
-      courierVehicle =
-        order.deliveryType === 'takeaway' ? null : 'Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)';
+      courierVehicle = order.deliveryType === 'takeaway' ? null : 'Moto de Entrega - Expedição';
       toastMsg = `🛵 Pedido ${order.orderNumber} despachado com sucesso!`;
     } else {
       nextStatus = 'delivered';
@@ -452,7 +412,6 @@ export default function KitchenDisplaySystemPage() {
     setProcessingOrderId(order.id);
     const nowIso = new Date().toISOString();
 
-    // Optimistic UI update
     setOrders((prev) => {
       if (nextStatus === 'delivered') {
         return prev.filter((o) => o.id !== order.id);
@@ -498,9 +457,9 @@ export default function KitchenDisplaySystemPage() {
 
     if (order.status === 'in_transit') {
       prevStatus = 'ready_for_pickup';
-    } else if (order.status === 'ready_for_pickup') {
+    } else if (order.status === 'ready_for_pickup' && !isCourier) {
       prevStatus = 'preparing';
-    } else if (order.status === 'preparing') {
+    } else if (order.status === 'preparing' && !isCourier) {
       prevStatus = 'confirmed';
     } else {
       return;
@@ -530,23 +489,17 @@ export default function KitchenDisplaySystemPage() {
     }
   };
 
-  // ---------------------------------------------------------------------------
-  // SIMULATE NEW ORDER (Quick Test & Live Audio Verification)
-  // ---------------------------------------------------------------------------
   const handleSimulateNewOrder = () => {
+    if (isCourier) return;
     const mockOrder = createMockKitchenOrder(tenantId);
 
-    // Prepend to top of column 1
     setOrders((prev) => [mockOrder, ...prev]);
-
-    // Fire audio chime
     kdsAudio.playDing();
 
-    // Broadcast through Realtime so other listening clients/screens receive it
     try {
       const supabase = createClient();
       const channel = supabase.channel(getKdsChannelName(tenantId));
-      channel.send({
+      void channel.send({
         type: 'broadcast',
         event: 'NEW_ORDER',
         payload: mockOrder,
@@ -562,14 +515,11 @@ export default function KitchenDisplaySystemPage() {
     });
   };
 
-  const currentTenant = KNOWN_TENANTS.find((t) => t.id === tenantId) || KNOWN_TENANTS[0];
-
   return (
     <div className="flex h-screen w-screen flex-col bg-[#0b0f19] text-slate-100 select-none overflow-hidden font-body">
       {/* ---------------- KDS HEADER ---------------- */}
       <KdsHeader
         currentTenantId={tenantId}
-        onSelectTenant={handleSelectTenant}
         onSimulateNewOrder={handleSimulateNewOrder}
         counts={{
           new: newOrders.length,
@@ -612,8 +562,39 @@ export default function KitchenDisplaySystemPage() {
             <div className="flex flex-col items-center gap-3">
               <span className="animate-spin text-4xl">🍕</span>
               <p className="text-sm font-bold text-slate-400">
-                Conectando ao canal KDS da cozinha...
+                Conectando ao canal KDS da unidade {activeTenant.name}...
               </p>
+            </div>
+          </div>
+        ) : isCourier ? (
+          <div className="flex h-full flex-col gap-4 max-w-4xl mx-auto">
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-950/30 px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">🛵</span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-white">
+                    Modo Expedição & Entregas — {activeTenant.name}
+                  </h2>
+                  <p className="text-xs text-sky-200/80">
+                    Operador logado: <strong>{user?.fullName}</strong>. Visualize os pedidos prontos
+                    para coleta e confirme as entregas realizadas.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-1 min-h-0">
+              <KdsColumn
+                stage="ready"
+                title="Prontos / Expedição e Em Rota"
+                subtitle="Aguardando coleta de motoboy ou confirmação de entrega"
+                icon="🛵"
+                orders={readyOrders}
+                onAdvanceOrder={handleAdvanceOrder}
+                onRollbackOrder={handleRollbackOrder}
+                onPrintOrder={(order) => setPrintingOrder(order)}
+                processingOrderId={processingOrderId}
+              />
             </div>
           </div>
         ) : (
@@ -663,7 +644,7 @@ export default function KitchenDisplaySystemPage() {
       {/* ---------------- THERMAL ESC/POS PRINTING MODAL ---------------- */}
       <ThermalTicketModal
         order={printingOrder}
-        tenantName={currentTenant ? currentTenant.name : 'Pizzaria Bella Napoli'}
+        tenantName={activeTenant.name}
         isOpen={Boolean(printingOrder)}
         onClose={() => setPrintingOrder(null)}
       />

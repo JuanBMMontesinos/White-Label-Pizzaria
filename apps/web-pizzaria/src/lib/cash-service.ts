@@ -100,10 +100,7 @@ function getLocalMovements(tenantId: string): CashMovement[] {
     // Ignore error
   }
 
-  const initial =
-    INITIAL_DEMO_MOVEMENTS[tenantId] ||
-    INITIAL_DEMO_MOVEMENTS['11111111-1111-1111-1111-111111111111'] ||
-    [];
+  const initial = INITIAL_DEMO_MOVEMENTS[tenantId] || [];
   return [...initial];
 }
 

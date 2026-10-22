@@ -238,34 +238,46 @@ pnpm --filter @pizzaria/backoffice-admin dev
 
 ### 5.3 Portas e URLs do Ambiente Local
 
-| Serviço                  | URL de Acesso                                    | Descrição                                         |
-| :----------------------- | :----------------------------------------------- | :------------------------------------------------ |
-| **Backend API Core**     | [http://localhost:3333](http://localhost:3333)   | API REST Fastify v4, WebSockets e Webhooks.       |
-| **Web Client**           | [http://localhost:3000](http://localhost:3000)   | Loja e cardápio do consumidor final.              |
-| **Web Pizzaria (KDS)**   | [http://localhost:3001](http://localhost:3001)   | Tela de Cozinha (Forno/Bancada), Caixa e PDV.     |
-| **Backoffice Admin**     | [http://localhost:3002](http://localhost:3002)   | Superadmin SaaS, franquias e relatórios.          |
-| **Supabase Studio**      | [http://localhost:54323](http://localhost:54323) | Painel visual para consultar tabelas, Auth e RLS. |
-| **Supabase API Gateway** | [http://localhost:54321](http://localhost:54321) | Endpoint REST PostgREST e Auth GoTrue.            |
-| **PostgreSQL Direto**    | `127.0.0.1:54322`                                | Acesso direto via DBeaver, psql ou DataGrip.      |
-| **Mailpit Web UI**       | [http://localhost:8025](http://localhost:8025)   | Visualização de e-mails transacionais enviados.   |
-| **Redis In-Memory**      | `127.0.0.1:6379`                                 | Cache e rate limiting.                            |
+| Serviço                                      | URL de Acesso                                                                              | Descrição                                                           |
+| :------------------------------------------- | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
+| **Backend API Core**                         | [http://localhost:3333](http://localhost:3333)                                             | API REST Fastify v4, WebSockets e Webhooks.                         |
+| **Web Client — Pizzaria Teste**              | [http://pizzaria-teste-online.localhost:3000](http://pizzaria-teste-online.localhost:3000) | Loja online e cardápio da Pizzaria Teste.                           |
+| **Web Client — Forneria Napoletana**         | [http://forneria-napoletana.localhost:3000](http://forneria-napoletana.localhost:3000)     | Loja online e cardápio da Forneria Napoletana Artesanal LTDA.       |
+| **Web Client — Don Corleone**                | [http://don-corleone-pizzaria.localhost:3000](http://don-corleone-pizzaria.localhost:3000) | Loja online e cardápio da Don Corleone Pizzaria Gourmet ME.         |
+| **Portal da Pizzaria — Pizzaria Teste**      | [http://pizzaria-teste-online.localhost:3001](http://pizzaria-teste-online.localhost:3001) | Painel operacional isolado (KDS, PDV, Caixa, Estoque) — Teste.      |
+| **Portal da Pizzaria — Forneria Napoletana** | [http://forneria-napoletana.localhost:3001](http://forneria-napoletana.localhost:3001)     | Painel operacional isolado (KDS, PDV, Caixa, Estoque) — Napoletana. |
+| **Portal da Pizzaria — Don Corleone**        | [http://don-corleone-pizzaria.localhost:3001](http://don-corleone-pizzaria.localhost:3001) | Painel operacional isolado (KDS, PDV, Caixa, Estoque) — Corleone.   |
+| **Backoffice Admin**                         | [http://localhost:3002](http://localhost:3002)                                             | Superadmin SaaS, franquias e relatórios.                            |
+| **Supabase Studio**                          | [http://localhost:54323](http://localhost:54323)                                           | Painel visual para consultar tabelas, Auth e RLS.                   |
+| **Supabase API Gateway**                     | [http://localhost:54321](http://localhost:54321)                                           | Endpoint REST PostgREST e Auth GoTrue.                              |
+| **PostgreSQL Direto**                        | `127.0.0.1:54322`                                                                          | Acesso direto via DBeaver, psql ou DataGrip.                        |
+| **Mailpit Web UI**                           | [http://localhost:8025](http://localhost:8025)                                             | Visualização de e-mails transacionais enviados.                     |
+| **Redis In-Memory**                          | `127.0.0.1:6379`                                                                           | Cache e rate limiting.                                              |
 
 ---
 
-### 5.4 Usuários de Teste e Credenciais Pré-configuradas (Seed)
+### 5.4 Usuários de Teste e Credenciais Pré-configuradas (`seed.sql`)
 
-O arquivo `seed.sql` pré-configura as seguintes credenciais operacionais:
+O arquivo `packages/database/supabase/seed.sql` (e a migration `00010_operational_rbac_and_teste_seed.sql`) pré-configura as credenciais abaixo, com **isolamento estrito por subdomínio e por papel (RBAC)**:
 
-> 🔑 **Senha Padrão para TODOS os Usuários de Teste**: `Pizzaria@2026!`
+> 🔑 **Senha Padrão para TODOS os Usuários do Seed**: `PizzariaPass123!`
 
-| E-mail                         | Papel (`role`) | Tenant Vinculado      | Acesso / Permissões                                           |
-| :----------------------------- | :------------- | :-------------------- | :------------------------------------------------------------ |
-| `admin@pizzaria.com.br`        | `superadmin`   | Global (`NULL`)       | Acesso irrestrito a todos os tenants e ao `backoffice-admin`. |
-| `gestor@bellanapoli.com.br`    | `tenant_admin` | Pizzaria Bella Napoli | Gestão do cardápio, horários e equipe da Bella Napoli.        |
-| `cozinha@bellanapoli.com.br`   | `kitchen`      | Pizzaria Bella Napoli | Acesso à tela de Cozinha (KDS) para mudar pedidos para forno. |
-| `motoboy@bellanapoli.com.br`   | `courier`      | Pizzaria Bella Napoli | Acesso aos pedidos despachados para rota de entrega.          |
-| `atendente@bellanapoli.com.br` | `attendant`    | Pizzaria Bella Napoli | Lançamento de pedidos balcão e gestão do caixa da loja.       |
-| `cliente@gmail.com`            | `customer`     | Pizzaria Bella Napoli | Consumidor com histórico de pedidos pré-carregados.           |
+| Pizzaria (`slug`)                               | Portal Operacional (`:3001`)                  | E-mail                                                                              | Nome                 | Papel (`role`) | Escopo de Acesso (RBAC)                                                                                     |
+| :---------------------------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------- | :------------------- | :------------- | :---------------------------------------------------------------------------------------------------------- |
+| **Global SaaS**                                 | `http://localhost:3002`                       | `superadmin@pizzaria.platform`                                                      | Administrador Global | `superadmin`   | Backoffice SaaS (`:3002`) e auditoria global.                                                               |
+| **Forneria Napoletana** (`forneria-napoletana`) | `http://forneria-napoletana.localhost:3001`   | `admin@napoletana.com.br`                                                           | Giovanni Rossi       | `tenant_admin` | Acesso total da unidade (`/`, `/kds`, `/caixa/*`, `/cardapio/*`, `/estoque`, `/precificacao`).              |
+| **Forneria Napoletana** (`forneria-napoletana`) | `http://forneria-napoletana.localhost:3001`   | `cozinha@napoletana.com.br`                                                         | Chef Mario Batali    | `kitchen`      | Cozinha KDS (`/kds`) e Pausa Rápida 86 (`/cardapio/disponibilidade`).                                       |
+| **Forneria Napoletana** (`forneria-napoletana`) | `http://forneria-napoletana.localhost:3001`   | `atendimento@napoletana.com.br`                                                     | Lucia Santos         | `attendant`    | Painel (`/`), PDV e Caixa (`/caixa/*`), KDS (`/kds`) e Cardápio (`/cardapio`, `/cardapio/disponibilidade`). |
+| **Forneria Napoletana** (`forneria-napoletana`) | `http://forneria-napoletana.localhost:3001`   | `entregador@napoletana.com.br`                                                      | Carlos Motoboy       | `courier`      | KDS em Modo Expedição (`/kds` — coluna Pronto / Em Rota / Entregue).                                        |
+| **Don Corleone** (`don-corleone-pizzaria`)      | `http://don-corleone-pizzaria.localhost:3001` | `admin@doncorleone.com.br`                                                          | Vito Corleone        | `tenant_admin` | Acesso total da unidade (`/`, `/kds`, `/caixa/*`, `/cardapio/*`, `/estoque`, `/precificacao`).              |
+| **Don Corleone** (`don-corleone-pizzaria`)      | `http://don-corleone-pizzaria.localhost:3001` | `pizzaiolo@doncorleone.com.br`                                                      | Santino Corleone     | `kitchen`      | Cozinha KDS (`/kds`) e Pausa Rápida 86 (`/cardapio/disponibilidade`).                                       |
+| **Don Corleone** (`don-corleone-pizzaria`)      | `http://don-corleone-pizzaria.localhost:3001` | `atendente@doncorleone.com.br`                                                      | Connie Corleone      | `attendant`    | Painel (`/`), PDV e Caixa (`/caixa/*`), KDS (`/kds`) e Cardápio (`/cardapio`, `/cardapio/disponibilidade`). |
+| **Don Corleone** (`don-corleone-pizzaria`)      | `http://don-corleone-pizzaria.localhost:3001` | `entregador@doncorleone.com.br`                                                     | Luca Brasi           | `courier`      | KDS em Modo Expedição (`/kds` — coluna Pronto / Em Rota / Entregue).                                        |
+| **Pizzaria Teste** (`pizzaria-teste-online`)    | `http://pizzaria-teste-online.localhost:3001` | `admin@pizzariateste.com.br`                                                        | Carlos Mendes        | `tenant_admin` | Acesso total da unidade (`/`, `/kds`, `/caixa/*`, `/cardapio/*`, `/estoque`, `/precificacao`).              |
+| **Pizzaria Teste** (`pizzaria-teste-online`)    | `http://pizzaria-teste-online.localhost:3001` | `cozinha@pizzariateste.com.br`                                                      | Roberto Silva        | `kitchen`      | Cozinha KDS (`/kds`) e Pausa Rápida 86 (`/cardapio/disponibilidade`).                                       |
+| **Pizzaria Teste** (`pizzaria-teste-online`)    | `http://pizzaria-teste-online.localhost:3001` | `atendimento@pizzariateste.com.br`                                                  | Fernanda Lima        | `attendant`    | Painel (`/`), PDV e Caixa (`/caixa/*`), KDS (`/kds`) e Cardápio (`/cardapio`, `/cardapio/disponibilidade`). |
+| **Pizzaria Teste** (`pizzaria-teste-online`)    | `http://pizzaria-teste-online.localhost:3001` | `entregador@pizzariateste.com.br`                                                   | Lucas Oliveira       | `courier`      | KDS em Modo Expedição (`/kds` — coluna Pronto / Em Rota / Entregue).                                        |
+| **Clientes (`customer`)**                       | Bloqueado no `:3001` (Uso em `:3000`)         | `cliente.lucas@gmail.com` / `cliente.mariana@gmail.com` / `cliente.teste@gmail.com` | Clientes Finais      | `customer`     | Acesso exclusivo às lojas de clientes (`:3000`). Bloqueados no portal operacional (`:3001`).                |
 
 ---
 

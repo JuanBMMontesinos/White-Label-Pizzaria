@@ -184,8 +184,14 @@ pnpm dev
 Aplicações disponíveis:
 
 - **Backend API (REST Fastify v4 & WebSockets):** [http://localhost:3333](http://localhost:3333)
-- **Web Client (Consumidor):** [http://localhost:3000](http://localhost:3000)
-- **Web Pizzaria (Cozinha, PDV & Caixa):** [http://localhost:3001](http://localhost:3001)
+- **Web Client (Portais de Clientes por Pizzaria — Porta 3000):**
+  - [Pizzaria Teste | Pedidos Online](http://pizzaria-teste-online.localhost:3000/)
+  - [Forneria Napoletana Artesanal LTDA | Pedidos Online](http://forneria-napoletana.localhost:3000/)
+  - [Don Corleone Pizzaria Gourmet ME | Pedidos Online](http://don-corleone-pizzaria.localhost:3000/)
+- **Web Pizzaria (Portais Operacionais Isolados por Pizzaria — Porta 3001):**
+  - [Pizzaria Teste | Gestão de Cozinha & Pedidos](http://pizzaria-teste-online.localhost:3001/)
+  - [Forneria Napoletana Artesanal LTDA | Gestão de Cozinha & Pedidos](http://forneria-napoletana.localhost:3001/)
+  - [Don Corleone Pizzaria Gourmet ME | Gestão de Cozinha & Pedidos](http://don-corleone-pizzaria.localhost:3001/)
 - **Backoffice Admin (Superadmin & Franquias):** [http://localhost:3002](http://localhost:3002)
 - **Mailpit Web UI (E-mails locais):** [http://localhost:8025](http://localhost:8025)
 - **Supabase Studio (Banco, Auth & RLS):** [http://localhost:54323](http://localhost:54323)
@@ -254,7 +260,8 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
    - Carrinho reativo com particionamento estrito por estabelecimento (`cartsByTenant`) prevenindo mistura de produtos entre pizzarias distintas.
    - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), blindagem de transição pós-submissão (`redirectingOrder`) com recuperação rápida de QR Code Pix pendente ao reabrir `/checkout`, rastreamento reativo WebSocket, canal de WhatsApp dinâmico e retenção inteligente de identificação e endereço de entrega por tenant no Supabase (`public.tenant_customers`) e `localStorage` (`pizzaria_customer_profile_${tenantSlug}`) sem necessidade de redigitação conforme LGPD.
 2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
-   - **KDS de Cozinha:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
+   - **Isolamento Multi-Tenant por Subdomínio & RBAC Estrito:** Portais operacionais separados por pizzaria (`pizzaria-teste-online.localhost:3001`, `forneria-napoletana.localhost:3001`, `don-corleone-pizzaria.localhost:3001`), bloqueio de login cruzado entre unidades e controle granular de rotas por cargo (`tenant_admin`, `attendant`, `kitchen`, `courier`; bloqueio total de `customer`).
+   - **KDS de Cozinha & Expedição:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), modo exclusivo de expedição para entregadores (`courier`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
    - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.
    - **Controle de Caixa:** Sangrias, suprimentos e Fechamento Cego de Turno com auditoria de quebra/sobra.
    - **Disponibilidade em 1 Clique:** Pausa instantânea de sabores ou insumos em falta com sincronização imediata no cliente.

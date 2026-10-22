@@ -1,27 +1,50 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { KNOWN_TENANTS, DEFAULT_TENANT_ID } from '../lib/kds-service';
+import { useTenantSession } from './providers/TenantSessionProvider';
+import {
+  getDefaultRouteForRole,
+  getRoleBadgeClass,
+  getRoleLabel,
+  isRouteAllowedForRole,
+  resolvePortalTenant,
+} from '../lib/rbac';
 
 interface OperationalNavProps {
   currentTenantId?: string;
   onSelectTenant?: (tenantId: string) => void;
 }
 
-export function OperationalNav({
-  currentTenantId = DEFAULT_TENANT_ID,
-  onSelectTenant,
-}: OperationalNavProps) {
+const ALL_OPERATIONAL_ITEMS = [
+  { href: '/kds', label: 'KDS Cozinha', icon: 'local_fire_department', badge: 'Live' },
+  { href: '/caixa/pdv', label: 'PDV Balcão', icon: 'point_of_sale', shortcut: 'F2' },
+  { href: '/caixa/fechamento', label: 'Fechamento de Caixa', icon: 'account_balance_wallet' },
+  {
+    href: '/cardapio/disponibilidade',
+    label: 'Pausa de Cardápio',
+    icon: 'pause_circle',
+    badge: 'Estoque',
+  },
+  { href: '/estoque', label: 'Estoque IA', icon: 'insights', badge: 'Predição' },
+  { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
+  { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
+  { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
+];
+
+export function OperationalNav({ currentTenantId }: OperationalNavProps) {
   const pathname = usePathname();
-  const [selectedTenant, setSelectedTenant] = useState<string>(currentTenantId);
+  const { tenant, user, signOut } = useTenantSession();
   const [currentTime, setCurrentTime] = useState<string>('');
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
 
-  useEffect(() => {
-    setSelectedTenant(currentTenantId);
-  }, [currentTenantId]);
+  const activeTenant = useMemo(() => {
+    if (currentTenantId) {
+      return resolvePortalTenant(currentTenantId) || tenant;
+    }
+    return tenant;
+  }, [currentTenantId, tenant]);
 
   useEffect(() => {
     const updateTime = () => {
@@ -39,75 +62,58 @@ export function OperationalNav({
     return () => clearInterval(interval);
   }, []);
 
-  const handleTenantChange = (newId: string) => {
-    setSelectedTenant(newId);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('kds_selected_tenant_id', newId);
-      } catch {
-        // Ignore
-      }
-    }
-    if (onSelectTenant) {
-      onSelectTenant(newId);
-    }
-  };
+  const visibleNavItems = useMemo(() => {
+    const role = user?.role || 'tenant_admin';
+    return ALL_OPERATIONAL_ITEMS.filter((item) => isRouteAllowedForRole(item.href, role));
+  }, [user?.role]);
 
-  const navItems = [
-    { href: '/kds', label: 'KDS Cozinha', icon: 'local_fire_department', badge: 'Live' },
-    { href: '/caixa/pdv', label: 'PDV Balcão', icon: 'point_of_sale', shortcut: 'F2' },
-    { href: '/caixa/fechamento', label: 'Fechamento de Caixa', icon: 'account_balance_wallet' },
-    {
-      href: '/cardapio/disponibilidade',
-      label: 'Pausa de Cardápio',
-      icon: 'pause_circle',
-      badge: 'Estoque',
-    },
-    { href: '/estoque', label: 'Estoque IA', icon: 'insights', badge: 'Predição' },
-    { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
-    { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
-    { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
-  ];
+  const homeHref = getDefaultRouteForRole(user?.role || 'tenant_admin');
 
   return (
     <>
       <header className="border-b border-slate-800 bg-slate-950 text-white sticky top-0 z-40 shadow-lg print:hidden">
         <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          {/* Logo & Tenant selector */}
+          {/* Logo & Isolated Pizzeria Identity (NO tenant switcher dropdown) */}
           <div className="flex items-center gap-3">
             <Link
-              href="/"
+              href={homeHref}
               className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-600 via-orange-500 to-red-600 text-xl shadow-md shadow-orange-950/40 hover:scale-105 active:scale-95 transition-all"
               title="Início Painel"
             >
               🍕
             </Link>
 
-            <div className="hidden sm:block">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Pizzaria White-Label
-              </span>
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={selectedTenant}
-                  onChange={(e) => handleTenantChange(e.target.value)}
-                  className="bg-slate-900 border border-slate-700 hover:border-slate-600 text-white text-xs font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer"
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Unidade Logada
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.2 text-[10px] font-bold text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Isolada
+                </span>
+              </div>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span
+                  data-testid="active-tenant-name"
+                  className="text-xs sm:text-sm font-extrabold text-white tracking-tight"
                 >
-                  {KNOWN_TENANTS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.badge})
-                    </option>
-                  ))}
-                </select>
+                  {activeTenant.name}
+                </span>
+                <span className="hidden md:inline-block rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 text-[10px] font-semibold text-orange-400">
+                  {activeTenant.badge}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Operational Links */}
+          {/* Role-filtered Operational Links */}
           <nav className="flex items-center gap-1 overflow-x-auto py-1 scrollbar-none">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive =
-                item.href === '/caixa' ? pathname === '/caixa' : pathname?.startsWith(item.href);
+                item.href === '/cardapio'
+                  ? pathname === '/cardapio'
+                  : pathname?.startsWith(item.href);
 
               return (
                 <Link
@@ -144,21 +150,45 @@ export function OperationalNav({
             })}
           </nav>
 
-          {/* Clock, Shortcuts help & Status */}
-          <div className="flex items-center gap-3">
+          {/* Right: Logged-in Staff Badge, Shortcuts, Clock & Logout */}
+          <div className="flex items-center gap-2.5">
+            {user && (
+              <div className="hidden sm:flex items-center gap-2 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-1">
+                <div className="flex flex-col text-right">
+                  <span className="text-[11px] font-bold text-white leading-tight">
+                    {user.fullName}
+                  </span>
+                  <span
+                    className={`mt-0.5 inline-block rounded border px-1.5 py-0.2 text-[9px] font-extrabold uppercase tracking-wider ${getRoleBadgeClass(user.role)}`}
+                  >
+                    {getRoleLabel(user.role)}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <button
               onClick={() => setShowShortcutsModal(true)}
-              className="flex items-center gap-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-300 transition-colors"
+              className="flex items-center gap-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition-colors"
               title="Atalhos de Teclado"
             >
               <span className="material-symbols-outlined text-[15px] text-amber-400">keyboard</span>
-              <span className="hidden lg:inline text-[11px]">Atalhos</span>
+              <span className="hidden xl:inline text-[11px]">Atalhos</span>
             </button>
 
-            <div className="hidden md:flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-1 font-mono text-xs text-amber-300">
+            <div className="hidden lg:flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-1.5 font-mono text-xs text-amber-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>{currentTime || '--:--:--'}</span>
             </div>
+
+            <button
+              onClick={() => void signOut()}
+              className="flex items-center gap-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800/60 px-2.5 py-1.5 text-xs font-bold text-rose-200 transition-colors"
+              title="Encerrar sessão operacional"
+            >
+              <span className="material-symbols-outlined text-[15px]">logout</span>
+              <span className="hidden md:inline text-[11px]">Sair</span>
+            </button>
           </div>
         </div>
       </header>

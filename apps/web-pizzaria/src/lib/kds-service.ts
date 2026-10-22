@@ -390,9 +390,9 @@ export async function fetchKdsOrders(tenantId: string): Promise<KdsOrder[]> {
     console.warn('[KDS Service] Supabase query notice, falling back to local seed data:', err);
   }
 
-  // Fallback to rich pre-configured initial orders for the tenant
+  // Fallback to rich pre-configured initial orders ONLY for the specific tenant
   // eslint-disable-next-line security/detect-object-injection
-  const fallback = INITIAL_DEMO_ORDERS[tenantId] || INITIAL_DEMO_ORDERS[DEFAULT_TENANT_ID] || [];
+  const fallback = INITIAL_DEMO_ORDERS[tenantId] || [];
   return [...fallback];
 }
 

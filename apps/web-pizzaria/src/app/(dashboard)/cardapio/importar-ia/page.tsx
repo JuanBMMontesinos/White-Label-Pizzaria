@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../../../../components/OperationalNav';
-import { DEFAULT_TENANT_ID } from '../../../../lib/kds-service';
+import { useTenantSession } from '../../../../components/providers/TenantSessionProvider';
 import {
   publishImportedMenuToSupabase,
   type PublishMenuResult,
@@ -21,16 +21,8 @@ interface UploadedFilePreview {
 }
 
 export default function ImportarCardapioIaPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
-      }
-    }
-    return DEFAULT_TENANT_ID;
-  });
+  const { tenant } = useTenantSession();
+  const tenantId = tenant.id;
 
   // Estado dos arquivos enviados
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFilePreview[]>([]);
@@ -344,7 +336,7 @@ export default function ImportarCardapioIaPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+      <OperationalNav currentTenantId={tenantId} />
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col space-y-4">
         {/* Cabeçalho da Página */}

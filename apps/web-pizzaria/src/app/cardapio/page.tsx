@@ -4,19 +4,16 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../../components/OperationalNav';
 import { fetchStockMenuItems, type StockMenuItem } from '../../lib/menu-service';
-import { DEFAULT_TENANT_ID } from '../../lib/kds-service';
+import { useTenantSession } from '../../components/providers/TenantSessionProvider';
+import { isRouteAllowedForRole } from '../../lib/rbac';
 
 export default function CardapioDashboardPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
-      }
-    }
-    return DEFAULT_TENANT_ID;
-  });
+  const { tenant, user } = useTenantSession();
+  const tenantId = tenant.id;
+  const canImportWithAi = isRouteAllowedForRole(
+    '/cardapio/importar-ia',
+    user?.role || 'tenant_admin',
+  );
 
   const [items, setItems] = useState<StockMenuItem[]>([]);
 
@@ -29,7 +26,7 @@ export default function CardapioDashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+      <OperationalNav currentTenantId={tenantId} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* Header */}
@@ -54,13 +51,15 @@ export default function CardapioDashboardPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              href="/cardapio/importar-ia"
-              className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all"
-            >
-              <span className="material-symbols-outlined text-base">auto_awesome</span>
-              Importar com Foto (IA)
-            </Link>
+            {canImportWithAi && (
+              <Link
+                href="/cardapio/importar-ia"
+                className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all"
+              >
+                <span className="material-symbols-outlined text-base">auto_awesome</span>
+                Importar com Foto (IA)
+              </Link>
+            )}
             <Link
               href="/cardapio/disponibilidade"
               className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-black px-4 py-2.5 rounded-xl text-xs transition-all"

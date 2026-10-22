@@ -182,11 +182,7 @@ function getLocalStockItems(tenantId: string): StockMenuItem[] {
   } catch {
     // Ignore
   }
-  return (
-    INITIAL_STOCK_ITEMS[tenantId] ||
-    INITIAL_STOCK_ITEMS['11111111-1111-1111-1111-111111111111'] ||
-    []
-  );
+  return INITIAL_STOCK_ITEMS[tenantId] || [];
 }
 
 function saveLocalStockItems(tenantId: string, items: StockMenuItem[]): void {
@@ -218,12 +214,14 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
       .eq('tenant_id', tenantId);
 
     if (dbProducts && dbProducts.length > 0) {
-      // Merge live database active flags with local metadata
+      // Merge live database active flags with local metadata strictly for this tenant
+      const existingMap = new Map<string, StockMenuItem>();
+      localItems.forEach((it) => existingMap.set(it.id, it));
+
       const itemsMap = new Map<string, StockMenuItem>();
-      localItems.forEach((it) => itemsMap.set(it.id, it));
 
       dbProducts.forEach((p) => {
-        const existing = itemsMap.get(p.id);
+        const existing = existingMap.get(p.id);
         itemsMap.set(p.id, {
           id: p.id,
           type: 'product',
@@ -241,7 +239,7 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
 
       if (dbSizes) {
         dbSizes.forEach((s) => {
-          const existing = itemsMap.get(s.id);
+          const existing = existingMap.get(s.id);
           itemsMap.set(s.id, {
             id: s.id,
             type: 'size',

@@ -4,20 +4,13 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../../components/OperationalNav';
 import { fetchDailyCashSummary, type DailyCashSummary } from '../../lib/cash-service';
-import { DEFAULT_TENANT_ID, fetchKdsOrders, approvePixPaymentInKds } from '../../lib/kds-service';
+import { fetchKdsOrders, approvePixPaymentInKds } from '../../lib/kds-service';
 import type { KdsOrder } from '../../lib/kds-types';
+import { useTenantSession } from '../../components/providers/TenantSessionProvider';
 
 export default function CaixaDashboardPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
-      }
-    }
-    return DEFAULT_TENANT_ID;
-  });
+  const { tenant } = useTenantSession();
+  const tenantId = tenant.id;
 
   const [summary, setSummary] = useState<DailyCashSummary | null>(null);
   const [pendingPixOrders, setPendingPixOrders] = useState<KdsOrder[]>([]);
@@ -64,7 +57,7 @@ export default function CaixaDashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+      <OperationalNav currentTenantId={tenantId} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* Header */}

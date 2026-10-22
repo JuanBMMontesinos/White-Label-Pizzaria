@@ -1,7 +1,7 @@
 -- ==============================================================================
 -- Seed: White-Label Multi-Tenant Development & Testing Data
 -- System: Pizzaria Platform
--- Description: Seeds 2 distinct white-label tenants with staff, menu, orders,
+-- Description: Seeds 3 distinct white-label tenants with staff, menu, orders,
 --              status history, and LGPD-compliant audit logs.
 -- ==============================================================================
 
@@ -97,6 +97,23 @@ INSERT INTO public.tenant_settings (
       "friday": {"open": "18:30", "close": "00:00", "isOpen": true},
       "saturday": {"open": "18:30", "close": "00:30", "isOpen": true},
       "sunday": {"open": "18:30", "close": "23:00", "isOpen": true}
+    }'::jsonb
+  ),
+  (
+    '33333333-3333-3333-3333-333333333333',
+    '#D97706', -- Warm Amber Artisanal
+    '#92400E',
+    'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80',
+    6.50,
+    '{
+      "timezone": "America/Sao_Paulo",
+      "monday": {"open": "18:00", "close": "23:59", "isOpen": true},
+      "tuesday": {"open": "18:00", "close": "23:59", "isOpen": true},
+      "wednesday": {"open": "18:00", "close": "23:59", "isOpen": true},
+      "thursday": {"open": "18:00", "close": "23:59", "isOpen": true},
+      "friday": {"open": "18:00", "close": "01:00", "isOpen": true},
+      "saturday": {"open": "18:00", "close": "01:00", "isOpen": true},
+      "sunday": {"open": "18:00", "close": "23:59", "isOpen": true}
     }'::jsonb
   )
 ON CONFLICT (tenant_id) DO UPDATE SET
@@ -329,6 +346,97 @@ INSERT INTO auth.users (
     false,
     now(),
     now()
+  ),
+  -- Tenant 3 Staff & Customers (Pizzaria Teste)
+  (
+    '33333333-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'admin@pizzariateste.com.br',
+    crypt('PizzariaPass123!', gen_salt('bf')),
+    now(),
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}',
+    '{"full_name": "Carlos Mendes", "role": "tenant_admin", "tenant_id": "33333333-3333-3333-3333-333333333333", "phone": "+5511966661111"}',
+    false,
+    now(),
+    now()
+  ),
+  (
+    '33333333-0000-0000-0000-000000000002',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'cozinha@pizzariateste.com.br',
+    crypt('PizzariaPass123!', gen_salt('bf')),
+    now(),
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}',
+    '{"full_name": "Roberto Silva", "role": "kitchen", "tenant_id": "33333333-3333-3333-3333-333333333333"}',
+    false,
+    now(),
+    now()
+  ),
+  (
+    '33333333-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'atendimento@pizzariateste.com.br',
+    crypt('PizzariaPass123!', gen_salt('bf')),
+    now(),
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}',
+    '{"full_name": "Fernanda Lima", "role": "attendant", "tenant_id": "33333333-3333-3333-3333-333333333333"}',
+    false,
+    now(),
+    now()
+  ),
+  (
+    '33333333-0000-0000-0000-000000000004',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'entregador@pizzariateste.com.br',
+    crypt('PizzariaPass123!', gen_salt('bf')),
+    now(),
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}',
+    '{"full_name": "Lucas Oliveira", "role": "courier", "tenant_id": "33333333-3333-3333-3333-333333333333"}',
+    false,
+    now(),
+    now()
+  ),
+  (
+    '33333333-0000-0000-0000-000000000005',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'cliente.teste@gmail.com',
+    crypt('PizzariaPass123!', gen_salt('bf')),
+    now(),
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}',
+    '{"full_name": "Pedro Almeida", "role": "customer", "tenant_id": "33333333-3333-3333-3333-333333333333", "phone": "+5511955554444"}',
+    false,
+    now(),
+    now()
   )
 ON CONFLICT (id) DO NOTHING;
 
@@ -455,6 +563,42 @@ VALUES
     'Mariana Souza',
     encode(digest('+5521988884444'::bytea, 'sha256'), 'hex'),
     'customer'
+  ),
+  -- Tenant 3
+  (
+    '33333333-0000-0000-0000-000000000001',
+    '33333333-3333-3333-3333-333333333333',
+    'Carlos Mendes',
+    encode(digest('+5511966661111'::bytea, 'sha256'), 'hex'),
+    'tenant_admin'
+  ),
+  (
+    '33333333-0000-0000-0000-000000000002',
+    '33333333-3333-3333-3333-333333333333',
+    'Roberto Silva',
+    NULL,
+    'kitchen'
+  ),
+  (
+    '33333333-0000-0000-0000-000000000003',
+    '33333333-3333-3333-3333-333333333333',
+    'Fernanda Lima',
+    NULL,
+    'attendant'
+  ),
+  (
+    '33333333-0000-0000-0000-000000000004',
+    '33333333-3333-3333-3333-333333333333',
+    'Lucas Oliveira',
+    NULL,
+    'courier'
+  ),
+  (
+    '33333333-0000-0000-0000-000000000005',
+    '33333333-3333-3333-3333-333333333333',
+    'Pedro Almeida',
+    encode(digest('+5511955554444'::bytea, 'sha256'), 'hex'),
+    'customer'
   )
 ON CONFLICT (id) DO UPDATE SET
   tenant_id = EXCLUDED.tenant_id,
@@ -477,7 +621,13 @@ VALUES
   ('22222222-ca01-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'Pizzas Clássicas da Casa', 1, true),
   ('22222222-ca02-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 'Pizzas Premium do Chef', 2, true),
   ('22222222-ca03-0000-0000-000000000003', '22222222-2222-2222-2222-222222222222', 'Calzones Recheados', 3, true),
-  ('22222222-ca04-0000-0000-000000000004', '22222222-2222-2222-2222-222222222222', 'Bebidas & Cervejas Especiais', 4, true)
+  ('22222222-ca04-0000-0000-000000000004', '22222222-2222-2222-2222-222222222222', 'Bebidas & Cervejas Especiais', 4, true),
+
+  -- Tenant 3
+  ('33333333-ca01-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'Pizzas Tradicionais', 1, true),
+  ('33333333-ca02-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333', 'Pizzas Especiais', 2, true),
+  ('33333333-ca03-0000-0000-000000000003', '33333333-3333-3333-3333-333333333333', 'Pizzas Doces', 3, true),
+  ('33333333-ca04-0000-0000-000000000004', '33333333-3333-3333-3333-333333333333', 'Bebidas', 4, true)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   sort_order = EXCLUDED.sort_order,
@@ -498,7 +648,13 @@ VALUES
   ('22222222-512e-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'Broto', 4, 1, 35.00, true),
   ('22222222-512e-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 'Média', 6, 2, 49.00, true),
   ('22222222-512e-0000-0000-000000000003', '22222222-2222-2222-2222-222222222222', 'Grande', 8, 3, 62.00, true),
-  ('22222222-512e-0000-0000-000000000004', '22222222-2222-2222-2222-222222222222', 'Gigante', 12, 4, 82.00, true)
+  ('22222222-512e-0000-0000-000000000004', '22222222-2222-2222-2222-222222222222', 'Gigante', 12, 4, 82.00, true),
+
+  -- Tenant 3 Sizes
+  ('33333333-512e-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', 'Broto', 4, 1, 32.00, true),
+  ('33333333-512e-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333', 'Média', 6, 2, 46.00, true),
+  ('33333333-512e-0000-0000-000000000003', '33333333-3333-3333-3333-333333333333', 'Grande', 8, 3, 59.00, true),
+  ('33333333-512e-0000-0000-000000000004', '33333333-3333-3333-3333-333333333333', 'Gigante', 12, 4, 79.00, true)
 ON CONFLICT (id) DO UPDATE SET
   slices = EXCLUDED.slices,
   max_flavors = EXCLUDED.max_flavors,
@@ -612,6 +768,48 @@ VALUES
     'https://images.unsplash.com/photo-1608270191778-999335efd0fb?auto=format&fit=crop&w=600&q=80',
     false,
     true
+  ),
+
+  -- Tenant 3 Products (Pizzaria Teste)
+  (
+    '33333333-b001-0000-0000-000000000001',
+    '33333333-3333-3333-3333-333333333333',
+    '33333333-ca01-0000-0000-000000000001',
+    'Calabresa Artesanal Acebolada',
+    'Molho de tomate da casa, muçarela selecionada, calabresa fatiada e cebola roxa fresca.',
+    'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80',
+    true,
+    true
+  ),
+  (
+    '33333333-b001-0000-0000-000000000002',
+    '33333333-3333-3333-3333-333333333333',
+    '33333333-ca01-0000-0000-000000000001',
+    'Marguerita Clássica',
+    'Molho de tomate artesanal, muçarela derretida, rodelas de tomate e manjericão fresco.',
+    'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80',
+    true,
+    true
+  ),
+  (
+    '33333333-b001-0000-0000-000000000003',
+    '33333333-3333-3333-3333-333333333333',
+    '33333333-ca02-0000-0000-000000000002',
+    'Portuguesa Completa',
+    'Presunto magro, muçarela, ovos cozidos, cebola, ervilhas frescas e azeitonas pretas.',
+    'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80',
+    true,
+    true
+  ),
+  (
+    '33333333-b001-0000-0000-000000000004',
+    '33333333-3333-3333-3333-333333333333',
+    '33333333-ca04-0000-0000-000000000004',
+    'Guaraná Antarctica 2L',
+    'Refrigerante Guaraná Antarctica garrafa 2 litros bem gelado.',
+    'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=600&q=80',
+    false,
+    true
   )
 ON CONFLICT (id) DO UPDATE SET
   category_id = EXCLUDED.category_id,
@@ -635,7 +833,12 @@ VALUES
   -- Tenant 2 Flavors
   ('22222222-f1a0-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '22222222-b001-0000-0000-000000000001', 0.00, true),
   ('22222222-f1a0-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', '22222222-b001-0000-0000-000000000002', 4.00, true),
-  ('22222222-f1a0-0000-0000-000000000003', '22222222-2222-2222-2222-222222222222', '22222222-b001-0000-0000-000000000003', 12.00, true)
+  ('22222222-f1a0-0000-0000-000000000003', '22222222-2222-2222-2222-222222222222', '22222222-b001-0000-0000-000000000003', 12.00, true),
+
+  -- Tenant 3 Flavors
+  ('33333333-f1a0-0000-0000-000000000001', '33333333-3333-3333-3333-333333333333', '33333333-b001-0000-0000-000000000001', 0.00, true),
+  ('33333333-f1a0-0000-0000-000000000002', '33333333-3333-3333-3333-333333333333', '33333333-b001-0000-0000-000000000002', 0.00, true),
+  ('33333333-f1a0-0000-0000-000000000003', '33333333-3333-3333-3333-333333333333', '33333333-b001-0000-0000-000000000003', 5.00, true)
 ON CONFLICT (id) DO UPDATE SET
   additional_price = EXCLUDED.additional_price,
   active = EXCLUDED.active;

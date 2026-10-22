@@ -36,15 +36,18 @@ export function createMiddlewareClient(
       },
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        const previousHeaders = new Headers(response.headers);
         response = NextResponse.next({
           request: {
             headers: request.headers,
           },
         });
+        previousHeaders.forEach((val, key) => {
+          response.headers.set(key, val);
+        });
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, {
             ...options,
-            httpOnly: true,
             sameSite: 'lax',
             secure: process.env.NODE_ENV === 'production',
             path: '/',

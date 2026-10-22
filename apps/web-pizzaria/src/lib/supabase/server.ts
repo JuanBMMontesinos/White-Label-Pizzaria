@@ -24,7 +24,6 @@ export async function createClient() {
           cookiesToSet.forEach(({ name, value, options }) => {
             cookieStore.set(name, value, {
               ...options,
-              httpOnly: true,
               sameSite: 'lax',
               secure: process.env.NODE_ENV === 'production',
               path: '/',

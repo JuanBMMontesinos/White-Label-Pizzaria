@@ -13,20 +13,12 @@ import {
   type PdvOrderItem,
   type PdvOrderPayload,
 } from '../../../lib/pdv-service';
-import { DEFAULT_TENANT_ID, KNOWN_TENANTS } from '../../../lib/kds-service';
 import { PdvThermalReceipt, type PdvReceiptData } from '../../../components/pdv/PdvThermalReceipt';
+import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
 
 export default function PdvBalcaoPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
-      }
-    }
-    return DEFAULT_TENANT_ID;
-  });
+  const { tenant } = useTenantSession();
+  const tenantId = tenant.id;
 
   // Catalog state
   const [products, setProducts] = useState<PdvProductItem[]>([]);
@@ -317,8 +309,7 @@ export default function PdvBalcaoPage() {
     if (cartItems.length === 0) return;
 
     setIsSubmittingOrder(true);
-    const tenantObj = KNOWN_TENANTS.find((t) => t.id === tenantId);
-    const tenantName = tenantObj ? tenantObj.name : 'Pizzaria Napoletana';
+    const tenantName = tenant.name;
 
     const payload: PdvOrderPayload = {
       tenantId,
@@ -417,7 +408,7 @@ export default function PdvBalcaoPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
       {/* Top Operational Navigation */}
-      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+      <OperationalNav currentTenantId={tenantId} />
 
       {/* Main PDV Workspace */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-hidden">

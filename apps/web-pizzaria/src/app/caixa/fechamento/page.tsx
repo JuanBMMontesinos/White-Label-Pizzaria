@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { OperationalNav } from '../../../components/OperationalNav';
 import {
   fetchDailyCashSummary,
@@ -8,19 +8,11 @@ import {
   finalizeShiftClosing,
   type DailyCashSummary,
 } from '../../../lib/cash-service';
-import { DEFAULT_TENANT_ID, KNOWN_TENANTS } from '../../../lib/kds-service';
+import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
 
 export default function FechamentoCaixaPage() {
-  const [tenantId, setTenantId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return localStorage.getItem('kds_selected_tenant_id') || DEFAULT_TENANT_ID;
-      } catch {
-        return DEFAULT_TENANT_ID;
-      }
-    }
-    return DEFAULT_TENANT_ID;
-  });
+  const { tenant, user } = useTenantSession();
+  const tenantId = tenant.id;
 
   const [summary, setSummary] = useState<DailyCashSummary | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -32,7 +24,15 @@ export default function FechamentoCaixaPage() {
   const [movementType, setMovementType] = useState<'sangria' | 'suprimento'>('sangria');
   const [movementAmount, setMovementAmount] = useState<string>('');
   const [movementReason, setMovementReason] = useState<string>('');
-  const [movementOperator, setMovementOperator] = useState<string>('Santino Corleone');
+  const [movementOperator, setMovementOperator] = useState<string>(
+    user?.fullName || 'Operador de Caixa',
+  );
+
+  useEffect(() => {
+    if (user?.fullName) {
+      setMovementOperator(user.fullName);
+    }
+  }, [user?.fullName]);
 
   // Closed shift notification
   const [shiftClosedResult, setShiftClosedResult] = useState<{
@@ -123,14 +123,12 @@ export default function FechamentoCaixaPage() {
     }
   };
 
-  const currentTenantObj = useMemo(() => {
-    return KNOWN_TENANTS.find((t) => t.id === tenantId) || KNOWN_TENANTS[0];
-  }, [tenantId]);
+  const currentTenantObj = tenant;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
       {/* Top Operational Navigation */}
-      <OperationalNav currentTenantId={tenantId} onSelectTenant={setTenantId} />
+      <OperationalNav currentTenantId={tenantId} />
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
