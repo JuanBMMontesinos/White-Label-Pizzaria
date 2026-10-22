@@ -95,13 +95,15 @@ Para cozinhas de alta demanda, a interface foi otimizada para operação rápida
 
 ### 4.1 Isolamento Multi-Tenant por Subdomínio e Controle de Acesso (RBAC)
 
-Cada pizzaria opera em seu próprio subdomínio isolado na porta `3001` (sem seletor global de outras pizzarias):
+Cada pizzaria opera em seu próprio subdomínio isolado (sem seletor global de outras pizzarias), tanto em ambiente local (`*.localhost:3001`) quanto em produção na Vercel (`*-gestao.vercel.app` / `*-admin.vercel.app`):
 
-- `http://pizzaria-teste-online.localhost:3001/` (`Pizzaria Teste`)
-- `http://forneria-napoletana.localhost:3001/` (`Forneria Napoletana Artesanal LTDA`)
-- `http://don-corleone-pizzaria.localhost:3001/` (`Don Corleone Pizzaria Gourmet ME`)
+| Estabelecimento                        | URL Local (`:3001`)                            | URL Produção (Vercel)                              | Slug Resolvido (`normalizeOperationalSlug`) |
+| :------------------------------------- | :--------------------------------------------- | :------------------------------------------------- | :------------------------------------------ |
+| **Pizzaria Teste**                     | `http://pizzaria-teste-online.localhost:3001/` | `https://pizzaria-teste-online-gestao.vercel.app/` | `pizzaria-teste-online`                     |
+| **Forneria Napoletana Artesanal LTDA** | `http://forneria-napoletana.localhost:3001/`   | `https://forneria-napoletana-gestao.vercel.app/`   | `forneria-napoletana`                       |
+| **Don Corleone Pizzaria Gourmet ME**   | `http://don-corleone-pizzaria.localhost:3001/` | `https://don-corleone-pizzaria-gestao.vercel.app/` | `don-corleone-pizzaria`                     |
 
-O middleware e os componentes operacionais validam que `profile.tenant_id` corresponde ao subdomínio ativo e restringem as telas por cargo (`role`):
+O middleware ([middleware.ts](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/middleware.ts)), o resolvedor de permissões ([rbac.ts](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/rbac.ts)) e os componentes operacionais validam que `profile.tenant_id` corresponde ao subdomínio ativo e restringem as telas e ações por cargo (`role`):
 
 - **`tenant_admin` (Gestor / Admin):** Acesso completo a Painel (`/`), KDS (`/kds`), PDV & Fechamento de Caixa (`/caixa/*`), Cardápio e Importador IA (`/cardapio/*`), Estoque IA (`/estoque`) e Precificação Dinâmica (`/precificacao`).
 - **`attendant` (Atendimento / Caixa):** Acesso ao Painel (`/`), PDV Balcão (`/caixa/pdv`), Fechamento de Caixa (`/caixa/fechamento`), KDS (`/kds`) e Pausa/Consulta de Cardápio (`/cardapio`, `/cardapio/disponibilidade`).

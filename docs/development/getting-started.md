@@ -163,7 +163,9 @@ O comando `npx supabase db reset` executa em ordem cronológica:
 6. `packages/database/supabase/migrations/00006_user_devices_and_push_notifications.sql`: Cria as tabelas `user_devices` (tokens FCM/APNs) e `notification_logs` (auditoria de push).
 7. `packages/database/supabase/migrations/00007_inventory_and_stock_prediction.sql`: Cria as tabelas `inventory_items` e `stock_prediction_reports` para a esteira preditiva WMA.
 8. `packages/database/supabase/migrations/00008_dynamic_pricing_and_peak_management.sql`: Adiciona coluna `products.min_cost_price` e cria tabelas `dynamic_pricing_configs` e `dynamic_pricing_events`.
-9. `packages/database/supabase/seed.sql`: Popula dados realistas de 3 pizzarias ("Bella Napoli", "Fornalha Mineira" e "Don Corleone"), categorias, produtos, pizzas, insumos e contas de teste.
+9. `packages/database/supabase/migrations/00009_tenant_customers_and_oauth_fix.sql`: Cria a tabela `public.tenant_customers` com isolamento por `tenant_id` para clientes OAuth/PKCE.
+10. `packages/database/supabase/migrations/00010_operational_rbac_and_teste_seed.sql`: Atualiza políticas RLS operacionais (`kitchen`, `courier`, `attendant`) em `orders`, `order_items`, `products`, `pizza_sizes` e `pizza_flavors` e provisiona os usuários e catálogo da **Pizzaria Teste**.
+11. `packages/database/supabase/seed.sql`: Popula dados realistas das 3 pizzarias ("Forneria Napoletana Artesanal LTDA", "Don Corleone Pizzaria Gourmet ME" e "Pizzaria Teste"), categorias, tamanhos, sabores, produtos, insumos e contas operacionais/clientes.
 
 ---
 
@@ -198,6 +200,25 @@ npx supabase db push
 # 4. Validar as regras de RLS e integridade de schema na nuvem
 npx supabase db lint
 ```
+
+### 4.5 Publicação Multi-Tenant na Vercel (`web-client` e `web-pizzaria`)
+
+As duas aplicações front-end multi-tenant são publicadas em projetos separados na Vercel a partir do mesmo repositório Git:
+
+| Pizzaria                               | Vitrine de Clientes (`apps/web-client`)     | Portal Operacional (`apps/web-pizzaria`)           |
+| :------------------------------------- | :------------------------------------------ | :------------------------------------------------- |
+| **Pizzaria Teste**                     | `https://pizzaria-teste-online.vercel.app/` | `https://pizzaria-teste-online-gestao.vercel.app/` |
+| **Forneria Napoletana Artesanal LTDA** | `https://forneria-napoletana.vercel.app/`   | `https://forneria-napoletana-gestao.vercel.app/`   |
+| **Don Corleone Pizzaria Gourmet ME**   | `https://don-corleone-pizzaria.vercel.app/` | `https://don-corleone-pizzaria-gestao.vercel.app/` |
+
+**Configuração do projeto `web-pizzaria` na Vercel:**
+
+1. **Root Directory:** `apps/web-pizzaria`
+2. **Build Command:** `cd ../.. && pnpm turbo run build --filter=@pizzaria/web-pizzaria`
+3. **Install Command:** `pnpm install --frozen-lockfile`
+4. **Variáveis de Ambiente:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `GEMINI_API_KEY`.
+5. **Domínios (`Settings > Domains`):** Adicionar `pizzaria-teste-online-gestao.vercel.app`, `forneria-napoletana-gestao.vercel.app` e `don-corleone-pizzaria-gestao.vercel.app` (a função `normalizeOperationalSlug` em `apps/web-pizzaria/src/lib/rbac.ts` reconhece automaticamente sufixos como `-gestao`, `-admin`, `-painel` e `-kds`).
+6. **Supabase Auth (`Authentication > URL Configuration > Redirect URLs`):** Incluir `https://pizzaria-teste-online-gestao.vercel.app/**`, `https://forneria-napoletana-gestao.vercel.app/**` e `https://don-corleone-pizzaria-gestao.vercel.app/**`.
 
 ---
 

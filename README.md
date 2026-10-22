@@ -83,7 +83,7 @@ graph TD
 ├── packages/
 │   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque e self-healing
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
-│   ├── database/                  # Cliente Supabase, 9 migrações SQL e políticas RLS
+│   ├── database/                  # Cliente Supabase, 10 migrações SQL e políticas RLS
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── tests/
@@ -184,14 +184,14 @@ pnpm dev
 Aplicações disponíveis:
 
 - **Backend API (REST Fastify v4 & WebSockets):** [http://localhost:3333](http://localhost:3333)
-- **Web Client (Portais de Clientes por Pizzaria — Porta 3000):**
-  - [Pizzaria Teste | Pedidos Online](http://pizzaria-teste-online.localhost:3000/)
-  - [Forneria Napoletana Artesanal LTDA | Pedidos Online](http://forneria-napoletana.localhost:3000/)
-  - [Don Corleone Pizzaria Gourmet ME | Pedidos Online](http://don-corleone-pizzaria.localhost:3000/)
-- **Web Pizzaria (Portais Operacionais Isolados por Pizzaria — Porta 3001):**
-  - [Pizzaria Teste | Gestão de Cozinha & Pedidos](http://pizzaria-teste-online.localhost:3001/)
-  - [Forneria Napoletana Artesanal LTDA | Gestão de Cozinha & Pedidos](http://forneria-napoletana.localhost:3001/)
-  - [Don Corleone Pizzaria Gourmet ME | Gestão de Cozinha & Pedidos](http://don-corleone-pizzaria.localhost:3001/)
+- **Web Client (Portais de Clientes por Pizzaria — Porta 3000 / Vercel):**
+  - Local: [http://pizzaria-teste-online.localhost:3000/](http://pizzaria-teste-online.localhost:3000/) | Produção: [https://pizzaria-teste-online.vercel.app/](https://pizzaria-teste-online.vercel.app/)
+  - Local: [http://forneria-napoletana.localhost:3000/](http://forneria-napoletana.localhost:3000/) | Produção: [https://forneria-napoletana.vercel.app/](https://forneria-napoletana.vercel.app/)
+  - Local: [http://don-corleone-pizzaria.localhost:3000/](http://don-corleone-pizzaria.localhost:3000/) | Produção: [https://don-corleone-pizzaria.vercel.app/](https://don-corleone-pizzaria.vercel.app/)
+- **Web Pizzaria (Portais Operacionais Isolados por Pizzaria — Porta 3001 / Vercel):**
+  - Local: [http://pizzaria-teste-online.localhost:3001/](http://pizzaria-teste-online.localhost:3001/) | Produção: [https://pizzaria-teste-online-gestao.vercel.app/](https://pizzaria-teste-online-gestao.vercel.app/)
+  - Local: [http://forneria-napoletana.localhost:3001/](http://forneria-napoletana.localhost:3001/) | Produção: [https://forneria-napoletana-gestao.vercel.app/](https://forneria-napoletana-gestao.vercel.app/)
+  - Local: [http://don-corleone-pizzaria.localhost:3001/](http://don-corleone-pizzaria.localhost:3001/) | Produção: [https://don-corleone-pizzaria-gestao.vercel.app/](https://don-corleone-pizzaria-gestao.vercel.app/)
 - **Backoffice Admin (Superadmin & Franquias):** [http://localhost:3002](http://localhost:3002)
 - **Mailpit Web UI (E-mails locais):** [http://localhost:8025](http://localhost:8025)
 - **Supabase Studio (Banco, Auth & RLS):** [http://localhost:54323](http://localhost:54323)

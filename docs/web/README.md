@@ -52,17 +52,40 @@ A documentação desta fase foi dividida em guias especializados para atender di
 
 ---
 
-## 🚀 3. Matriz de Aplicações e Portas de Execução
+## 🚀 3. Matriz de Aplicações, Subdomínios Locais e Produção (Vercel)
 
-| Aplicação              | Diretório               | Portas / Subdomínios Locais                                                                                                                   | Usuário Alvo                              | Tecnologias Principais                         |
-| :--------------------- | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- | :--------------------------------------------- |
-| **`web-client`**       | `apps/web-client`       | `http://pizzaria-teste-online.localhost:3000`<br>`http://forneria-napoletana.localhost:3000`<br>`http://don-corleone-pizzaria.localhost:3000` | Consumidor Final                          | Next.js 15, Zustand, Supabase Realtime, QRCode |
-| **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://pizzaria-teste-online.localhost:3001`<br>`http://forneria-napoletana.localhost:3001`<br>`http://don-corleone-pizzaria.localhost:3001` | Gestor, Atendimento, Cozinha e Entregador | Next.js 15, RBAC Multi-Tenant, Web Audio API   |
-| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002`                                                                                                                       | Dono do SaaS (`superadmin`)               | Next.js 15, Recharts, Supabase Auth/RLS        |
+| Aplicação              | Diretório               | Subdomínios Locais (Desenvolvimento)                                                                                                          | Domínios em Produção (Vercel)                                                                                                                             | Usuário Alvo                              | Tecnologias Principais                         |
+| :--------------------- | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- | :--------------------------------------------- |
+| **`web-client`**       | `apps/web-client`       | `http://pizzaria-teste-online.localhost:3000`<br>`http://forneria-napoletana.localhost:3000`<br>`http://don-corleone-pizzaria.localhost:3000` | `https://pizzaria-teste-online.vercel.app`<br>`https://forneria-napoletana.vercel.app`<br>`https://don-corleone-pizzaria.vercel.app`                      | Consumidor Final                          | Next.js 15, Zustand, Supabase Realtime, QRCode |
+| **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://pizzaria-teste-online.localhost:3001`<br>`http://forneria-napoletana.localhost:3001`<br>`http://don-corleone-pizzaria.localhost:3001` | `https://pizzaria-teste-online-gestao.vercel.app`<br>`https://forneria-napoletana-gestao.vercel.app`<br>`https://don-corleone-pizzaria-gestao.vercel.app` | Gestor, Atendimento, Cozinha e Entregador | Next.js 15, RBAC Multi-Tenant, Web Audio API   |
+| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002`                                                                                                                       | —                                                                                                                                                         | Dono do SaaS (`superadmin`)               | Next.js 15, Recharts, Supabase Auth/RLS        |
 
 ---
 
-## ⚡ 4. Comandos Rápidos de Execução
+## 🌐 4. Publicação Multi-Tenant do `web-pizzaria` na Vercel
+
+Como os subdomínios base (`pizzaria-teste-online.vercel.app`, `forneria-napoletana.vercel.app`, `don-corleone-pizzaria.vercel.app`) já estão atribuídos ao projeto `web-client` na Vercel, o projeto `web-pizzaria` utiliza subdomínios com sufixo operacional (`-gestao.vercel.app`, `-admin.vercel.app` ou `-painel.vercel.app`). A função [`normalizeOperationalSlug`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/rbac.ts) remove automaticamente o sufixo e resolve o tenant correspondente no Supabase.
+
+### Configuração do Projeto na Vercel (`apps/web-pizzaria`)
+
+- **Framework Preset:** `Next.js`
+- **Root Directory:** `apps/web-pizzaria`
+- **Build Command:** `cd ../.. && pnpm turbo run build --filter=@pizzaria/web-pizzaria`
+- **Install Command:** `pnpm install --frozen-lockfile`
+- **Output Directory:** `.next`
+- **Variáveis de Ambiente:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `GEMINI_API_KEY`.
+- **Domínios (`Settings > Domains`):**
+  - `pizzaria-teste-online-gestao.vercel.app`
+  - `forneria-napoletana-gestao.vercel.app`
+  - `don-corleone-pizzaria-gestao.vercel.app`
+- **Supabase Auth (`Authentication > URL Configuration > Redirect URLs`):**
+  - `https://pizzaria-teste-online-gestao.vercel.app/**`
+  - `https://forneria-napoletana-gestao.vercel.app/**`
+  - `https://don-corleone-pizzaria-gestao.vercel.app/**`
+
+---
+
+## ⚡ 5. Comandos Rápidos de Execução
 
 ```bash
 # Executar todas as aplicações em paralelo (Turborepo)

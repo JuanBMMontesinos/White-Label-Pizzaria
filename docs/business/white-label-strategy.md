@@ -141,11 +141,13 @@ A plataforma suporta dois modelos de endereçamento para as pizzarias contratant
 
 #### Ambientes Oficiais de Produção Multi-Tenant (Vercel + Supabase):
 
-| Pizzaria (Razão Social / Nome Fantasia) | URL de Produção (Vercel)                    | Slug Oficial (`public.tenants.slug`) | `tenant_id` (`UUID`)                   |
-| :-------------------------------------- | :------------------------------------------ | :----------------------------------- | :------------------------------------- |
-| **Pizzaria Teste \| Pedidos Online**    | `https://pizzaria-teste-online.vercel.app/` | `pizzaria-teste-online`              | `33333333-3333-3333-3333-333333333333` |
-| **Forneria Napoletana Artesanal LTDA**  | `https://forneria-napoletana.vercel.app/`   | `forneria-napoletana`                | `11111111-1111-1111-1111-111111111111` |
-| **Don Corleone Pizzaria Gourmet ME**    | `https://don-corleone-pizzaria.vercel.app/` | `don-corleone-pizzaria`              | `22222222-2222-2222-2222-222222222222` |
+| Pizzaria (Razão Social / Nome Fantasia) | Vitrine do Cliente (`web-client` na Vercel) | Portal Operacional (`web-pizzaria` na Vercel)      | Slug Oficial (`public.tenants.slug`) | `tenant_id` (`UUID`)                   |
+| :-------------------------------------- | :------------------------------------------ | :------------------------------------------------- | :----------------------------------- | :------------------------------------- |
+| **Pizzaria Teste**                      | `https://pizzaria-teste-online.vercel.app/` | `https://pizzaria-teste-online-gestao.vercel.app/` | `pizzaria-teste-online`              | `33333333-3333-3333-3333-333333333333` |
+| **Forneria Napoletana Artesanal LTDA**  | `https://forneria-napoletana.vercel.app/`   | `https://forneria-napoletana-gestao.vercel.app/`   | `forneria-napoletana`                | `11111111-1111-1111-1111-111111111111` |
+| **Don Corleone Pizzaria Gourmet ME**    | `https://don-corleone-pizzaria.vercel.app/` | `https://don-corleone-pizzaria-gestao.vercel.app/` | `don-corleone-pizzaria`              | `22222222-2222-2222-2222-222222222222` |
+
+> **Resolução de Subdomínios Operacionais na Vercel (`normalizeOperationalSlug`)**: Como cada subdomínio gratuito `.vercel.app` é vinculado a um único projeto na Vercel, o projeto `web-pizzaria` utiliza sufixos operacionais (`-gestao`, `-admin`, `-painel`, `-kds` ou `-portal`). O módulo [rbac.ts](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/rbac.ts) normaliza automaticamente esses sufixos/prefixos para o slug canônico da pizzaria no Supabase (`pizzaria-teste-online`, `forneria-napoletana`, `don-corleone-pizzaria`) e gera links dinâmicos via `buildPortalTenantUrl`.
 
 ### 4.2 Integração com Cloudflare for SaaS (SSL/TLS Automatizado)
 

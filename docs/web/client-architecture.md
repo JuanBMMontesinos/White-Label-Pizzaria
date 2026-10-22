@@ -107,11 +107,11 @@ Ordem de precedência na resolução:
 
 A plataforma implementa segregação estrita de armazenamento de credenciais de autenticação entre os diferentes portais do monorepo, impedindo que a sessão de um colaborador autenticado no painel administrativo (`backoffice-admin`) ou de operações de cozinha/caixa (`web-pizzaria`) seja herdada na vitrine do consumidor (`web-client`):
 
-| Aplicação                   | Cookie & Chave de Storage | Finalidade                                                      |
-| :-------------------------- | :------------------------ | :-------------------------------------------------------------- |
-| **`apps/web-client`**       | `sb-customer-auth-token`  | Sessões de clientes e autoatendimento na vitrine (OAuth/PKCE)   |
-| **`apps/web-pizzaria`**     | `sb-tenant-auth-token`    | Sessões operacionais de caixas, gerentes e pizzaiolos (KDS/PDV) |
-| **`apps/backoffice-admin`** | `sb-admin-auth-token`     | Sessões privilegiadas de superadministradores do SaaS           |
+| Aplicação                   | Cookie & Chave de Storage | Finalidade                                                       |
+| :-------------------------- | :------------------------ | :--------------------------------------------------------------- |
+| **`apps/web-client`**       | `sb-customer-auth-token`  | Sessões de clientes e autoatendimento na vitrine (OAuth/PKCE)    |
+| **`apps/web-pizzaria`**     | `sb-pizzaria-auth-token`  | Sessões operacionais de gestores, atendentes, cozinha e motoboys |
+| **`apps/backoffice-admin`** | `sb-admin-auth-token`     | Sessões privilegiadas de superadministradores do SaaS            |
 
 No `apps/web-client`, os adaptadores SSR ([server.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/supabase/server.ts) e [middleware.ts](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/supabase/middleware.ts)) preservam as opções de cookie nativas do `@supabase/ssr` (sem forçar `httpOnly: true` sobre `sb-customer-auth-token`), permitindo que o `createBrowserClient` no cliente hidrate imediatamente a sessão após o `exchangeCodeForSession` do fluxo Google OAuth 2.0 PKCE.
 
