@@ -52,12 +52,19 @@ flowchart TD
 
 ---
 
-## 🎨 3. Geração de Fotos Gastronômicas com IA (Google GenAI)
+## 🎨 3. Gestão de Imagens: Upload Próprio, Drag & Drop e Geração com IA
 
-Ao cadastrar ou editar um produto, o gestor conta com o botão **"✨ Gerar Foto com IA"**:
+Ao cadastrar ou editar um produto no [ProductFormModal](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx), o gestor pode escolher livremente como deseja incluir a foto do prato:
 
-- **Rota de API**: `POST /api/v1/ai/generate-product-image`
-- **Engine**: `@pizzaria/ai-engine` utilizando o modelo `imagen-3.0-generate-002` da Google GenAI SDK.
+1. **📁 Upload do Dispositivo (Computador ou Celular)**:
+   - Clique em **"Fazer Upload"** para selecionar qualquer imagem salva em seu computador, tablet ou smartphone (galeria/câmera).
+   - Suporta **arrastar e soltar (Drag & Drop)** diretamente sobre a área pontilhada do formulário.
+   - Formatos suportados: PNG, JPG, JPEG, WEBP e AVIF (com limite seguro de até 5MB).
+   - A imagem é processada instantaneamente pelo navegador e exibida em preview de alta resolução com botões para "Trocar arquivo" ou "Remover foto".
+
+2. **✨ Geração de Foto com Inteligência Artificial**:
+   - Botão **"✨ Gerar com IA"** que aciona o modelo `imagen-3.0-generate-002` da Google GenAI SDK.
+
 - **Engenharia de Prompt Gastronômico**:
   - O prompt combina automaticamente o **nome do produto**, **categoria**, **ingredientes/descrição** e diretrizes de fotografia culinária:
     > _"Professional food menu photograph of [Nome], Category: [Categoria], with ingredients: [Descrição], gourmet restaurant food presentation, 45-degree angle shot, shallow depth of field, warm cozy artisanal ambient lighting, vibrant natural food colors, 4k ultra-detailed, appetizing culinary magazine style."_

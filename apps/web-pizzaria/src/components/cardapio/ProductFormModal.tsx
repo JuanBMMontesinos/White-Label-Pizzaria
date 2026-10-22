@@ -40,6 +40,7 @@ export function ProductFormModal({
   const [active, setActive] = useState(true);
 
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -112,6 +113,58 @@ export function ProductFormModal({
       );
     } finally {
       setIsGeneratingAi(false);
+    }
+  };
+
+  const processSelectedFile = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage('Por favor, selecione um arquivo de imagem válido (PNG, JPG, WEBP, AVIF).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage('A imagem deve ter no máximo 5MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      if (dataUrl) {
+        setImageUrl(dataUrl);
+        setAiNotice(`📁 Foto "${file.name}" carregada do seu dispositivo com sucesso!`);
+        setErrorMessage(null);
+      }
+    };
+    reader.onerror = () => {
+      setErrorMessage('Falha ao processar o arquivo de imagem.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      processSelectedFile(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processSelectedFile(file);
     }
   };
 
@@ -308,9 +361,9 @@ export function ProductFormModal({
             />
           </div>
 
-          {/* Seção de Imagem com Gerador de IA */}
+          {/* Seção de Imagem com Upload do Dispositivo, Drag & Drop e Gerador de IA */}
           <div className="space-y-3 pt-2 border-t border-slate-800">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <label className="text-xs font-extrabold text-white flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-base text-orange-400">
@@ -319,30 +372,47 @@ export function ProductFormModal({
                   Imagem do Produto
                 </label>
                 <p className="text-[11px] text-slate-400">
-                  Insira uma URL ou gere uma foto culinária profissional usando IA com 1 clique.
+                  Faça upload do seu dispositivo, arraste um arquivo ou gere com IA.
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={isGeneratingAi}
-                onClick={handleGenerateAiImage}
-                className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 text-slate-950 font-black px-4 py-2 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all cursor-pointer"
-              >
-                {isGeneratingAi ? (
-                  <>
-                    <span className="material-symbols-outlined text-base animate-spin">
-                      progress_activity
-                    </span>
-                    Gerando com IA...
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-base">auto_awesome</span>
-                    Gerar Foto com IA
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                {/* Botão de Upload do Dispositivo */}
+                <label className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer border border-slate-700 shadow-sm">
+                  <span className="material-symbols-outlined text-base text-amber-400">
+                    upload_file
+                  </span>
+                  <span>Fazer Upload</span>
+                  <input
+                    type="file"
+                    accept="image/png, image/jpeg, image/webp, image/avif"
+                    onChange={handleFileInputChange}
+                    className="hidden"
+                  />
+                </label>
+
+                {/* Botão de Geração com IA */}
+                <button
+                  type="button"
+                  disabled={isGeneratingAi}
+                  onClick={handleGenerateAiImage}
+                  className="flex items-center gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 text-slate-950 font-black px-3.5 py-2 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all cursor-pointer"
+                >
+                  {isGeneratingAi ? (
+                    <>
+                      <span className="material-symbols-outlined text-base animate-spin">
+                        progress_activity
+                      </span>
+                      <span>Gerando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-base">auto_awesome</span>
+                      <span>Gerar com IA</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {aiNotice && (
@@ -352,27 +422,93 @@ export function ProductFormModal({
               </div>
             )}
 
-            <div className="flex gap-4 items-center">
+            {/* Drag & Drop Zone and Preview */}
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`relative rounded-2xl border-2 border-dashed p-4 transition-all flex flex-col sm:flex-row items-center gap-4 ${
+                isDragging
+                  ? 'border-orange-500 bg-orange-500/10'
+                  : imageUrl
+                    ? 'border-slate-800 bg-slate-950/80'
+                    : 'border-slate-800 bg-slate-950/40 hover:border-slate-700'
+              }`}
+            >
+              {imageUrl ? (
+                <>
+                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-slate-700 bg-slate-900 shrink-0 shadow-md">
+                    <img
+                      src={imageUrl}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  </div>
+                  <div className="flex-1 space-y-2 text-center sm:text-left">
+                    <span className="text-xs font-bold text-emerald-400 flex items-center justify-center sm:justify-start gap-1">
+                      <span className="material-symbols-outlined text-sm">verified</span>
+                      Foto pronta para salvar
+                    </span>
+                    <p className="text-[11px] text-slate-400">
+                      Você pode trocar a foto a qualquer momento escolhendo outro arquivo, gerando
+                      por IA ou colando uma URL.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                      <label className="text-[11px] font-bold text-orange-400 hover:text-orange-300 cursor-pointer underline underline-offset-2">
+                        Trocar arquivo
+                        <input
+                          type="file"
+                          accept="image/png, image/jpeg, image/webp, image/avif"
+                          onChange={handleFileInputChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <span className="text-slate-600">•</span>
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="text-[11px] font-bold text-rose-400 hover:text-rose-300 underline underline-offset-2"
+                      >
+                        Remover foto
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="w-full py-4 flex flex-col items-center justify-center text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400">
+                    <span className="material-symbols-outlined text-2xl text-orange-400">
+                      cloud_upload
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-white">
+                      Arraste e solte uma imagem do seu prato aqui
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      ou clique no botão <strong>Fazer Upload</strong> acima (PNG, JPG, WEBP até
+                      5MB)
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* URL Input (Alternative Option) */}
+            <div className="pt-1">
+              <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
+                Ou cole uma URL externa da imagem
+              </label>
               <input
                 type="url"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 placeholder="https://images.unsplash.com/photo-..."
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-xs font-mono transition-all"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-xs font-mono transition-all"
               />
-
-              {imageUrl && (
-                <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
-                  <img
-                    src={imageUrl}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                </div>
-              )}
             </div>
           </div>
 
