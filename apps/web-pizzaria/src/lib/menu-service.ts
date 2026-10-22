@@ -8,14 +8,49 @@ export interface StockMenuItem {
   id: string;
   type: StockItemType;
   name: string;
-  category: 'pizzas_salgadas' | 'pizzas_doces' | 'bebidas' | 'tamanhos' | 'ingredientes';
+  category: 'pizzas_salgadas' | 'pizzas_doces' | 'bebidas' | 'tamanhos' | 'ingredientes' | string;
   categoryLabel: string;
+  categoryId?: string;
   price?: number;
   description?: string;
   imageUrl?: string;
   active: boolean;
   pausedReason?: string;
   updatedAt?: string;
+  createdAt?: string;
+  isPizza?: boolean;
+  salesCount?: number;
+  canDelete?: boolean;
+}
+
+export interface MenuCategory {
+  id: string;
+  name: string;
+  sortOrder?: number;
+  active?: boolean;
+  productCount?: number;
+}
+
+export interface CreateProductPayload {
+  name: string;
+  categoryId?: string;
+  categoryName?: string;
+  description?: string;
+  imageUrl?: string;
+  basePrice: number;
+  isPizza: boolean;
+  active?: boolean;
+}
+
+export interface UpdateProductPayload {
+  name?: string;
+  categoryId?: string;
+  categoryName?: string;
+  description?: string;
+  imageUrl?: string;
+  basePrice?: number;
+  isPizza?: boolean;
+  active?: boolean;
 }
 
 export const INITIAL_STOCK_ITEMS: Record<string, StockMenuItem[]> = {
@@ -203,15 +238,41 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
   const supabase = createClient();
 
   try {
-    const { data: dbProducts } = await supabase
-      .from('products')
-      .select('id, name, description, image_url, is_pizza, active, base_price')
-      .eq('tenant_id', tenantId);
+    const [productsRes, categoriesRes, sizesRes, salesRes] = await Promise.all([
+      supabase
+        .from('products')
+        .select(
+          'id, name, description, image_url, is_pizza, active, base_price, category_id, created_at, updated_at',
+        )
+        .eq('tenant_id', tenantId),
+      supabase.from('categories').select('id, name').eq('tenant_id', tenantId),
+      supabase
+        .from('pizza_sizes')
+        .select('id, name, slices, base_price, active')
+        .eq('tenant_id', tenantId),
+      supabase.from('order_items').select('product_id').eq('tenant_id', tenantId),
+    ]);
 
-    const { data: dbSizes } = await supabase
-      .from('pizza_sizes')
-      .select('id, name, slices, base_price, active')
-      .eq('tenant_id', tenantId);
+    const dbProducts = productsRes.data;
+    const dbCategories = categoriesRes.data;
+    const dbSizes = sizesRes.data;
+    const dbSales = salesRes.data;
+
+    // Map categories by ID
+    const catMap = new Map<string, string>();
+    if (dbCategories) {
+      dbCategories.forEach((c) => catMap.set(c.id, c.name));
+    }
+
+    // Map sales count per product_id
+    const salesCountMap = new Map<string, number>();
+    if (dbSales) {
+      dbSales.forEach((s) => {
+        if (s.product_id) {
+          salesCountMap.set(s.product_id, (salesCountMap.get(s.product_id) || 0) + 1);
+        }
+      });
+    }
 
     if (dbProducts && dbProducts.length > 0) {
       // Merge live database active flags with local metadata strictly for this tenant
@@ -222,18 +283,31 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
 
       dbProducts.forEach((p) => {
         const existing = existingMap.get(p.id);
+        const dynamicCatName = p.category_id ? catMap.get(p.category_id) : undefined;
+        const fallbackLabel = p.is_pizza ? 'Pizzas Salgadas' : 'Bebidas & Outros';
+        const categoryLabel = dynamicCatName || existing?.categoryLabel || fallbackLabel;
+        const salesCount = salesCountMap.get(p.id) || 0;
+
         itemsMap.set(p.id, {
           id: p.id,
           type: 'product',
           name: p.name,
           category: p.is_pizza ? 'pizzas_salgadas' : 'bebidas',
-          categoryLabel: p.is_pizza ? 'Pizzas Salgadas' : 'Bebidas & Outros',
-          price: p.base_price ? Number(p.base_price) : existing?.price || 58.0,
+          categoryLabel,
+          categoryId: p.category_id,
+          price:
+            p.base_price !== undefined && p.base_price !== null
+              ? Number(p.base_price)
+              : existing?.price || 58.0,
           description: p.description || existing?.description || '',
           imageUrl: p.image_url || existing?.imageUrl || undefined,
           active: p.active,
           pausedReason: existing?.pausedReason,
-          updatedAt: existing?.updatedAt,
+          updatedAt: p.updated_at || existing?.updatedAt,
+          createdAt: p.created_at,
+          isPizza: p.is_pizza,
+          salesCount,
+          canDelete: salesCount === 0,
         });
       });
 
@@ -251,6 +325,8 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
             active: s.active,
             pausedReason: existing?.pausedReason,
             updatedAt: existing?.updatedAt,
+            salesCount: 0,
+            canDelete: true,
           });
         });
       }
@@ -263,7 +339,12 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
     console.warn('[Menu Service] Supabase query notice, using local stock items:', err);
   }
 
-  return localItems;
+  // Ensure localItems have salesCount and canDelete populated
+  return localItems.map((item) => ({
+    ...item,
+    salesCount: item.salesCount ?? 0,
+    canDelete: item.canDelete ?? (item.salesCount ? item.salesCount === 0 : true),
+  }));
 }
 
 /**
@@ -363,6 +444,432 @@ export async function reactivateAllStockItems(tenantId: string): Promise<boolean
   }
 
   return true;
+}
+
+/**
+ * Checks if a product has ever been ordered / sold.
+ * Deletion is ONLY allowed if salesCount === 0.
+ */
+export async function checkProductSales(
+  tenantId: string,
+  productId: string,
+): Promise<{ canDelete: boolean; salesCount: number }> {
+  const supabase = createClient();
+  try {
+    const { count, error } = await supabase
+      .from('order_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .eq('product_id', productId);
+
+    if (error) {
+      console.warn('[Menu Service] Check sales notice, evaluating local items:', error);
+      const localItems = getLocalStockItems(tenantId);
+      const item = localItems.find((i) => i.id === productId);
+      const sales = item?.salesCount || 0;
+      return { canDelete: sales === 0, salesCount: sales };
+    }
+
+    const salesCount = count ?? 0;
+    return { canDelete: salesCount === 0, salesCount };
+  } catch (err) {
+    console.warn('[Menu Service] Check sales fallback:', err);
+    return { canDelete: true, salesCount: 0 };
+  }
+}
+
+/**
+ * Fetches all active categories for the tenant.
+ */
+export async function fetchMenuCategories(tenantId: string): Promise<MenuCategory[]> {
+  const supabase = createClient();
+  try {
+    const { data: dbCats } = await supabase
+      .from('categories')
+      .select('id, name, sort_order, active')
+      .eq('tenant_id', tenantId)
+      .order('sort_order', { ascending: true });
+
+    if (dbCats && dbCats.length > 0) {
+      return dbCats.map((c) => ({
+        id: c.id,
+        name: c.name,
+        sortOrder: c.sort_order,
+        active: c.active,
+      }));
+    }
+  } catch (err) {
+    console.warn('[Menu Service] Fetch categories notice:', err);
+  }
+
+  // Default fallback categories
+  return [
+    { id: 'cat-pizzas-tradicionais', name: 'Pizzas Tradicionais', sortOrder: 1, active: true },
+    { id: 'cat-pizzas-especiais', name: 'Pizzas Especiais', sortOrder: 2, active: true },
+    { id: 'cat-pizzas-doces', name: 'Pizzas Doces', sortOrder: 3, active: true },
+    { id: 'cat-bebidas', name: 'Bebidas', sortOrder: 4, active: true },
+    { id: 'cat-entradas-bordas', name: 'Entradas & Bordas', sortOrder: 5, active: true },
+  ];
+}
+
+/**
+ * Creates a new product in the database, with automatic pizza_flavor linking if isPizza is true.
+ */
+export async function createProduct(
+  tenantId: string,
+  payload: CreateProductPayload,
+): Promise<{ success: boolean; product?: StockMenuItem; error?: string }> {
+  if (!tenantId) {
+    return { success: false, error: 'Tenant ID é obrigatório' };
+  }
+  if (!payload.name || !payload.name.trim()) {
+    return { success: false, error: 'O nome do produto é obrigatório' };
+  }
+
+  const supabase = createClient();
+  const trimmedName = payload.name.trim();
+
+  try {
+    // 1. Resolve or create category ID
+    let categoryId = payload.categoryId;
+    if (!categoryId && payload.categoryName) {
+      const { data: existingCat } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .ilike('name', payload.categoryName.trim())
+        .maybeSingle();
+
+      if (existingCat) {
+        categoryId = existingCat.id;
+      } else {
+        const { data: newCat } = await supabase
+          .from('categories')
+          .insert({
+            tenant_id: tenantId,
+            name: payload.categoryName.trim(),
+            sort_order: 10,
+            active: true,
+          })
+          .select('id')
+          .single();
+
+        if (newCat) categoryId = newCat.id;
+      }
+    }
+
+    // Fallback category if none found
+    if (!categoryId) {
+      const { data: firstCat } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .limit(1)
+        .maybeSingle();
+      categoryId = firstCat?.id || '33333333-ca01-0000-0000-000000000001';
+    }
+
+    // 2. Insert into products
+    const { data: newProd, error: prodErr } = await supabase
+      .from('products')
+      .insert({
+        tenant_id: tenantId,
+        category_id: categoryId,
+        name: trimmedName,
+        description: payload.description?.trim() || null,
+        image_url: payload.imageUrl?.trim() || null,
+        is_pizza: payload.isPizza,
+        base_price: payload.basePrice,
+        active: payload.active ?? true,
+      })
+      .select(
+        'id, name, description, image_url, is_pizza, active, base_price, category_id, created_at, updated_at',
+      )
+      .single();
+
+    if (prodErr) {
+      if (prodErr.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe um produto com o nome "${trimmedName}" cadastrado nesta pizzaria.`,
+        };
+      }
+      throw prodErr;
+    }
+
+    // 3. If pizza, link to pizza_flavors
+    if (payload.isPizza && newProd) {
+      try {
+        await supabase.from('pizza_flavors').insert({
+          tenant_id: tenantId,
+          product_id: newProd.id,
+          additional_price: 0.0,
+          active: payload.active ?? true,
+        });
+      } catch (flErr) {
+        console.warn('[Menu Service] Pizza flavor link notice:', flErr);
+      }
+    }
+
+    const createdMenuItem: StockMenuItem = {
+      id: newProd.id,
+      type: 'product',
+      name: newProd.name,
+      category: newProd.is_pizza ? 'pizzas_salgadas' : 'bebidas',
+      categoryLabel:
+        payload.categoryName || (newProd.is_pizza ? 'Pizzas Salgadas' : 'Bebidas & Outros'),
+      categoryId: newProd.category_id,
+      price: Number(newProd.base_price),
+      description: newProd.description || '',
+      imageUrl: newProd.image_url || undefined,
+      active: newProd.active,
+      isPizza: newProd.is_pizza,
+      createdAt: newProd.created_at,
+      updatedAt: newProd.updated_at,
+      salesCount: 0,
+      canDelete: true,
+    };
+
+    // Update local cache
+    const currentLocal = getLocalStockItems(tenantId);
+    saveLocalStockItems(tenantId, [createdMenuItem, ...currentLocal]);
+
+    // Broadcast Realtime
+    try {
+      const channel = supabase.channel(`catalog:${tenantId}:updates`);
+      await channel.send({
+        type: 'broadcast',
+        event: 'ITEM_CREATED',
+        payload: { item: createdMenuItem, timestamp: new Date().toISOString() },
+      });
+    } catch {
+      // Ignore broadcast errors
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('pizzaria:menu_item_created', { detail: createdMenuItem }),
+      );
+    }
+
+    return { success: true, product: createdMenuItem };
+  } catch (err: unknown) {
+    const errorMsg = (err as Error)?.message || 'Erro ao criar produto';
+    console.error('[Menu Service] Falha ao criar produto:', err);
+
+    // Fallback: create in local cache if Supabase query failed
+    const fallbackId = `prod-${Date.now()}`;
+    const fallbackItem: StockMenuItem = {
+      id: fallbackId,
+      type: 'product',
+      name: trimmedName,
+      category: payload.isPizza ? 'pizzas_salgadas' : 'bebidas',
+      categoryLabel:
+        payload.categoryName || (payload.isPizza ? 'Pizzas Salgadas' : 'Bebidas & Outros'),
+      categoryId: payload.categoryId,
+      price: payload.basePrice,
+      description: payload.description || '',
+      imageUrl: payload.imageUrl,
+      active: payload.active ?? true,
+      isPizza: payload.isPizza,
+      salesCount: 0,
+      canDelete: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    const currentLocal = getLocalStockItems(tenantId);
+    saveLocalStockItems(tenantId, [fallbackItem, ...currentLocal]);
+
+    return { success: true, product: fallbackItem, error: errorMsg };
+  }
+}
+
+/**
+ * Updates an existing product.
+ */
+export async function updateProduct(
+  tenantId: string,
+  productId: string,
+  payload: UpdateProductPayload,
+): Promise<{ success: boolean; product?: StockMenuItem; error?: string }> {
+  if (!tenantId || !productId) {
+    return { success: false, error: 'Tenant ID e Product ID são obrigatórios' };
+  }
+
+  const supabase = createClient();
+  const updatePayload: {
+    name?: string;
+    description?: string | null;
+    image_url?: string | null;
+    base_price?: number;
+    is_pizza?: boolean;
+    active?: boolean;
+    category_id?: string;
+    updated_at?: string;
+  } = {};
+
+  if (payload.name !== undefined) updatePayload.name = payload.name.trim();
+  if (payload.description !== undefined)
+    updatePayload.description = payload.description.trim() || null;
+  if (payload.imageUrl !== undefined) updatePayload.image_url = payload.imageUrl.trim() || null;
+  if (payload.basePrice !== undefined) updatePayload.base_price = payload.basePrice;
+  if (payload.isPizza !== undefined) updatePayload.is_pizza = payload.isPizza;
+  if (payload.active !== undefined) updatePayload.active = payload.active;
+  if (payload.categoryId !== undefined) updatePayload.category_id = payload.categoryId;
+  updatePayload.updated_at = new Date().toISOString();
+
+  try {
+    const { data: updatedProd, error: updateErr } = await supabase
+      .from('products')
+      .update(updatePayload)
+      .eq('tenant_id', tenantId)
+      .eq('id', productId)
+      .select(
+        'id, name, description, image_url, is_pizza, active, base_price, category_id, created_at, updated_at',
+      )
+      .single();
+
+    if (updateErr) {
+      if (updateErr.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe outro produto com o nome "${payload.name}" nesta pizzaria.`,
+        };
+      }
+      throw updateErr;
+    }
+
+    // Update local cache
+    const currentLocal = getLocalStockItems(tenantId);
+    let updatedItem: StockMenuItem | undefined;
+    const updatedList = currentLocal.map((item) => {
+      if (item.id === productId) {
+        updatedItem = {
+          ...item,
+          name: updatedProd ? updatedProd.name : (payload.name ?? item.name),
+          description: updatedProd
+            ? updatedProd.description || ''
+            : (payload.description ?? item.description),
+          imageUrl: updatedProd
+            ? updatedProd.image_url || undefined
+            : (payload.imageUrl ?? item.imageUrl),
+          price: updatedProd ? Number(updatedProd.base_price) : (payload.basePrice ?? item.price),
+          active: updatedProd ? updatedProd.active : (payload.active ?? item.active),
+          categoryId: updatedProd
+            ? updatedProd.category_id
+            : (payload.categoryId ?? item.categoryId),
+          categoryLabel: payload.categoryName || item.categoryLabel,
+          isPizza: updatedProd ? updatedProd.is_pizza : (payload.isPizza ?? item.isPizza),
+          updatedAt:
+            updatedProd?.updated_at ||
+            `Atualizado hoje às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+        };
+        return updatedItem;
+      }
+      return item;
+    });
+
+    saveLocalStockItems(tenantId, updatedList);
+
+    // Broadcast Realtime
+    try {
+      const channel = supabase.channel(`catalog:${tenantId}:updates`);
+      await channel.send({
+        type: 'broadcast',
+        event: 'ITEM_UPDATED',
+        payload: { item: updatedItem, timestamp: new Date().toISOString() },
+      });
+    } catch {
+      // Ignore broadcast errors
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pizzaria:menu_item_updated', { detail: updatedItem }));
+    }
+
+    return { success: true, product: updatedItem };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao atualizar produto:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao atualizar produto' };
+  }
+}
+
+/**
+ * Deletes a product strictly IF it has never been sold (order_items count === 0).
+ * If salesCount > 0, returns an informative error and blocks deletion.
+ */
+export async function deleteProduct(
+  tenantId: string,
+  productId: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!tenantId || !productId) {
+    return { success: false, error: 'Tenant ID e Product ID são obrigatórios' };
+  }
+
+  // 1. Strict Business Rule Validation: Check if item was ever sold
+  const { canDelete, salesCount } = await checkProductSales(tenantId, productId);
+  if (!canDelete) {
+    return {
+      success: false,
+      error: `Este produto não pode ser excluído permanentemente pois possui ${salesCount} venda(s) registrada(s) no histórico. Para retirá-lo do cardápio, utilize a opção "Pausar/Desativar".`,
+    };
+  }
+
+  const supabase = createClient();
+  try {
+    // Cascade delete flavor entry if it was a pizza flavor
+    await supabase
+      .from('pizza_flavors')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('product_id', productId);
+
+    // Delete product
+    const { error: delError } = await supabase
+      .from('products')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('id', productId);
+
+    if (delError) {
+      if (delError.code === '23503') {
+        return {
+          success: false,
+          error:
+            'Este item possui vendas ou registros vinculados no banco de dados e não pode ser excluído. Pause o item no estoque.',
+        };
+      }
+      throw delError;
+    }
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha na exclusão do produto:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao excluir produto' };
+  }
+
+  // Update local cache
+  const currentLocal = getLocalStockItems(tenantId);
+  const updatedList = currentLocal.filter((item) => item.id !== productId);
+  saveLocalStockItems(tenantId, updatedList);
+
+  // Broadcast Realtime
+  try {
+    const channel = supabase.channel(`catalog:${tenantId}:updates`);
+    await channel.send({
+      type: 'broadcast',
+      event: 'ITEM_DELETED',
+      payload: { itemId: productId, timestamp: new Date().toISOString() },
+    });
+  } catch {
+    // Ignore broadcast errors
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('pizzaria:menu_item_deleted', { detail: { id: productId } }),
+    );
+  }
+
+  return { success: true };
 }
 
 export interface PublishMenuResult {

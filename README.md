@@ -311,5 +311,8 @@ A **Fase 5** expandiu a plataforma com o motor unificado `@pizzaria/ai-engine` p
    - Ingestão contínua de erros de produção via webhook Fastify (`POST /api/v1/system/error-webhook`).
    - Triagem inteligente com deduplicação por hash SHA-256 e janela de supressão de 1 hora.
    - Diagnóstico automatizado via LLM, geração de testes de regressão Vitest e abertura de Pull Request corretivo com validação completa no CI/CD.
+5. **Geração Gastronômica de Fotos por IA e Gestão de Cardápio ([docs/web/cardapio-crud.md](docs/web/cardapio-crud.md)):**
+   - Criação automatizada de fotos culinárias de pratos e pizzas artesanais via **Google Imagen 3** (`POST /api/v1/ai/generate-product-image`) com acervo de alta resolução de fallback.
+   - CRUD completo de catálogo com validação estrita de exclusão (apenas para produtos nunca vendidos, protegendo o histórico fiscal e de pedidos), filtros avançados, visualização cards/tabela e paginação.
 
 - Consulte o índice mestre de documentação de IA em [`docs/ai/README.md`](docs/ai/README.md).

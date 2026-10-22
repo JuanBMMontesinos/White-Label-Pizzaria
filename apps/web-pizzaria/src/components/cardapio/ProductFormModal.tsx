@@ -1,0 +1,435 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import type { StockMenuItem, MenuCategory } from '../../lib/menu-service';
+
+interface ProductFormModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSave: (productData: {
+    id?: string;
+    name: string;
+    categoryId?: string;
+    categoryName?: string;
+    description?: string;
+    imageUrl?: string;
+    basePrice: number;
+    isPizza: boolean;
+    active: boolean;
+  }) => Promise<boolean>;
+  initialData?: StockMenuItem | null;
+  categories: MenuCategory[];
+}
+
+export function ProductFormModal({
+  isOpen,
+  onClose,
+  onSave,
+  initialData,
+  categories,
+}: ProductFormModalProps) {
+  const isEditing = Boolean(initialData);
+
+  const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [basePrice, setBasePrice] = useState('58.00');
+  const [isPizza, setIsPizza] = useState(true);
+  const [active, setActive] = useState(true);
+
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync state with initialData when opened
+  useEffect(() => {
+    if (initialData) {
+      setName(initialData.name || '');
+      setCategoryId(initialData.categoryId || '');
+      setCustomCategory('');
+      setDescription(initialData.description || '');
+      setImageUrl(initialData.imageUrl || '');
+      setBasePrice(initialData.price !== undefined ? initialData.price.toFixed(2) : '58.00');
+      setIsPizza(
+        initialData.isPizza ??
+          (initialData.category === 'pizzas_salgadas' || initialData.category === 'pizzas_doces'),
+      );
+      setActive(initialData.active ?? true);
+    } else {
+      setName('');
+      setCategoryId(categories[0]?.id ?? '');
+      setCustomCategory('');
+      setDescription('');
+      setImageUrl('');
+      setBasePrice('58.00');
+      setIsPizza(true);
+      setActive(true);
+    }
+    setAiNotice(null);
+    setErrorMessage(null);
+  }, [initialData, categories, isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleGenerateAiImage = async () => {
+    if (!name.trim()) {
+      setErrorMessage('Digite o nome do produto antes de gerar a imagem com IA.');
+      return;
+    }
+
+    setIsGeneratingAi(true);
+    setAiNotice(null);
+    setErrorMessage(null);
+
+    const selectedCategory = categories.find((c) => c.id === categoryId);
+    const categoryName =
+      customCategory.trim() || selectedCategory?.name || (isPizza ? 'Pizzas' : 'Bebidas');
+
+    try {
+      const res = await fetch('/api/v1/ai/generate-product-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productName: name.trim(),
+          categoryName,
+          description: description.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.imageUrl) {
+        throw new Error(data.error || 'Não foi possível gerar a foto gastronômica no momento.');
+      }
+
+      setImageUrl(data.imageUrl);
+      setAiNotice(data.note || '✨ Foto gastronômica gerada com sucesso pela IA!');
+    } catch (err: unknown) {
+      setErrorMessage(
+        (err as Error)?.message || 'Erro ao comunicar com o gerador de imagem por IA.',
+      );
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setErrorMessage('O nome do produto é obrigatório.');
+      return;
+    }
+
+    const priceNum = parseFloat(basePrice.replace(',', '.'));
+    if (isNaN(priceNum) || priceNum < 0) {
+      setErrorMessage('Informe um preço válido (ex: 58.00).');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    const selectedCategory = categories.find((c) => c.id === categoryId);
+    const categoryName =
+      customCategory.trim() ||
+      selectedCategory?.name ||
+      (isPizza ? 'Pizzas Salgadas' : 'Bebidas & Outros');
+
+    try {
+      const success = await onSave({
+        id: initialData?.id,
+        name: name.trim(),
+        categoryId: categoryId || undefined,
+        categoryName,
+        description: description.trim() || undefined,
+        imageUrl: imageUrl.trim() || undefined,
+        basePrice: priceNum,
+        isPizza,
+        active,
+      });
+
+      if (success) {
+        onClose();
+      }
+    } catch (err: unknown) {
+      setErrorMessage((err as Error)?.message || 'Erro ao salvar o produto.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-800 bg-slate-950/50">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500/20 text-orange-400 border border-orange-500/30">
+              <span className="material-symbols-outlined text-2xl">
+                {isEditing ? 'edit_note' : 'add_circle'}
+              </span>
+            </div>
+            <div>
+              <h2 className="text-lg font-black text-white">
+                {isEditing ? 'Editar Produto do Cardápio' : 'Novo Produto no Cardápio'}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {isEditing
+                  ? 'Atualize preços, descrições e fotos do item.'
+                  : 'Cadastre pizzas artesanais, bebidas ou sobremesas com suporte a IA.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors"
+          >
+            <span className="material-symbols-outlined text-xl">close</span>
+          </button>
+        </div>
+
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+          {errorMessage && (
+            <div className="p-3.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2">
+              <span className="material-symbols-outlined text-base">error</span>
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Nome e Preço */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2 space-y-1.5">
+              <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
+                Nome do Produto <span className="text-orange-400">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex: Pizza Margherita Verace D.O.C."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-sm transition-all"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
+                Preço Base (R$) <span className="text-orange-400">*</span>
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-xs text-slate-500 font-bold">R$</span>
+                <input
+                  type="text"
+                  required
+                  value={basePrice}
+                  onChange={(e) => setBasePrice(e.target.value)}
+                  placeholder="58,00"
+                  className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-amber-400 font-mono font-bold text-sm transition-all"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Categoria e Tipo */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">Categoria do Cardápio</label>
+              <select
+                value={categoryId}
+                onChange={(e) => {
+                  setCategoryId(e.target.value);
+                  if (e.target.value !== 'new') setCustomCategory('');
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-sm transition-all"
+              >
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+                <option value="new">+ Cadastrar Nova Categoria</option>
+              </select>
+
+              {categoryId === 'new' && (
+                <input
+                  type="text"
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="Digite o nome da nova categoria"
+                  className="w-full mt-2 px-3.5 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-white text-xs"
+                />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-300">Tipo de Item</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPizza(true)}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all ${
+                    isPizza
+                      ? 'bg-orange-500/20 border-orange-500 text-orange-400 shadow-sm'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-base">local_pizza</span>
+                  Pizza (Sabor)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPizza(false)}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all ${
+                    !isPizza
+                      ? 'bg-amber-500/20 border-amber-500 text-amber-400 shadow-sm'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-base">local_drink</span>
+                  Item Unitário
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Descrição e Ingredientes */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-300">Descrição / Ingredientes</label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Descreva a receita, queijos, molhos e detalhes especiais..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-sm transition-all"
+            />
+          </div>
+
+          {/* Seção de Imagem com Gerador de IA */}
+          <div className="space-y-3 pt-2 border-t border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <label className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base text-orange-400">
+                    photo_camera
+                  </span>
+                  Imagem do Produto
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  Insira uma URL ou gere uma foto culinária profissional usando IA com 1 clique.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isGeneratingAi}
+                onClick={handleGenerateAiImage}
+                className="flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 text-slate-950 font-black px-4 py-2 rounded-xl text-xs shadow-md shadow-orange-950/40 transition-all cursor-pointer"
+              >
+                {isGeneratingAi ? (
+                  <>
+                    <span className="material-symbols-outlined text-base animate-spin">
+                      progress_activity
+                    </span>
+                    Gerando com IA...
+                  </>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-base">auto_awesome</span>
+                    Gerar Foto com IA
+                  </>
+                )}
+              </button>
+            </div>
+
+            {aiNotice && (
+              <div className="p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+                <span className="material-symbols-outlined text-base">check_circle</span>
+                <span>{aiNotice}</span>
+              </div>
+            )}
+
+            <div className="flex gap-4 items-center">
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://images.unsplash.com/photo-..."
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-white text-xs font-mono transition-all"
+              />
+
+              {imageUrl && (
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
+                  <img
+                    src={imageUrl}
+                    alt="Preview"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = 'none';
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Status Ativo / Pausado */}
+          <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div>
+              <span className="text-xs font-extrabold text-white block">
+                Disponibilidade no Cardápio
+              </span>
+              <span className="text-[11px] text-slate-400">
+                {active
+                  ? 'Item visível para pedidos dos clientes'
+                  : 'Item pausado/esgotado no momento'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActive(!active)}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                active ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  active ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </form>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-800 bg-slate-950/80">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+          >
+            Cancelar
+          </button>
+
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={handleSubmit}
+            className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-black font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-md transition-all cursor-pointer"
+          >
+            {isSubmitting && (
+              <span className="material-symbols-outlined text-base animate-spin">
+                progress_activity
+              </span>
+            )}
+            <span>{isEditing ? 'Salvar Alterações' : 'Cadastrar Produto'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
