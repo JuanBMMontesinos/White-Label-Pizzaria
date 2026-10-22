@@ -16,7 +16,9 @@ import {
 import { createClient } from '../../lib/supabase/client';
 import { useTenantSession } from '../../components/providers/TenantSessionProvider';
 import {
+  buildPortalTenantUrl,
   extractSubdomainSlug,
+  formatPortalTenantHost,
   getDefaultRouteForRole,
   isOperationalRole,
   isRouteAllowedForRole,
@@ -33,10 +35,12 @@ function LoginForm() {
   const expectedSlug = searchParams.get('expectedSlug');
   const expectedName = searchParams.get('expectedName');
 
+  const currentHost = typeof window !== 'undefined' ? window.location.host : null;
+
   const currentHostSubdomain = useMemo(() => {
-    if (typeof window === 'undefined') return hasSubdomain ? tenant.slug : null;
-    return extractSubdomainSlug(window.location.host);
-  }, [hasSubdomain, tenant.slug]);
+    if (!currentHost) return hasSubdomain ? tenant.slug : null;
+    return extractSubdomainSlug(currentHost);
+  }, [currentHost, hasSubdomain, tenant.slug]);
 
   const subdomainTenant = useMemo(
     () => resolvePortalTenant(currentHostSubdomain),
@@ -52,7 +56,7 @@ function LoginForm() {
   } | null>(() => {
     if (errorCode === 'wrong_tenant' && expectedSlug) {
       return {
-        url: `http://${expectedSlug}.localhost:3001/login`,
+        url: buildPortalTenantUrl(expectedSlug, currentHost, '/login'),
         name: expectedName || expectedSlug,
       };
     }
@@ -126,7 +130,7 @@ function LoginForm() {
         );
         if (userTenant) {
           setRedirectPortalLink({
-            url: `http://${userTenant.slug}.localhost:3001/login`,
+            url: buildPortalTenantUrl(userTenant.slug, currentHost, '/login'),
             name: userTenant.name,
           });
         }
@@ -244,7 +248,8 @@ function LoginForm() {
         <div className="grid grid-cols-1 gap-2.5">
           {PORTAL_TENANTS.map((item) => {
             const isCurrent = subdomainTenant?.id === item.id;
-            const portalUrl = `http://${item.slug}.localhost:3001/`;
+            const portalUrl = buildPortalTenantUrl(item.slug, currentHost, '/');
+            const portalHostLabel = formatPortalTenantHost(item.slug, currentHost);
 
             return (
               <a
@@ -261,7 +266,7 @@ function LoginForm() {
                   <div>
                     <div className="font-bold">{item.name}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                      {item.slug}.localhost:3001
+                      {portalHostLabel}
                     </div>
                   </div>
                 </div>

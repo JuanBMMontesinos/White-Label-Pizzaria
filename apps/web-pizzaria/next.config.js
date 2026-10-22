@@ -2,7 +2,14 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ['@pizzaria/ui', '@pizzaria/design-tokens', '@pizzaria/api-contracts'],
+  transpilePackages: [
+    '@pizzaria/ui',
+    '@pizzaria/design-tokens',
+    '@pizzaria/api-contracts',
+    '@pizzaria/database',
+    '@pizzaria/security',
+    '@pizzaria/ai-engine',
+  ],
   async headers() {
     return [
       {

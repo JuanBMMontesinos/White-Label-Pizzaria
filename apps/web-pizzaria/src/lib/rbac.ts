@@ -38,9 +38,41 @@ export const PORTAL_TENANTS: readonly PortalTenantInfo[] = [
   },
 ];
 
+const OPERATIONAL_SUFFIXES = [
+  '-gestao',
+  '-admin',
+  '-painel',
+  '-kds',
+  '-operacao',
+  '-operacional',
+  '-portal',
+] as const;
+
+const OPERATIONAL_PREFIXES = ['gestao-', 'admin-', 'painel-', 'kds-', 'portal-'] as const;
+
+export function normalizeOperationalSlug(rawSlug: string): string {
+  let clean = rawSlug.trim().toLowerCase();
+
+  for (const suffix of OPERATIONAL_SUFFIXES) {
+    if (clean.endsWith(suffix) && clean.length > suffix.length) {
+      clean = clean.slice(0, -suffix.length);
+      break;
+    }
+  }
+
+  for (const prefix of OPERATIONAL_PREFIXES) {
+    if (clean.startsWith(prefix) && clean.length > prefix.length) {
+      clean = clean.slice(prefix.length);
+      break;
+    }
+  }
+
+  return clean;
+}
+
 export function resolvePortalTenant(slugOrId: string | null | undefined): PortalTenantInfo | null {
   if (!slugOrId) return null;
-  const normalized = slugOrId.trim().toLowerCase();
+  const normalized = normalizeOperationalSlug(slugOrId);
 
   switch (normalized) {
     case '11111111-1111-1111-1111-111111111111':
@@ -70,7 +102,7 @@ export function extractSubdomainSlug(hostHeader: string | null | undefined): str
   if (hostname.endsWith('.localhost')) {
     const sub = hostname.slice(0, -'.localhost'.length);
     if (sub && sub !== 'www') {
-      return sub;
+      return normalizeOperationalSlug(sub);
     }
     return null;
   }
@@ -79,11 +111,36 @@ export function extractSubdomainSlug(hostHeader: string | null | undefined): str
   if (parts.length >= 3) {
     const sub = parts[0];
     if (sub && sub !== 'www') {
-      return sub;
+      return normalizeOperationalSlug(sub);
     }
   }
 
   return null;
+}
+
+export function formatPortalTenantHost(tenantSlug: string, currentHost?: string | null): string {
+  const host = (currentHost || '').trim().toLowerCase();
+  const hostname = host.split(':')[0] || '';
+
+  if (hostname.endsWith('.vercel.app')) {
+    const sub = hostname.slice(0, -'.vercel.app'.length);
+    const detectedSuffix = OPERATIONAL_SUFFIXES.find((suffix) => sub.endsWith(suffix)) ?? '-gestao';
+    return `${tenantSlug}${detectedSuffix}.vercel.app`;
+  }
+
+  const port = host.includes(':') ? `:${host.split(':')[1]}` : ':3001';
+  return `${tenantSlug}.localhost${port}`;
+}
+
+export function buildPortalTenantUrl(
+  tenantSlug: string,
+  currentHost?: string | null,
+  path = '/',
+): string {
+  const targetHost = formatPortalTenantHost(tenantSlug, currentHost);
+  const protocol = targetHost.endsWith('.vercel.app') ? 'https' : 'http';
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${protocol}://${targetHost}${normalizedPath}`;
 }
 
 export function isOperationalRole(role: string | null | undefined): role is OperationalRole {
