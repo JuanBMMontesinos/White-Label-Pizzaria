@@ -86,6 +86,7 @@ erDiagram
     tenants ||--o{ products : "1:N produtos e pizzas (tenant_id)"
     tenants ||--o{ pizza_sizes : "1:N tamanhos suportados (tenant_id)"
     tenants ||--o{ pizza_flavors : "1:N regras de sabores (tenant_id)"
+    tenants ||--o{ pizza_crusts : "1:N bordas recheadas suportadas (tenant_id)"
     tenants ||--o{ orders : "1:N pedidos recebidos (tenant_id)"
     tenants ||--o{ order_items : "1:N itens individuais (tenant_id)"
     tenants ||--o{ order_status_history : "1:N histórico de transições (tenant_id)"
@@ -217,6 +218,19 @@ erDiagram
         uuid product_id FK,UK "Produto que representa o sabor"
         numeric additional_price "Adicional para sabores nobres/gourmet"
         boolean active "Disponibilidade do sabor na cozinha"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    pizza_crusts {
+        uuid id PK "Identificador único da opção de borda"
+        uuid tenant_id FK "Tenant proprietário"
+        text slug "Slug identificador (traditional, stuffed_catupiry)"
+        text name "Nome comercial da borda recheada"
+        numeric additional_price "Valor adicional cobrado pela borda"
+        boolean is_default "Opção padrão da casa"
+        int sort_order "Posição ordinal na vitrine"
+        boolean active "Disponibilidade imediata"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -474,6 +488,21 @@ Vínculo entre o produto e a regra de precificação fracionada de sabor.
 - **`additional_price`** (`NUMERIC(10,2)`, NOT NULL, DEFAULT `0.00`, CHECK `>= 0`): Adicional cobrado por sabores nobres ou especiais.
 - **`active`** (`BOOLEAN`, NOT NULL, DEFAULT `true`): Status do sabor na bancada da cozinha.
 - **Constraint**: `CONSTRAINT uq_pizza_flavors_tenant_product UNIQUE (tenant_id, product_id)`
+
+#### Tabela `public.pizza_crusts`
+
+Opções de massas e bordas recheadas configuráveis por pizzaria.
+
+- **`id`** (`UUID`, PK): Identificador universal da opção de borda.
+- **`tenant_id`** (`UUID`, FK -> `tenants(id)` ON DELETE CASCADE): Inquilino proprietário.
+- **`slug`** (`TEXT`, NOT NULL): Slug identificador da opção (ex: `traditional`, `stuffed_catupiry`).
+- **`name`** (`TEXT`, NOT NULL): Nome da opção (ex: "Borda Recheada Catupiry Original").
+- **`additional_price`** (`NUMERIC(10,2)`, NOT NULL, DEFAULT `0.00`, CHECK `>= 0`): Preço adicional cobrado na comanda.
+- **`is_default`** (`BOOLEAN`, NOT NULL, DEFAULT `false`): Indica se é a opção selecionada por padrão.
+- **`sort_order`** (`INT`, NOT NULL, DEFAULT `0`): Posição ordinal no seletor de bordas.
+- **`active`** (`BOOLEAN`, NOT NULL, DEFAULT `true`): Disponibilidade imediata na vitrine e PDV.
+- **Constraint**: `CONSTRAINT uq_pizza_crusts_tenant_name UNIQUE (tenant_id, name)`
+- **Índices**: `idx_pizza_crusts_tenant_sort (tenant_id, sort_order)`, `idx_pizza_crusts_active (tenant_id, active)`
 
 ---
 
@@ -773,3 +802,18 @@ O banco de dados gerencia comportamentos críticos através de quatro triggers n
 
 - **Evento**: `BEFORE UPDATE OR DELETE ON public.audit_logs`
 - **Função**: Dispara imediatamente uma exceção (`RAISE EXCEPTION`), abortando qualquer tentativa de alteração ou eliminação de registros de auditoria. Isso garante a conformidade com as diretrizes forenses e os princípios de integridade da LGPD.
+
+### 7.5 `sync_pizza_flavor_from_product()` (Sincronização Automática de Sabor ao Salvar Produto)
+
+- **Evento**: `AFTER INSERT OR UPDATE OF base_price, is_pizza, active ON public.products`
+- **Função**: Quando uma pizza é cadastrada ou tem seu preço inicial alterado no Admin, calcula deterministicamente o adicional do sabor com base no menor tamanho ativo do tenant (`MIN(pizza_sizes.base_price)`), efetuando o `UPSERT` em `public.pizza_flavors` e garantindo que o `products.base_price` reflita exatamente o menor preço exibido na vitrine.
+
+### 7.6 `sync_product_price_from_flavor()` (Sincronização Reversa de Sabores Especiais)
+
+- **Evento**: `AFTER INSERT OR UPDATE OF additional_price, active ON public.pizza_flavors`
+- **Função**: Propaga instantaneamente alterações nos adicionais de sabores nobres para o preço inicial `"A partir de"` do produto base na tabela `public.products`.
+
+### 7.7 `sync_product_prices_from_size()` (Sincronização em Lote de Reajustes de Tamanhos)
+
+- **Evento**: `AFTER INSERT OR UPDATE OF base_price, active OR DELETE ON public.pizza_sizes`
+- **Função**: Quando um tamanho de pizza tem seu preço base reajustado (ou é ativado/desativado), recalcula em lote os preços iniciais de todas as pizzas ativas do estabelecimento, mantendo sincronia perfeita sem necessidade de recadastrar pizzas uma a uma.

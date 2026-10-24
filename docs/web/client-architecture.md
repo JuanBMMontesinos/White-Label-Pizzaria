@@ -172,14 +172,14 @@ O componente [PizzaBuilderModal.tsx](file:///d:/IAProjects/Pizzaria/apps/web-cli
 
 ### 5.1 O Wizard em 3 Passos
 
-1. **Passo 1 (Tamanho):** O cliente seleciona entre `Broto` (4 fatias, máx 1 sabor), `Média` (6 fatias, máx 2 sabores), `Grande` (8 fatias, máx 3 sabores) e `Gigante` (12 fatias, máx 4 sabores). O tamanho selecionado determina o preço base da massa e desbloqueia as opções de divisão.
+1. **Passo 1 (Tamanho Dinâmico do Supabase):** O cliente seleciona entre os tamanhos ativos cadastrados pelo estabelecimento na tabela `public.pizza_sizes` (ex: `Broto`, `Média`, `Grande`, `Gigante`, `Família`). Cada tamanho define a quantidade de fatias (`slices`), o limite de frações (`max_flavors`) e o preço base da massa (`base_price`).
 2. **Passo 2 (Sabores e Fatiamento Gráfico):**
-   - O cliente define o número de sabores desejados (1, 2, 3 ou 4).
+   - O cliente define o número de sabores desejados (1 até o `max_flavors` do tamanho selecionado).
    - Um gráfico vetorial **SVG interativo** divide dinamicamente o disco da pizza em setores proporcionais (180° para 2 sabores, 120° para 3 sabores, 90° para 4 sabores).
    - O cliente clica no setor desejado no SVG ou na lista de frações e escolhe o sabor no catálogo com pesquisa por texto integrada.
    - O sistema valida visualmente os sabores selecionados e impede o avanço se houver frações pendentes.
-3. **Passo 3 (Borda Recheada & Observações Específicas):**
-   - Escolha da borda premium (Massa Tradicional, Catupiry Original, Cheddar Cremoso, Chocolate ao Leite).
+3. **Passo 3 (Borda Recheada Dinâmica & Observações Específicas):**
+   - Escolha da borda premium carregada dinamicamente da tabela `public.pizza_crusts` do tenant (com valores adicionais e seleção padrão configurados no Admin, mantendo `DEFAULT_CRUST_OPTIONS` apenas como fallback offline de resiliência).
    - Campo de observação individual por fração (ex: _"Sem cebola na metade Calabresa"_ e _"Massa bem assada"_), garantindo que a comanda da cozinha receba as especificações sem ambiguidades.
 
 ### 5.2 Modelos Matemáticos de Precificação Fracionada

@@ -30,6 +30,7 @@ erDiagram
     tenants ||--o{ products : "1:N cardápio"
     tenants ||--o{ pizza_sizes : "1:N tamanhos"
     tenants ||--o{ pizza_flavors : "1:N sabores"
+    tenants ||--o{ pizza_crusts : "1:N bordas recheadas"
     tenants ||--o{ orders : "1:N pedidos"
     tenants ||--o{ order_items : "1:N itens"
     tenants ||--o{ order_status_history : "1:N histórico"
@@ -142,6 +143,17 @@ erDiagram
         uuid tenant_id FK
         uuid product_id FK,UK
         numeric additional_price "Adicional por sabor nobre"
+        boolean active
+    }
+
+    pizza_crusts {
+        uuid id PK
+        uuid tenant_id FK
+        text slug "traditional, stuffed_catupiry..."
+        text name "Borda Recheada Catupiry Original"
+        numeric additional_price "Preço adicional da borda"
+        boolean is_default "Borda padrão da casa"
+        int sort_order "Ordem de exibição"
         boolean active
     }
 
@@ -402,7 +414,29 @@ Vínculo entre o produto pizza e suas regras de precificação por sabor (adicio
 
 ---
 
-### 4.8 Tabela `public.orders`
+### 4.8 Tabela `public.pizza_crusts`
+
+Definição das opções de massas e bordas recheadas customizáveis pelo painel administrativo da pizzaria para a vitrine online e PDV.
+
+| Coluna             | Tipo            | Nulo | Padrão                   | Restrições / Chaves                   | Descrição                                                      |
+| :----------------- | :-------------- | :--: | :----------------------- | :------------------------------------ | :------------------------------------------------------------- |
+| `id`               | `UUID`          | Não  | `gen_random_uuid()`      | PK                                    | Identificador único da opção de borda.                         |
+| `tenant_id`        | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE | Tenant proprietário.                                           |
+| `slug`             | `TEXT`          | Não  | —                        | NOT NULL                              | Slug identificador (ex: `traditional`, `stuffed_catupiry`).    |
+| `name`             | `TEXT`          | Não  | —                        | NOT NULL                              | Nome da borda (ex: `Borda Recheada Catupiry Original`).        |
+| `additional_price` | `NUMERIC(10,2)` | Não  | `0.00`                   | CHECK (`additional_price >= 0`)       | Valor adicional cobrado pela borda recheada.                   |
+| `is_default`       | `BOOLEAN`       | Não  | `false`                  | NOT NULL                              | Indica se é a seleção padrão da casa (ex: tradicional grátis). |
+| `sort_order`       | `INT`           | Não  | `0`                      | NOT NULL                              | Ordem de apresentação nos seletores da vitrine e PDV.          |
+| `active`           | `BOOLEAN`       | Não  | `true`                   | NOT NULL                              | Disponibilidade imediata para pedidos.                         |
+| `created_at`       | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                              | Registro de criação.                                           |
+| `updated_at`       | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                              | Atualizado via trigger.                                        |
+
+> **Constraint**: `CONSTRAINT uq_pizza_crusts_tenant_name UNIQUE (tenant_id, name)`  
+> **Índices**: `idx_pizza_crusts_tenant_sort ON public.pizza_crusts (tenant_id, sort_order)`, `idx_pizza_crusts_active ON public.pizza_crusts (tenant_id, active)`
+
+---
+
+### 4.9 Tabela `public.orders`
 
 Cabeçalho do pedido contendo informações de faturamento, entrega, pagamento e status.
 
@@ -705,6 +739,7 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `products`                 | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `pizza_sizes`              | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `pizza_flavors`            | SELECT (ativos de lojas ativas)  |              SELECT (ativos de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `pizza_crusts`             | SELECT (ativas de lojas ativas)  |              SELECT (ativas de lojas ativas)              |                          SELECT (próprio tenant)                           |                                   SELECT (próprio tenant)                                    |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `orders`                   |            Bloqueado             |  SELECT (próprios pedidos)<br>INSERT (próprios pedidos)   | SELECT + UPDATE (apenas status `received` e `preparing` do próprio tenant) | SELECT (`in_transit`, `preparing`)<br>UPDATE (`in_transit` -> `completed`) do próprio tenant |  SELECT + UPDATE (todos os pedidos do próprio tenant)  |   SELECT (Leitura irrestrita p/ billing/auditoria)    |
 | `order_items`              |            Bloqueado             |     SELECT + INSERT (itens de seus próprios pedidos)      |                   SELECT (itens dos pedidos da cozinha)                    |                             SELECT (itens do pedido em entrega)                              |        ALL (itens de pedidos do próprio tenant)        |                     ALL (Global)                      |
 | `order_status_history`     |            Bloqueado             |            SELECT (histórico de seus pedidos)             |                        SELECT (histórico do tenant)                        |                                 SELECT (histórico do tenant)                                 |         SELECT + INSERT (histórico do tenant)          |                     ALL (Global)                      |
@@ -751,6 +786,29 @@ Disparado pelo evento `AFTER INSERT OR UPDATE OF status ON public.orders`:
 Disparado pelo evento `BEFORE UPDATE OR DELETE ON public.audit_logs`:
 
 - Emite exceção explícita (`RAISE EXCEPTION`), impedindo que registros de auditoria sejam adulterados ou excluídos, atendendo às exigências de conformidade forense e regulatória.
+
+### 6.5 `sync_pizza_flavor_from_product()` (Sincronização de Preços de Pizzas)
+
+Disparado pelo evento `AFTER INSERT OR UPDATE OF base_price, is_pizza, active ON public.products`:
+
+- Quando um produto do tipo pizza é salvo no Painel Administrativo, extrai o menor preço de tamanho ativo do tenant (`MIN(pizza_sizes.base_price)`).
+- Calcula o valor adicional do sabor: `additional_price = max(0, products.base_price - min_size_price)`.
+- Executa `UPSERT` em `public.pizza_flavors`, mantendo a tabela de sabores sincronizada.
+- Normaliza `products.base_price` para refletir `min_size_price + additional_price`, garantindo que o Admin e a vitrine online mostrem exatamente o mesmo valor inicial ("A partir de").
+- Utiliza `pg_trigger_depth() > 1` para prevenção de loops infinitos de recursão entre triggers.
+
+### 6.6 `sync_product_price_from_flavor()` (Sincronização ao Alterar Sabor)
+
+Disparado pelo evento `AFTER INSERT OR UPDATE OF additional_price, active ON public.pizza_flavors`:
+
+- Quando o preço adicional de um sabor é atualizado (via API ou backoffice), recalcula e atualiza automaticamente `public.products.base_price = min_size_price + additional_price`.
+
+### 6.7 `sync_product_prices_from_size()` (Sincronização ao Alterar Tamanhos)
+
+Disparado pelo evento `AFTER INSERT OR UPDATE OF base_price, active OR DELETE ON public.pizza_sizes`:
+
+- Quando o gestor da pizzaria edita o preço base de um tamanho (ex: reajuste do tamanho Broto), adiciona um novo tamanho ou pausa um tamanho ativo, este trigger recalcula em lote o preço inicial `"A partir de"` de **todas as pizzas ativas do tenant**.
+- Garante consistência imediata entre o cardápio e a vitrine sem necessidade de intervenção manual produto por produto.
 
 ---
 

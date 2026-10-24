@@ -110,22 +110,102 @@ Ao cadastrar ou editar um produto no [ProductFormModal](file:///d:/IAProjects/Pi
 
 ---
 
-## 🛠️ 5. Componentes e Estrutura de Arquivos
+## 🍕 5. Arquitetura de Precificação Unificada & Simulação em Tempo Real
 
-| Arquivo                                                                                                                                                   | Descrição                                                                                                                                  |
-| :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
-| [`src/app/cardapio/page.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/cardapio/page.tsx)                                                 | Página principal com toolbar de pesquisa, filtros, paginação, alternador de visão e orquestração dos modais.                               |
-| [`src/lib/menu-service.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/menu-service.ts)                                                     | Camada de serviços: `checkProductSales`, `createProduct`, `updateProduct`, `deleteProduct`, `fetchStockMenuItems` e `fetchMenuCategories`. |
-| [`src/components/cardapio/ProductFormModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx)           | Modal de cadastro e edição de produtos com botão interativo de geração de fotos por IA.                                                    |
-| [`src/components/cardapio/ProductDetailsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductDetailsModal.tsx)     | Modal/Drawer de inspeção com foto em destaque, especificações, métricas de vendas e auditoria.                                             |
-| [`src/components/cardapio/DeleteProductModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/DeleteProductModal.tsx)       | Modal de confirmação com visual destrutivo para exclusão segura de produtos não vendidos.                                                  |
-| [`src/app/api/v1/ai/generate-product-image/route.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/api/v1/ai/generate-product-image/route.ts) | Endpoint de IA com integração Google GenAI (`imagen-3.0-generate-002`) e acervo culinário de fallback.                                     |
+Para eliminar divergências históricas onde o Portal do Cliente exibia valores diferentes do Cardápio Administrativo (ex: "A partir de R$ 42,00" na vitrine e "R$ 0,01" no Admin), a plataforma adota uma arquitetura de precificação sincronizada e determinística:
+
+```mermaid
+flowchart LR
+    subgraph Admin ["Painel Admin (/cardapio)"]
+        FormModal["ProductFormModal.tsx<br/>Edição de 'Preço Inicial A partir de'"]
+        SimGrid["Grade de Simulação<br/>Broto | Média | Grande | Gigante | Família"]
+    end
+
+    subgraph ServiceDB ["Banco de Dados & Triggers (Supabase)"]
+        T_Prod["public.products<br/>base_price = minSize + additionalPrice"]
+        T_Flavors["public.pizza_flavors<br/>additional_price = base_price - minSize"]
+        T_Sizes["public.pizza_sizes<br/>base_price por tamanho"]
+        Triggers["Triggers DB (Migration 00011):<br/>sync_pizza_flavor_from_product<br/>sync_product_price_from_flavor"]
+    end
+
+    subgraph Canals ["Canais de Consumo"]
+        Storefront["Web Client (Vitrine Online)<br/>Preço real sincronizado"]
+        PDV["PDV Balcão (/caixa/pdv)<br/>Cálculo por tamanho + borda"]
+        API["Backend API (/catalog/calculate-pizza)<br/>Pricing Calculator"]
+    end
+
+    FormModal -->|Salva Preço| T_Prod
+    T_Prod <-->|Trigger Bidirecional| T_Flavors
+    T_Sizes --> SimGrid
+    T_Prod --> Storefront
+    T_Prod --> PDV
+    T_Flavors --> API
+```
+
+### Regras de Negócio de Precificação:
+
+1. **Preço Base da Pizza**:
+   - Para itens do tipo Pizza (`is_pizza = true`), o preço de venda configurado no Admin representa o valor **"A partir de"** (o preço no menor tamanho ativo, tipicamente o tamanho Broto).
+   - O adicional do sabor é calculado como: `additional_price = max(0, precoDigitado - menorTamanhoAtivo)`.
+   - Se o preço digitado for igual ou inferior ao menor tamanho, o adicional de sabor é `R$ 0,00` e a pizza custará exatamente o preço base do tamanho.
+2. **Grade de Simulação em Tempo Real**:
+   - Dentro do [`ProductFormModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx), ao digitar o preço inicial da pizza, o sistema simula instantaneamente o valor final daquela pizza em **todos os tamanhos ativos da pizzaria** (`Broto`, `Média`, `Grande`, `Gigante`, `Família`).
+   - Evita erros de digitação e garante visibilidade clara de quanto o cliente pagará em cada fração.
 
 ---
 
-## 🛡️ 6. Qualidade de Código e Segurança (Diretrizes GEMINI.md)
+## 📏 6. Gestão Administrativa de Tamanhos de Pizza (`pizza_sizes`)
+
+A plataforma disponibiliza controle total sobre os tamanhos de pizza comercializados pelo restaurante através do componente [`PizzaSizesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaSizesModal.tsx):
+
+- **Acesso Rápido**: Botão dedicado **"Tamanhos (X)"** na barra superior da página `/cardapio`.
+- **Campos Configuráveis**:
+  - **Nome do Tamanho**: Ex: _Broto (Individual)_, _Média_, _Grande_, _Gigante_, _Família_.
+  - **Quantidade de Fatias (`slices`)**: Define a base para divisão visual no fatiador fracionado (ex: 4, 6, 8, 12 fatias).
+  - **Limite Máximo de Sabores Fracionados (`max_flavors`)**: Define em quantos sabores o cliente pode dividir a pizza (ex: até 2, 3 ou 4 sabores).
+  - **Preço Base do Tamanho (`base_price`)**: Valor cobrado pelo tamanho antes dos adicionais de sabores especiais.
+  - **Status Ativo/Pausado**: Alternância em 1 clique sem recarregar a tela.
+- **Proteção de Exclusão**: Impede a exclusão de qualquer tamanho que já possua pedidos registrados na tabela `public.order_items`, preservando o histórico operacional e contábil.
+- **Redirecionamento Inteligente**: Se o operador clicar em "Editar" em um card de tamanho na listagem mista, o sistema direciona automaticamente para o modal de tamanhos focado naquele registro.
+
+---
+
+## 🧀 7. Gestão Administrativa de Bordas Recheadas (`pizza_crusts`)
+
+Bordas recheadas e tipos de massas são gerenciados diretamente pelo backoffice no componente [`PizzaCrustsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaCrustsModal.tsx):
+
+- **Acesso Rápido**: Botão **"Bordas (X)"** no cabeçalho de `/cardapio`.
+- **Campos Configuráveis**:
+  - **Nome da Opção**: Ex: _Massa Tradicional_, _Borda Recheada Catupiry Original_, _Borda Cheddar Cremoso_, _Borda Chocolate ao Leite_.
+  - **Identificador (Slug)**: Identificador amigável gerado automaticamente (ex: `traditional`, `stuffed_catupiry`).
+  - **Valor Adicional (`additional_price`)**: Preço extra somado ao pedido quando o cliente seleciona a opção (com suporte a R$ 0,00 para opções gratuitas).
+  - **Borda Padrão da Casa (`is_default`)**: Marca a opção que virá pré-selecionada no montador de pizzas da vitrine e do PDV.
+  - **Ativação / Pausa Imediata**: Permite pausar bordas temporariamente (ex: se o queijo Catupiry esgotou na cozinha) com efeito imediato na vitrine e no PDV.
+- **Integração End-to-End**:
+  - **Portal do Cliente (`apps/web-client`)**: Consome as bordas de `public.pizza_crusts` no `PizzaBuilderModal`.
+  - **PDV Balcão (`apps/web-pizzaria/src/app/caixa/pdv`)**: Lista as bordas dinâmicas cadastradas no seletor de bordas do caixa.
+  - **API Backend (`apps/backend-api`)**: Valida e calcula os adicionais na engine central de pedidos.
+
+---
+
+## 🛠️ 8. Componentes e Estrutura de Arquivos
+
+| Arquivo                                                                                                                                                   | Descrição                                                                                                                              |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/app/cardapio/page.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/cardapio/page.tsx)                                                 | Página principal com toolbar de pesquisa, filtros, paginação, alternador de visão e orquestração dos modais.                           |
+| [`src/lib/menu-service.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/menu-service.ts)                                                     | Camada de serviços: CRUD de produtos, tamanhos (`pizza_sizes`), bordas (`pizza_crusts`), sincronização de preços e checagem de vendas. |
+| [`src/components/cardapio/ProductFormModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx)           | Modal de cadastro e edição de produtos com IA gastronômica e grade de simulação de preços por tamanho.                                 |
+| [`src/components/cardapio/PizzaSizesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaSizesModal.tsx)             | Modal administrativo de CRUD e controle de fatias, frações e preços base dos tamanhos de pizza.                                        |
+| [`src/components/cardapio/PizzaCrustsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaCrustsModal.tsx)           | Modal administrativo para criação, edição de adicionais e ativação/pausa de bordas recheadas.                                          |
+| [`src/components/cardapio/ProductDetailsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductDetailsModal.tsx)     | Modal/Drawer de inspeção com foto em destaque, especificações, métricas de vendas e auditoria.                                         |
+| [`src/components/cardapio/DeleteProductModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/DeleteProductModal.tsx)       | Modal de confirmação com visual destrutivo para exclusão segura de produtos não vendidos.                                              |
+| [`src/app/api/v1/ai/generate-product-image/route.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/api/v1/ai/generate-product-image/route.ts) | Endpoint de IA com integração Google GenAI (`imagen-3.0-generate-002`) e acervo culinário de fallback.                                 |
+
+---
+
+## 🛡️ 9. Qualidade de Código e Segurança (Diretrizes GEMINI.md)
 
 - **Zero Alertas ESLint (`--max-warnings=0`)**:
   - Em estrita conformidade com o guia de segurança do repositório, não foram utilizados acessos dinâmicos computados em literais de objeto (`security/detect-object-injection`). Foram utilizados `Map`, `switch` exaustivos e `.at(index)`.
 - **Validação de Tipos Estrita (`tsc --noEmit`)**:
-  - 100% dos parâmetros e retornos do Supabase e React Hooks foram devidamente tipados contra as interfaces do banco de dados (`Database['public']['Tables']['products']`).
+  - 100% dos parâmetros e retornos do Supabase e React Hooks foram devidamente tipados contra as interfaces do banco de dados (`Database['public']['Tables']['products']`, `pizza_sizes`, `pizza_crusts`).
