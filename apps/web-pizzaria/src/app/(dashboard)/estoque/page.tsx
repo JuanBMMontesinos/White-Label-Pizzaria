@@ -16,6 +16,7 @@ import {
 import { fetchTenantInventory } from '../../../lib/stock-service';
 import { StockEntryModal } from '../../../components/stock/StockEntryModal';
 import { StockHistoryModal } from '../../../components/stock/StockHistoryModal';
+import { BatchReceiveModal } from '../../../components/stock/BatchReceiveModal';
 
 export default function PredictiveStockPage() {
   const { tenant } = useTenantSession();
@@ -30,9 +31,10 @@ export default function PredictiveStockPage() {
   const [currentStock, setCurrentStock] = useState<CurrentStockItem[]>(DEFAULT_SAMPLE_INVENTORY);
   const [isLoadingStock, setIsLoadingStock] = useState<boolean>(true);
 
-  // Estados dos Modais da Fase 1
+  // Estados dos Modais (Fase 1 e Fase 2)
   const [modalSelectedItem, setModalSelectedItem] = useState<StockComparisonItem | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState<boolean>(false);
   const [stockFeedback, setStockFeedback] = useState<string | null>(null);
 
   // Estados da Previsão
@@ -109,9 +111,32 @@ export default function PredictiveStockPage() {
     setTimeout(() => setStockFeedback(null), 6000);
   };
 
+  const handleBatchUpdateSuccess = (
+    updatedStocks: Array<{ key: string; newStock: number }>,
+    message: string,
+  ) => {
+    const updateMap = new Map<string, number>();
+    for (const it of updatedStocks) {
+      updateMap.set(it.key.toLowerCase(), it.newStock);
+    }
+    setCurrentStock((prev) =>
+      prev.map((item) => {
+        const found = updateMap.get(item.key.toLowerCase());
+        if (found !== undefined) {
+          return { ...item, currentStock: found };
+        }
+        return item;
+      }),
+    );
+    setStockFeedback(message);
+    setTimeout(() => setStockFeedback(null), 6000);
+  };
+
+  const itemsToBuy = comparisonItems.filter((i) => i.recommendedPurchase > 0);
+  const itemsToBuyCount = itemsToBuy.length;
+
   const handleCopyShoppingList = () => {
     if (!report) return;
-    const itemsToBuy = comparisonItems.filter((i) => i.recommendedPurchase > 0);
     const text = [
       `🛒 LISTA DE COMPRAS - ${report.periodLabel}`,
       `Pizzas Previstas: ${report.projectedPizzasWeekend} pizzas`,
@@ -206,7 +231,21 @@ export default function PredictiveStockPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => setIsBatchModalOpen(true)}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 font-bold text-xs text-white shadow-lg shadow-orange-950/40 transition-all hover:scale-102 active:scale-98 cursor-pointer"
+              title="Receber em 1 clique os insumos da lista de compras da IA"
+            >
+              <span className="material-symbols-outlined text-base">local_shipping</span>
+              <span>Receber Compras Previstas</span>
+              {itemsToBuyCount > 0 && (
+                <span className="rounded-full bg-white/25 px-1.5 py-0.2 text-[10px] font-mono font-black text-white">
+                  {itemsToBuyCount}
+                </span>
+              )}
+            </button>
+
             <button
               onClick={handleCopyShoppingList}
               className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors"
@@ -313,6 +352,22 @@ export default function PredictiveStockPage() {
                         {alert}
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {/* Ação Rápida: Receber todas as compras recomendadas */}
+                {itemsToBuyCount > 0 && (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsBatchModalOpen(true)}
+                      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-orange-600/30 hover:bg-orange-600 border border-orange-500/50 text-orange-200 hover:text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-sm">local_shipping</span>
+                      <span>
+                        Dar entrada nas compras recomendadas agora ({itemsToBuyCount} itens)
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -689,6 +744,15 @@ export default function PredictiveStockPage() {
         isOpen={isHistoryOpen}
         tenantId={selectedTenantId}
         onClose={() => setIsHistoryOpen(false)}
+      />
+
+      <BatchReceiveModal
+        isOpen={isBatchModalOpen}
+        itemsToBuy={itemsToBuy}
+        tenantId={selectedTenantId}
+        periodLabel={report?.periodLabel || 'Fim de Semana'}
+        onClose={() => setIsBatchModalOpen(false)}
+        onSuccess={handleBatchUpdateSuccess}
       />
     </div>
   );

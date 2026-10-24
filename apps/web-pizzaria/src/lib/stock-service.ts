@@ -72,6 +72,52 @@ export async function recordStockMovement(
   }
 }
 
+export interface BatchMovementItem {
+  itemKey: string;
+  quantity: number;
+  costPerUnit?: number;
+  notes?: string;
+}
+
+export interface RecordBatchMovementsPayload {
+  tenantId: string;
+  items: BatchMovementItem[];
+  movementType?: MovementType;
+  batchNotes?: string;
+  createdBy?: string;
+}
+
+export async function recordBatchStockMovements(payload: RecordBatchMovementsPayload): Promise<{
+  success: boolean;
+  updatedItems?: Array<{ key: string; newStock: number }>;
+  updatedCount?: number;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/v1/stock/movements/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+    if (res.ok && data.success) {
+      return {
+        success: true,
+        updatedItems: data.updatedItems,
+        updatedCount: data.updatedCount,
+      };
+    }
+
+    return {
+      success: false,
+      error: data.error || 'Erro ao registrar movimentações em lote.',
+    };
+  } catch (err) {
+    return { success: false, error: (err as Error).message };
+  }
+}
+
 export async function fetchStockMovements(
   tenantId: string,
   limit: number = 20,
