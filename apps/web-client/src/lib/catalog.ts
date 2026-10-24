@@ -450,6 +450,14 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
         .eq('tenant_id', tenantId)
         .eq('active', true);
 
+      // 7. Fetch Pizza Crusts
+      const { data: crustsData } = await supabase
+        .from('pizza_crusts')
+        .select('id, slug, name, additional_price, is_default, sort_order, active')
+        .eq('tenant_id', tenantId)
+        .eq('active', true)
+        .order('sort_order', { ascending: true });
+
       if (categoriesData && categoriesData.length > 0 && productsData && productsData.length > 0) {
         const flavorByProduct = new Map<
           string,
@@ -554,13 +562,22 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
           operatingStatus,
         };
 
+        const mappedCrusts: CrustOption[] =
+          crustsData && crustsData.length > 0
+            ? crustsData.map((c) => ({
+                type: c.slug || c.id,
+                name: c.name,
+                additionalPrice: Number(c.additional_price),
+              }))
+            : DEFAULT_CRUST_OPTIONS;
+
         return {
           tenant: tenantInfo,
           categories: mappedCategories,
           products: mappedProducts,
           pizzaSizes: mappedSizes.length > 0 ? mappedSizes : FALLBACK_PIZZA_SIZES,
           pizzaFlavors: mappedFlavors.length > 0 ? mappedFlavors : FALLBACK_PIZZA_FLAVORS,
-          crusts: DEFAULT_CRUST_OPTIONS,
+          crusts: mappedCrusts,
           pricingModel,
         };
       }

@@ -2,7 +2,7 @@
 import { createClient } from './supabase/client';
 import type { MenuImportPayload } from '@pizzaria/ai-engine';
 
-export type StockItemType = 'product' | 'flavor' | 'size';
+export type StockItemType = 'product' | 'flavor' | 'size' | 'crust';
 
 export interface StockMenuItem {
   id: string;
@@ -31,6 +31,34 @@ export interface PizzaSizeItem {
   maxFlavors: number;
   basePrice: number;
   active: boolean;
+}
+
+export interface PizzaCrustItem {
+  id: string;
+  slug: string;
+  name: string;
+  additionalPrice: number;
+  isDefault: boolean;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface CreatePizzaCrustPayload {
+  name: string;
+  slug?: string;
+  additionalPrice: number;
+  isDefault?: boolean;
+  sortOrder?: number;
+  active?: boolean;
+}
+
+export interface UpdatePizzaCrustPayload {
+  name?: string;
+  slug?: string;
+  additionalPrice?: number;
+  isDefault?: boolean;
+  sortOrder?: number;
+  active?: boolean;
 }
 
 export interface MenuCategory {
@@ -257,6 +285,240 @@ function saveLocalStockItems(tenantId: string, items: StockMenuItem[]): void {
 }
 
 /**
+ * Fetches configured pizza crusts (bordas recheadas) for a tenant.
+ */
+export async function fetchPizzaCrusts(tenantId: string): Promise<PizzaCrustItem[]> {
+  const supabase = createClient();
+  try {
+    const { data, error } = await supabase
+      .from('pizza_crusts')
+      .select('id, slug, name, additional_price, is_default, sort_order, active')
+      .eq('tenant_id', tenantId)
+      .order('sort_order', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data.map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        additionalPrice: Number(c.additional_price),
+        isDefault: c.is_default,
+        sortOrder: c.sort_order,
+        active: c.active,
+      }));
+    }
+  } catch (err) {
+    console.warn('[Menu Service] Fetch pizza crusts notice:', err);
+  }
+
+  return [
+    {
+      id: 'crust-traditional',
+      slug: 'traditional',
+      name: 'Massa Tradicional (Sem borda recheada)',
+      additionalPrice: 0.0,
+      isDefault: true,
+      sortOrder: 1,
+      active: true,
+    },
+    {
+      id: 'crust-catupiry',
+      slug: 'stuffed_catupiry',
+      name: 'Borda Recheada de Catupiry Original',
+      additionalPrice: 10.0,
+      isDefault: false,
+      sortOrder: 2,
+      active: true,
+    },
+    {
+      id: 'crust-cheddar',
+      slug: 'stuffed_cheddar',
+      name: 'Borda Recheada de Cheddar Cremoso',
+      additionalPrice: 10.0,
+      isDefault: false,
+      sortOrder: 3,
+      active: true,
+    },
+    {
+      id: 'crust-chocolate',
+      slug: 'stuffed_chocolate',
+      name: 'Borda Recheada de Chocolate ao Leite',
+      additionalPrice: 12.0,
+      isDefault: false,
+      sortOrder: 4,
+      active: true,
+    },
+  ];
+}
+
+/**
+ * Creates a new pizza crust option in Supabase.
+ */
+export async function createPizzaCrust(
+  tenantId: string,
+  payload: CreatePizzaCrustPayload,
+): Promise<{ success: boolean; crust?: PizzaCrustItem; error?: string }> {
+  if (!tenantId) {
+    return { success: false, error: 'Tenant ID é obrigatório.' };
+  }
+  const cleanName = payload.name.trim();
+  if (!cleanName) {
+    return { success: false, error: 'O nome da borda é obrigatório.' };
+  }
+  if (payload.additionalPrice < 0) {
+    return { success: false, error: 'O valor adicional não pode ser negativo.' };
+  }
+
+  const slug =
+    payload.slug?.trim() ||
+    cleanName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+  const supabase = createClient();
+  try {
+    const { data: newCrust, error } = await supabase
+      .from('pizza_crusts')
+      .insert({
+        tenant_id: tenantId,
+        slug,
+        name: cleanName,
+        additional_price: payload.additionalPrice,
+        is_default: payload.isDefault ?? false,
+        sort_order: payload.sortOrder ?? 10,
+        active: payload.active ?? true,
+      })
+      .select('id, slug, name, additional_price, is_default, sort_order, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe uma opção de borda com o nome "${cleanName}" nesta pizzaria.`,
+        };
+      }
+      throw error;
+    }
+
+    const crustItem: PizzaCrustItem = {
+      id: newCrust.id,
+      slug: newCrust.slug,
+      name: newCrust.name,
+      additionalPrice: Number(newCrust.additional_price),
+      isDefault: newCrust.is_default,
+      sortOrder: newCrust.sort_order,
+      active: newCrust.active,
+    };
+
+    return { success: true, crust: crustItem };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao criar borda:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao criar borda recheada' };
+  }
+}
+
+/**
+ * Updates an existing pizza crust option.
+ */
+export async function updatePizzaCrust(
+  tenantId: string,
+  crustId: string,
+  payload: UpdatePizzaCrustPayload,
+): Promise<{ success: boolean; crust?: PizzaCrustItem; error?: string }> {
+  if (!tenantId || !crustId) {
+    return { success: false, error: 'Tenant ID e Crust ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  const updatePayload: {
+    name?: string;
+    slug?: string;
+    additional_price?: number;
+    is_default?: boolean;
+    sort_order?: number;
+    active?: boolean;
+    updated_at?: string;
+  } = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (payload.name !== undefined) updatePayload.name = payload.name.trim();
+  if (payload.slug !== undefined) updatePayload.slug = payload.slug.trim();
+  if (payload.additionalPrice !== undefined)
+    updatePayload.additional_price = payload.additionalPrice;
+  if (payload.isDefault !== undefined) updatePayload.is_default = payload.isDefault;
+  if (payload.sortOrder !== undefined) updatePayload.sort_order = payload.sortOrder;
+  if (payload.active !== undefined) updatePayload.active = payload.active;
+
+  try {
+    const { data: updatedCrust, error } = await supabase
+      .from('pizza_crusts')
+      .update(updatePayload)
+      .eq('tenant_id', tenantId)
+      .eq('id', crustId)
+      .select('id, slug, name, additional_price, is_default, sort_order, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe outra borda com o nome "${payload.name}" nesta pizzaria.`,
+        };
+      }
+      throw error;
+    }
+
+    const crustItem: PizzaCrustItem = {
+      id: updatedCrust.id,
+      slug: updatedCrust.slug,
+      name: updatedCrust.name,
+      additionalPrice: Number(updatedCrust.additional_price),
+      isDefault: updatedCrust.is_default,
+      sortOrder: updatedCrust.sort_order,
+      active: updatedCrust.active,
+    };
+
+    return { success: true, crust: crustItem };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao atualizar borda:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao atualizar borda recheada' };
+  }
+}
+
+/**
+ * Deletes a pizza crust option.
+ */
+export async function deletePizzaCrust(
+  tenantId: string,
+  crustId: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!tenantId || !crustId) {
+    return { success: false, error: 'Tenant ID e Crust ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  try {
+    const { error: delErr } = await supabase
+      .from('pizza_crusts')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('id', crustId);
+
+    if (delErr) throw delErr;
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao excluir borda:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao excluir borda recheada' };
+  }
+}
+
+/**
  * Fetches configured pizza sizes for a tenant.
  */
 export async function fetchPizzaSizes(tenantId: string): Promise<PizzaSizeItem[]> {
@@ -313,31 +575,38 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
   const supabase = createClient();
 
   try {
-    const [productsRes, categoriesRes, sizesRes, salesRes, flavorsRes] = await Promise.all([
-      supabase
-        .from('products')
-        .select(
-          'id, name, description, image_url, is_pizza, active, base_price, category_id, created_at, updated_at',
-        )
-        .eq('tenant_id', tenantId),
-      supabase.from('categories').select('id, name').eq('tenant_id', tenantId),
-      supabase
-        .from('pizza_sizes')
-        .select('id, name, slices, max_flavors, base_price, active')
-        .eq('tenant_id', tenantId)
-        .order('base_price', { ascending: true }),
-      supabase.from('order_items').select('product_id').eq('tenant_id', tenantId),
-      supabase
-        .from('pizza_flavors')
-        .select('id, product_id, additional_price, active')
-        .eq('tenant_id', tenantId),
-    ]);
+    const [productsRes, categoriesRes, sizesRes, salesRes, flavorsRes, crustsRes] =
+      await Promise.all([
+        supabase
+          .from('products')
+          .select(
+            'id, name, description, image_url, is_pizza, active, base_price, category_id, created_at, updated_at',
+          )
+          .eq('tenant_id', tenantId),
+        supabase.from('categories').select('id, name').eq('tenant_id', tenantId),
+        supabase
+          .from('pizza_sizes')
+          .select('id, name, slices, max_flavors, base_price, active')
+          .eq('tenant_id', tenantId)
+          .order('base_price', { ascending: true }),
+        supabase.from('order_items').select('product_id').eq('tenant_id', tenantId),
+        supabase
+          .from('pizza_flavors')
+          .select('id, product_id, additional_price, active')
+          .eq('tenant_id', tenantId),
+        supabase
+          .from('pizza_crusts')
+          .select('id, slug, name, additional_price, is_default, sort_order, active')
+          .eq('tenant_id', tenantId)
+          .order('sort_order', { ascending: true }),
+      ]);
 
     const dbProducts = productsRes.data;
     const dbCategories = categoriesRes.data;
     const dbSizes = sizesRes.data;
     const dbSales = salesRes.data;
     const dbFlavors = flavorsRes.data;
+    const dbCrusts = crustsRes.data;
 
     // Map categories by ID
     const catMap = new Map<string, string>();
@@ -447,6 +716,28 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
         });
       }
 
+      if (dbCrusts) {
+        dbCrusts.forEach((c) => {
+          const existing = existingMap.get(c.id);
+          itemsMap.set(c.id, {
+            id: c.id,
+            type: 'crust',
+            name: `Borda: ${c.name}`,
+            category: 'ingredientes',
+            categoryLabel: 'Bordas Recheadas',
+            price: Number(c.additional_price),
+            description: c.is_default
+              ? 'Massa/borda tradicional padrão da casa'
+              : `Borda recheada artesanal (+ R$ ${Number(c.additional_price).toFixed(2).replace('.', ',')})`,
+            active: c.active,
+            pausedReason: existing?.pausedReason,
+            updatedAt: existing?.updatedAt,
+            salesCount: 0,
+            canDelete: true,
+          });
+        });
+      }
+
       const merged = Array.from(itemsMap.values());
       saveLocalStockItems(tenantId, merged);
       return merged;
@@ -502,6 +793,8 @@ export async function toggleItemAvailability(
       await supabase.from('pizza_sizes').update({ active: newActive }).eq('id', itemId);
     } else if (itemType === 'flavor') {
       await supabase.from('pizza_flavors').update({ active: newActive }).eq('id', itemId);
+    } else if (itemType === 'crust') {
+      await supabase.from('pizza_crusts').update({ active: newActive }).eq('id', itemId);
     }
   } catch (err) {
     console.warn('[Menu Service] Supabase update notice:', err);

@@ -2,7 +2,7 @@ import { NotFoundError, BadRequestError } from '../../../lib/errors.js';
 import type { ICatalogRepository, ProductRecord } from '../repositories/catalog.repository.js';
 import { catalogRepository } from '../repositories/catalog.repository.js';
 import { validateImageMagicBytes } from '../utils/magic-bytes.js';
-import { PizzaPricingCalculator } from '../domain/pizza-calculator.js';
+import { PizzaPricingCalculator, DEFAULT_CRUST_OPTIONS } from '../domain/pizza-calculator.js';
 import type {
   CreateProductInput,
   PublicCatalogResponse,
@@ -175,11 +175,17 @@ export class CatalogService implements ICatalogService {
       };
     });
 
-    // 3. Execute domain calculation
+    // 3. Fetch available crusts for tenant
+    const availableCrusts = this.repository.findPizzaCrusts
+      ? await this.repository.findPizzaCrusts(tenantId)
+      : DEFAULT_CRUST_OPTIONS;
+
+    // 4. Execute domain calculation
     return PizzaPricingCalculator.calculate({
       size,
       flavors: combinedFlavors,
       crust: input.crustType,
+      availableCrusts,
       pricingModel: input.pricingModel,
     });
   }

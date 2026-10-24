@@ -69,7 +69,7 @@ export const PizzaFlavorAssemblyInputSchema = z.object({
 export const CalculatePizzaInputSchema = z.object({
   sizeId: UuidSchema,
   flavors: z.array(PizzaFlavorAssemblyInputSchema).min(1, 'Ao menos 1 sabor deve ser escolhido'),
-  crustType: CrustTypeSchema.optional(),
+  crustType: z.union([CrustTypeSchema, z.string()]).optional(),
   pricingModel: PizzaPricingModelSchema.optional(),
 });
 export type CalculatePizzaInput = z.infer<typeof CalculatePizzaInputSchema>;
@@ -151,9 +151,12 @@ export const PublicCatalogResponseSchema = z.object({
   ),
   crusts: z.array(
     z.object({
-      type: CrustTypeSchema,
+      id: z.string().optional(),
+      slug: z.string().optional(),
+      type: z.union([CrustTypeSchema, z.string()]),
       name: z.string(),
       additionalPrice: z.number(),
+      isDefault: z.boolean().optional(),
     }),
   ),
   pricingModel: PizzaPricingModelSchema,

@@ -49,7 +49,7 @@ export class PizzaPricingCalculator {
   public static calculate(params: {
     size?: PizzaSizeDomain | null;
     flavors: PizzaFlavorSelection[];
-    crust?: StuffedCrustOption | CrustType;
+    crust?: StuffedCrustOption | CrustType | string;
     availableCrusts?: StuffedCrustOption[];
     pricingModel?: PizzaPricingModel;
   }): PizzaAssemblyCalculation {

@@ -6,6 +6,8 @@ import type {
   PizzaSizeDomain,
   PizzaFlavorSelection,
   PizzaPricingModel,
+  StuffedCrustOption,
+  CrustType,
 } from '../domain/pizza.types.js';
 
 export interface ProductRecord {
@@ -50,6 +52,7 @@ export interface ICatalogRepository {
   ): Promise<ProductRecord | null>;
   findPizzaSizeById(tenantId: string, sizeId: string): Promise<PizzaSizeDomain | null>;
   findPizzaFlavorsByIds(tenantId: string, flavorIds: string[]): Promise<PizzaFlavorSelection[]>;
+  findPizzaCrusts?(tenantId: string): Promise<StuffedCrustOption[]>;
   uploadImageToStorage(
     tenantId: string,
     buffer: Buffer,
@@ -128,6 +131,26 @@ export class CatalogRepository implements ICatalogRepository {
     if (flavErr) {
       throw new Error(`Erro ao consultar sabores de pizza: ${flavErr.message}`);
     }
+
+    // 6. Fetch Active Pizza Crusts for Tenant
+    const { data: crusts } = await this.client
+      .from('pizza_crusts')
+      .select('id, slug, name, additional_price, is_default, sort_order, active')
+      .eq('tenant_id', tenantId)
+      .eq('active', true)
+      .order('sort_order', { ascending: true });
+
+    const mappedCrusts: StuffedCrustOption[] =
+      crusts && crusts.length > 0
+        ? crusts.map((c) => ({
+            id: c.id,
+            slug: c.slug,
+            type: c.slug as CrustType,
+            name: c.name,
+            additionalPrice: Number(c.additional_price),
+            isDefault: Boolean(c.is_default),
+          }))
+        : DEFAULT_CRUST_OPTIONS;
 
     // Map flavors by product_id
     const flavorByProduct = new Map<string, FlavorRecord>();
@@ -213,7 +236,7 @@ export class CatalogRepository implements ICatalogRepository {
           active: f.active,
         };
       }),
-      crusts: DEFAULT_CRUST_OPTIONS,
+      crusts: mappedCrusts,
       pricingModel,
     };
   }
@@ -399,6 +422,28 @@ export class CatalogRepository implements ICatalogRepository {
       name: productNameMap.get(f.product_id) ?? 'Sabor',
       additionalPrice: Number(f.additional_price),
       active: f.active,
+    }));
+  }
+
+  public async findPizzaCrusts(tenantId: string): Promise<StuffedCrustOption[]> {
+    const { data: crusts, error } = await this.client
+      .from('pizza_crusts')
+      .select('id, slug, name, additional_price, is_default, sort_order, active')
+      .eq('tenant_id', tenantId)
+      .eq('active', true)
+      .order('sort_order', { ascending: true });
+
+    if (error || !crusts || crusts.length === 0) {
+      return DEFAULT_CRUST_OPTIONS;
+    }
+
+    return crusts.map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      type: c.slug as CrustType,
+      name: c.name,
+      additionalPrice: Number(c.additional_price),
+      isDefault: Boolean(c.is_default),
     }));
   }
 

@@ -29,9 +29,12 @@ export interface PizzaFlavorSelection {
 }
 
 export interface StuffedCrustOption {
-  type: CrustType;
+  id?: string;
+  slug?: string;
+  type: CrustType | string;
   name: string;
   additionalPrice: number;
+  isDefault?: boolean;
 }
 
 export interface PizzaAssemblyCalculation {

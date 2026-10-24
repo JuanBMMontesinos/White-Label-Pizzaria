@@ -19,6 +19,7 @@ import { ProductFormModal } from '../../components/cardapio/ProductFormModal';
 import { ProductDetailsModal } from '../../components/cardapio/ProductDetailsModal';
 import { DeleteProductModal } from '../../components/cardapio/DeleteProductModal';
 import { PizzaSizesModal } from '../../components/cardapio/PizzaSizesModal';
+import { PizzaCrustsModal } from '../../components/cardapio/PizzaCrustsModal';
 
 export default function CardapioDashboardPage() {
   const { tenant, user } = useTenantSession();
@@ -58,6 +59,9 @@ export default function CardapioDashboardPage() {
 
   const [isSizesModalOpen, setIsSizesModalOpen] = useState(false);
   const [selectedSizeIdForEdit, setSelectedSizeIdForEdit] = useState<string | null>(null);
+
+  const [isCrustsModalOpen, setIsCrustsModalOpen] = useState(false);
+  const [selectedCrustIdForEdit, setSelectedCrustIdForEdit] = useState<string | null>(null);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -123,6 +127,8 @@ export default function CardapioDashboardPage() {
       });
     return list.length > 0 ? list : undefined;
   }, [items]);
+
+  const crustsCount = useMemo(() => items.filter((i) => i.type === 'crust').length, [items]);
 
   // Filtering
   const filteredItems = useMemo(() => {
@@ -190,6 +196,11 @@ export default function CardapioDashboardPage() {
     if (product.type === 'size') {
       setSelectedSizeIdForEdit(product.id);
       setIsSizesModalOpen(true);
+      return;
+    }
+    if (product.type === 'crust') {
+      setSelectedCrustIdForEdit(product.id);
+      setIsCrustsModalOpen(true);
       return;
     }
     setEditingProduct(product);
@@ -376,6 +387,22 @@ export default function CardapioDashboardPage() {
                 straighten
               </span>
               <span>Tamanhos ({pizzaSizes?.length ?? 0})</span>
+            </button>
+
+            {/* Action: Bordas Recheadas */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCrustIdForEdit(null);
+                setIsCrustsModalOpen(true);
+              }}
+              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+              title="Gerenciar opções de massa e bordas recheadas"
+            >
+              <span className="material-symbols-outlined text-base text-amber-400">
+                bakery_dining
+              </span>
+              <span>Bordas ({crustsCount})</span>
             </button>
 
             {canImportWithAi && (
@@ -1032,6 +1059,17 @@ export default function CardapioDashboardPage() {
         tenantId={tenantId}
         onSizesChanged={loadData}
         initialSelectedSizeId={selectedSizeIdForEdit}
+      />
+
+      <PizzaCrustsModal
+        isOpen={isCrustsModalOpen}
+        onClose={() => {
+          setIsCrustsModalOpen(false);
+          setSelectedCrustIdForEdit(null);
+        }}
+        tenantId={tenantId}
+        onCrustsChanged={loadData}
+        initialSelectedCrustId={selectedCrustIdForEdit}
       />
     </div>
   );

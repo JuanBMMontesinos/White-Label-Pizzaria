@@ -10,6 +10,7 @@ import {
   type PdvCustomer,
   type PdvProductItem,
   type PdvPizzaSize,
+  type PdvCrustOption,
   type PdvOrderItem,
   type PdvOrderPayload,
 } from '../../../lib/pdv-service';
@@ -56,6 +57,7 @@ export default function PdvBalcaoPage() {
   const [builderFlavor2, setBuilderFlavor2] = useState<string>('');
   const [builderIsHalfHalf, setBuilderIsHalfHalf] = useState<boolean>(false);
   const [builderCrust, setBuilderCrust] = useState<string>('Massa Tradicional Crocante');
+  const [crustOptions, setCrustOptions] = useState<PdvCrustOption[]>(INITIAL_CRUST_OPTIONS);
   const [builderNotes, setBuilderNotes] = useState<string>('');
 
   // Payment modal state
@@ -80,6 +82,13 @@ export default function PdvBalcaoPage() {
       const data = await fetchPdvCatalog(tenant);
       setProducts(data.products);
       setSizes(data.sizes);
+      if (data.crusts && data.crusts.length > 0) {
+        setCrustOptions(data.crusts);
+        const defaultCrust = data.crusts.find((c) => c.isDefault) || data.crusts[0];
+        if (defaultCrust) {
+          setBuilderCrust(defaultCrust.name);
+        }
+      }
       if (data.sizes.length > 0) {
         setBuilderSelectedSize(
           data.sizes.find((s) => s.name.includes('Grande')) || data.sizes[0] || null,
@@ -237,7 +246,7 @@ export default function PdvBalcaoPage() {
       flavors.push(builderFlavor2);
     }
 
-    const selectedCrustObj = INITIAL_CRUST_OPTIONS.find((c) => c.name === builderCrust);
+    const selectedCrustObj = crustOptions.find((c) => c.name === builderCrust);
     const crustExtra = selectedCrustObj ? selectedCrustObj.price : 0;
     const finalUnitPrice = builderSelectedSize.basePrice + crustExtra;
 
@@ -961,7 +970,7 @@ export default function PdvBalcaoPage() {
                 onChange={(e) => setBuilderCrust(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs text-white"
               >
-                {INITIAL_CRUST_OPTIONS.map((c) => (
+                {crustOptions.map((c) => (
                   <option key={c.name} value={c.name}>
                     {c.name}{' '}
                     {c.price > 0

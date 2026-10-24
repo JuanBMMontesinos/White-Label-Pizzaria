@@ -385,8 +385,14 @@ export const INITIAL_PDV_SIZES: PdvPizzaSize[] = [
   },
 ];
 
-export const INITIAL_CRUST_OPTIONS = [
-  { name: 'Massa Tradicional Crocante', price: 0.0 },
+export interface PdvCrustOption {
+  name: string;
+  price: number;
+  isDefault?: boolean;
+}
+
+export const INITIAL_CRUST_OPTIONS: PdvCrustOption[] = [
+  { name: 'Massa Tradicional Crocante', price: 0.0, isDefault: true },
   { name: 'Borda Recheada Catupiry Legítimo', price: 8.0 },
   { name: 'Borda Recheada Cheddar Cremoso', price: 7.0 },
   { name: 'Borda Vulcão Quatro Queijos', price: 12.0 },
@@ -479,6 +485,7 @@ export async function searchPdvCustomers(query: string, tenantId: string): Promi
 export async function fetchPdvCatalog(tenantId: string): Promise<{
   products: PdvProductItem[];
   sizes: PdvPizzaSize[];
+  crusts: PdvCrustOption[];
 }> {
   const supabase = createClient();
 
@@ -494,6 +501,13 @@ export async function fetchPdvCatalog(tenantId: string): Promise<{
       .select('*')
       .eq('tenant_id', tenantId)
       .eq('active', true);
+
+    const { data: dbCrusts } = await supabase
+      .from('pizza_crusts')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('active', true)
+      .order('sort_order', { ascending: true });
 
     if (!error && dbProducts && dbProducts.length > 0) {
       const mappedProducts: PdvProductItem[] = dbProducts.map((p, idx) => ({
@@ -522,9 +536,19 @@ export async function fetchPdvCatalog(tenantId: string): Promise<{
             }))
           : INITIAL_PDV_SIZES;
 
+      const mappedCrusts: PdvCrustOption[] =
+        dbCrusts && dbCrusts.length > 0
+          ? dbCrusts.map((c) => ({
+              name: c.name,
+              price: Number(c.additional_price),
+              isDefault: Boolean(c.is_default),
+            }))
+          : INITIAL_CRUST_OPTIONS;
+
       return {
         products: mappedProducts,
         sizes: mappedSizes,
+        crusts: mappedCrusts,
       };
     }
   } catch (err) {
@@ -534,6 +558,7 @@ export async function fetchPdvCatalog(tenantId: string): Promise<{
   return {
     products: INITIAL_PDV_PRODUCTS,
     sizes: INITIAL_PDV_SIZES,
+    crusts: INITIAL_CRUST_OPTIONS,
   };
 }
 
