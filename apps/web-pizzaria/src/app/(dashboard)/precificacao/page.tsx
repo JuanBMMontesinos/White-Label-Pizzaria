@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../../../components/OperationalNav';
 import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
@@ -9,72 +9,51 @@ import {
   DEFAULT_DYNAMIC_PRICING_CONFIG,
   prepareFlashSalePushCampaign,
 } from '@pizzaria/ai-engine';
-import type { KitchenCapacityMetrics, ProductPriceInfo } from '@pizzaria/ai-engine';
-
-interface ProductItem extends ProductPriceInfo {
-  category: string;
-}
-
-const INITIAL_CATALOG: ProductItem[] = [
-  {
-    productId: 'prod_calabresa',
-    name: 'Pizza Calabresa Especial',
-    basePrice: 52.0,
-    minimumCost: 40.0, // Piso alto para demonstrar o guardrail de preço mínimo
-    isPizza: true,
-    category: 'Pizzas Salgadas',
-    flavors: ['Calabresa'],
-  },
-  {
-    productId: 'prod_marguerita',
-    name: 'Pizza Marguerita Tradicional',
-    basePrice: 56.0,
-    minimumCost: 32.0, // Piso seguro
-    isPizza: true,
-    category: 'Pizzas Salgadas',
-    flavors: ['Marguerita'],
-  },
-  {
-    productId: 'prod_quatro_queijos',
-    name: 'Pizza Quatro Queijos Nobre',
-    basePrice: 66.0,
-    minimumCost: 46.0,
-    isPizza: true,
-    category: 'Pizzas Especiais',
-    flavors: ['Quatro Queijos'],
-  },
-  {
-    productId: 'prod_frango_catupiry',
-    name: 'Pizza Frango com Catupiry',
-    basePrice: 58.0,
-    minimumCost: 38.0,
-    isPizza: true,
-    category: 'Pizzas Salgadas',
-    flavors: ['Frango com Catupiry'],
-  },
-  {
-    productId: 'prod_bacon',
-    name: 'Pizza Bacon Supremo',
-    basePrice: 62.0,
-    minimumCost: 42.0,
-    isPizza: true,
-    category: 'Pizzas Especiais',
-    flavors: ['Bacon'],
-  },
-  {
-    productId: 'prod_coca_cola',
-    name: 'Coca-Cola 2L Gelada',
-    basePrice: 14.0,
-    minimumCost: 8.5,
-    isPizza: false,
-    category: 'Bebidas',
-  },
-];
+import type { KitchenCapacityMetrics } from '@pizzaria/ai-engine';
+import {
+  fetchTenantPricingCatalog,
+  fetchDynamicPricingConfig,
+  fetchActivePricingEvent,
+  fetchLiveKdsMetrics,
+  updateProductMinCost,
+  publishPricingState,
+  restoreRegularPricing,
+  type ProductItem,
+  type PublishedPricingEvent,
+  type TenantDynamicPricingConfig,
+  FALLBACK_CATALOG,
+} from '../../../lib/pricing-service';
 
 type PresetType = 'idle_tuesday' | 'early_shift' | 'extreme_peak' | 'recovering' | 'normal';
+type TelemetryMode = 'kds_live' | 'manual_sim';
+
+function getDayName(dayIndex: number): string {
+  switch (dayIndex) {
+    case 0:
+      return 'Domingo';
+    case 1:
+      return 'Segunda-feira';
+    case 2:
+      return 'Terça-feira';
+    case 3:
+      return 'Quarta-feira';
+    case 4:
+      return 'Quinta-feira';
+    case 5:
+      return 'Sexta-feira';
+    case 6:
+      return 'Sábado';
+    default:
+      return 'Dia';
+  }
+}
 
 export default function DynamicPricingPage() {
   const { tenant } = useTenantSession();
+
+  // Mode: Real KDS Telemetry vs Manual Simulation
+  const [telemetryMode, setTelemetryMode] = useState<TelemetryMode>('kds_live');
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
   // Operational Metrics State
   const [nominalCapacity, setNominalCapacity] = useState<number>(40);
@@ -87,15 +66,93 @@ export default function DynamicPricingPage() {
   const [selectedHour, setSelectedHour] = useState<number>(18);
   const [selectedMinute, setSelectedMinute] = useState<number>(30);
 
-  // Catalog State
-  const [catalog, setCatalog] = useState<ProductItem[]>(INITIAL_CATALOG);
+  // Catalog & Engine Config
+  const [catalog, setCatalog] = useState<ProductItem[]>(FALLBACK_CATALOG);
+  const [config, setConfig] = useState<TenantDynamicPricingConfig>(DEFAULT_DYNAMIC_PRICING_CONFIG);
+
+  // Storefront Published Event & Actions
+  const [publishedEvent, setPublishedEvent] = useState<PublishedPricingEvent | null>(null);
+  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [isRestoring, setIsRestoring] = useState<boolean>(false);
 
   // Manual Trigger & Approval State
   const [manualApprovalPending, setManualApprovalPending] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Apply Presets
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4500);
+  }, []);
+
+  // 1. Initial Load: Fetch catalog, config, and currently active published event
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadInitialData() {
+      try {
+        const [dbCatalog, dbConfig, activeEvent] = await Promise.all([
+          fetchTenantPricingCatalog(tenant.id),
+          fetchDynamicPricingConfig(tenant.id),
+          fetchActivePricingEvent(tenant.id),
+        ]);
+
+        if (!isMounted) return;
+
+        if (dbCatalog && dbCatalog.length > 0) {
+          setCatalog(dbCatalog);
+        }
+        if (dbConfig) {
+          setConfig(dbConfig);
+          if (dbConfig.nominalCapacityPerHour) {
+            setNominalCapacity(dbConfig.nominalCapacityPerHour);
+          }
+        }
+        setPublishedEvent(activeEvent);
+      } catch (err) {
+        console.warn('[DynamicPricingPage] Erro ao carregar dados iniciais:', err);
+      }
+    }
+
+    loadInitialData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [tenant.id]);
+
+  // 2. Telemetry Polling: Sync live KDS metrics every 5 seconds when in kds_live mode
+  useEffect(() => {
+    if (telemetryMode !== 'kds_live') return;
+
+    let isMounted = true;
+
+    async function syncKdsTelemetry() {
+      try {
+        const liveMetrics = await fetchLiveKdsMetrics(tenant.id, nominalCapacity);
+        if (!isMounted) return;
+
+        setPendingOrders(liveMetrics.currentPendingOrders);
+        setOrdersInOven(liveMetrics.ordersInOven);
+        setEstimatedWaitMinutes(liveMetrics.estimatedWaitMinutes);
+        setLastSyncedAt(new Date());
+      } catch (err) {
+        console.warn('[DynamicPricingPage] Erro ao sincronizar telemetria KDS:', err);
+      }
+    }
+
+    syncKdsTelemetry();
+    const interval = setInterval(syncKdsTelemetry, 5000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [telemetryMode, tenant.id, nominalCapacity]);
+
+  // Apply Preset Scenarios
   const applyPreset = (preset: PresetType) => {
+    setTelemetryMode('manual_sim');
+
     switch (preset) {
       case 'idle_tuesday':
         setSelectedDay(2); // Terça
@@ -145,14 +202,16 @@ export default function DynamicPricingPage() {
     }
   };
 
-  // Evaluate Pricing Engine
+  // Dynamic Pricing Engine Evaluation
   const evaluationResult = useMemo(() => {
     const simulatedDate = new Date();
-    // Configure date to match selected day of week
-    const currentDay = simulatedDate.getDay();
-    const dayDiff = selectedDay - currentDay;
-    simulatedDate.setDate(simulatedDate.getDate() + dayDiff);
-    simulatedDate.setHours(selectedHour, selectedMinute, 0, 0);
+
+    if (telemetryMode === 'manual_sim') {
+      const currentDay = simulatedDate.getDay();
+      const dayDiff = selectedDay - currentDay;
+      simulatedDate.setDate(simulatedDate.getDate() + dayDiff);
+      simulatedDate.setHours(selectedHour, selectedMinute, 0, 0);
+    }
 
     const metrics: KitchenCapacityMetrics = {
       nominalCapacityPerHour: nominalCapacity,
@@ -162,7 +221,7 @@ export default function DynamicPricingPage() {
     };
 
     const engine = new DynamicPricingEngine({
-      ...DEFAULT_DYNAMIC_PRICING_CONFIG,
+      ...config,
       promotionMode: manualApprovalPending ? 'MANAGER_APPROVAL' : 'AUTOMATIC',
     });
 
@@ -171,7 +230,9 @@ export default function DynamicPricingPage() {
       simulatedTime: simulatedDate,
     });
   }, [
+    telemetryMode,
     tenant.id,
+    config,
     nominalCapacity,
     pendingOrders,
     ordersInOven,
@@ -190,28 +251,62 @@ export default function DynamicPricingPage() {
     return null;
   }, [evaluationResult]);
 
-  const handleUpdateCost = (productId: string, newCost: number) => {
+  // Update Floor Price (Minimum Cost) with database persistence
+  const handleUpdateCost = async (productId: string, newCost: number) => {
+    const validCost = Math.max(0, newCost);
+
     setCatalog((prev) =>
       prev.map((item) =>
-        item.productId === productId ? { ...item, minimumCost: Math.max(0, newCost) } : item,
+        item.productId === productId ? { ...item, minimumCost: validCost } : item,
       ),
     );
+
+    const res = await updateProductMinCost(tenant.id, productId, validCost);
+    if (res.success) {
+      showToast(`Piso de custo salvo: R$ ${validCost.toFixed(2)} sincronizado no banco!`);
+    } else {
+      showToast(`Piso ajustado localmente (${res.error || 'banco offline'})`);
+    }
   };
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
+  // Action: Publish evaluated state to Supabase dynamic_pricing_events and Realtime channel
+  const handlePublishCurrentState = async () => {
+    setIsPublishing(true);
+    try {
+      const res = await publishPricingState(tenant.id, evaluationResult, config);
+      if (res.success) {
+        const activeEvent = await fetchActivePricingEvent(tenant.id);
+        setPublishedEvent(activeEvent);
+        showToast('Precificação publicada com sucesso no Portal do Cliente!');
+      } else {
+        showToast(`Falha ao publicar: ${res.error || 'Erro desconhecido'}`);
+      }
+    } catch (err) {
+      console.error('[DynamicPricingPage] Erro ao publicar precificação:', err);
+      showToast('Erro inesperado ao publicar precificação no portal.');
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
-  const dayNames = [
-    'Domingo',
-    'Segunda',
-    'Terça-feira',
-    'Quarta-feira',
-    'Quinta-feira',
-    'Sexta-feira',
-    'Sábado',
-  ];
+  // Action: Restore regular catalog prices
+  const handleRestoreRegular = async () => {
+    setIsRestoring(true);
+    try {
+      const success = await restoreRegularPricing(tenant.id);
+      if (success) {
+        setPublishedEvent(null);
+        showToast('Preços regulares restaurados no Portal do Cliente!');
+      } else {
+        showToast('Falha ao restaurar preços regulares.');
+      }
+    } catch (err) {
+      console.error('[DynamicPricingPage] Erro ao restaurar preços regulares:', err);
+      showToast('Erro inesperado ao restaurar preços regulares.');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
@@ -281,45 +376,179 @@ export default function DynamicPricingPage() {
             </div>
           </div>
 
-          {/* Quick Presets */}
-          <div className="mt-6 flex flex-wrap items-center gap-2 bg-slate-900/60 p-3 rounded-2xl border border-slate-800/80">
-            <span className="text-xs font-bold text-slate-400 px-2 flex items-center gap-1">
-              <span className="material-symbols-outlined text-sm text-amber-400">tune</span>
-              Cenários Rápidos:
-            </span>
-            <button
-              onClick={() => applyPreset('idle_tuesday')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-600/30 hover:text-amber-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
-            >
-              🍕 Ociosidade Terça-feira (10% fila)
-            </button>
-            <button
-              onClick={() => applyPreset('early_shift')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-600/30 hover:text-amber-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
-            >
-              ⏰ Início de Expediente (18h30)
-            </button>
-            <button
-              onClick={() => applyPreset('extreme_peak')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/30 hover:text-rose-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
-            >
-              🔥 Pico Extremo (&gt;15 Forno / &gt;50 min)
-            </button>
-            <button
-              onClick={() => applyPreset('recovering')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-purple-600/30 hover:text-purple-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
-            >
-              🔄 Recuperação KDS (28 min)
-            </button>
-            <button
-              onClick={() => applyPreset('normal')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-emerald-600/30 hover:text-emerald-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
-            >
-              ✅ Normal (45% Fila)
-            </button>
+          {/* STOREFRONT STATUS & PUBLISHING CONTROL BANNER */}
+          <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start sm:items-center gap-4">
+                <div
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl shadow-lg border ${
+                    publishedEvent?.status === 'ACTIVE'
+                      ? publishedEvent.eventType === 'FLASH_SALE_IDLE'
+                        ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                        : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-2xl">
+                    {publishedEvent?.status === 'ACTIVE'
+                      ? publishedEvent.eventType === 'FLASH_SALE_IDLE'
+                        ? 'bolt'
+                        : 'local_fire_department'
+                      : 'storefront'}
+                  </span>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] uppercase font-bold text-slate-400">
+                      Status no Portal do Cliente (Storefront)
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
+                        publishedEvent?.status === 'ACTIVE'
+                          ? publishedEvent.eventType === 'FLASH_SALE_IDLE'
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                            : 'bg-rose-500/20 text-rose-300 border-rose-500/30 animate-pulse'
+                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      }`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {publishedEvent?.status === 'ACTIVE'
+                        ? publishedEvent.eventType === 'FLASH_SALE_IDLE'
+                          ? 'Promoção Ativa no Portal'
+                          : 'Taxa de Pico Ativa no Portal'
+                        : 'Preço Regular no Portal'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-white mt-1">
+                    {publishedEvent?.status === 'ACTIVE'
+                      ? publishedEvent.title
+                      : 'Portal exibindo preços de cardápio padrão sem sobretaxa ou descontos de ociosidade.'}
+                  </p>
+                  {publishedEvent?.status === 'ACTIVE' && publishedEvent.expiresAt && (
+                    <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px] text-amber-400">
+                        schedule
+                      </span>
+                      <span>
+                        Expira às:{' '}
+                        <strong className="text-amber-300">
+                          {new Date(publishedEvent.expiresAt).toLocaleTimeString('pt-BR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </strong>
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3">
+                {publishedEvent?.status === 'ACTIVE' && (
+                  <button
+                    onClick={handleRestoreRegular}
+                    disabled={isRestoring}
+                    className="inline-flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-700 px-4 py-2.5 text-xs font-bold transition-all"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-slate-400">
+                      restart_alt
+                    </span>
+                    <span>{isRestoring ? 'Restaurando...' : 'Restaurar Preço Regular'}</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={handlePublishCurrentState}
+                  disabled={isPublishing}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 active:scale-95 disabled:opacity-50 text-slate-950 px-5 py-2.5 text-xs font-extrabold shadow-lg shadow-amber-950/40 transition-all"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    {isPublishing ? 'sync' : 'publish'}
+                  </span>
+                  <span>{isPublishing ? 'Publicando...' : 'Publicar no Portal da Pizzaria'}</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Live Simulator Controls */}
+          {/* TELEMETRY MODE & PRESETS BAR */}
+          <div className="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800/80">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setTelemetryMode('kds_live')}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  telemetryMode === 'kds_live'
+                    ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-950/40'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
+                }`}
+              >
+                <span
+                  className={`material-symbols-outlined text-[16px] ${telemetryMode === 'kds_live' ? 'animate-spin' : ''}`}
+                >
+                  sensors
+                </span>
+                <span>Telemetria KDS em Tempo Real</span>
+                {telemetryMode === 'kds_live' && (
+                  <span className="h-2 w-2 rounded-full bg-slate-950 animate-ping" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setTelemetryMode('manual_sim')}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  telemetryMode === 'manual_sim'
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-950/40'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px]">tune</span>
+                <span>Simulador Manual</span>
+              </button>
+
+              {telemetryMode === 'kds_live' && lastSyncedAt && (
+                <span className="text-[10px] text-slate-500 font-mono hidden sm:inline">
+                  Sync: {lastSyncedAt.toLocaleTimeString('pt-BR')}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-slate-500 px-1">Presets:</span>
+              <button
+                onClick={() => applyPreset('idle_tuesday')}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-600/30 hover:text-amber-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
+              >
+                🍕 Terça Ociosa (10%)
+              </button>
+              <button
+                onClick={() => applyPreset('early_shift')}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-600/30 hover:text-amber-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
+              >
+                ⏰ Início (18h30)
+              </button>
+              <button
+                onClick={() => applyPreset('extreme_peak')}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/30 hover:text-rose-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
+              >
+                🔥 Pico (&gt;15 forno)
+              </button>
+              <button
+                onClick={() => applyPreset('recovering')}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-purple-600/30 hover:text-purple-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
+              >
+                🔄 Descompressão
+              </button>
+              <button
+                onClick={() => applyPreset('normal')}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-600/30 hover:text-emerald-300 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-all"
+              >
+                ✅ Normal
+              </button>
+            </div>
+          </div>
+
+          {/* OPERATIONAL METRICS CONTROLS */}
           <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Capacidade e Fila */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-lg">
@@ -348,7 +577,10 @@ export default function DynamicPricingPage() {
                 min={0}
                 max={50}
                 value={pendingOrders}
-                onChange={(e) => setPendingOrders(Number(e.target.value))}
+                onChange={(e) => {
+                  setTelemetryMode('manual_sim');
+                  setPendingOrders(Number(e.target.value));
+                }}
                 className="w-full accent-orange-500 cursor-pointer"
               />
               <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
@@ -375,7 +607,10 @@ export default function DynamicPricingPage() {
                 min={0}
                 max={25}
                 value={ordersInOven}
-                onChange={(e) => setOrdersInOven(Number(e.target.value))}
+                onChange={(e) => {
+                  setTelemetryMode('manual_sim');
+                  setOrdersInOven(Number(e.target.value));
+                }}
                 className={`w-full cursor-pointer ${ordersInOven > 15 ? 'accent-rose-500' : 'accent-orange-500'}`}
               />
 
@@ -392,7 +627,10 @@ export default function DynamicPricingPage() {
                 min={5}
                 max={80}
                 value={estimatedWaitMinutes}
-                onChange={(e) => setEstimatedWaitMinutes(Number(e.target.value))}
+                onChange={(e) => {
+                  setTelemetryMode('manual_sim');
+                  setEstimatedWaitMinutes(Number(e.target.value));
+                }}
                 className={`w-full cursor-pointer ${estimatedWaitMinutes > 50 ? 'accent-rose-500' : 'accent-orange-500'}`}
               />
               <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
@@ -407,12 +645,15 @@ export default function DynamicPricingPage() {
               <span className="text-xs font-semibold text-slate-400 block mb-2">Dia da Semana</span>
               <select
                 value={selectedDay}
-                onChange={(e) => setSelectedDay(Number(e.target.value))}
+                onChange={(e) => {
+                  setTelemetryMode('manual_sim');
+                  setSelectedDay(Number(e.target.value));
+                }}
                 className="w-full rounded-xl bg-slate-800 border border-slate-700 p-2 text-xs text-white font-bold focus:outline-none focus:ring-1 focus:ring-amber-500"
               >
-                {dayNames.map((name, idx) => (
+                {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
                   <option key={idx} value={idx}>
-                    {name} {idx === 2 || idx === 3 ? '⭐ (Ociosidade Ativa)' : ''}
+                    {getDayName(idx)} {idx === 2 || idx === 3 ? '⭐ (Ociosidade Ativa)' : ''}
                   </option>
                 ))}
               </select>
@@ -424,7 +665,10 @@ export default function DynamicPricingPage() {
                 <div>
                   <select
                     value={selectedHour}
-                    onChange={(e) => setSelectedHour(Number(e.target.value))}
+                    onChange={(e) => {
+                      setTelemetryMode('manual_sim');
+                      setSelectedHour(Number(e.target.value));
+                    }}
                     className="w-full rounded-xl bg-slate-800 border border-slate-700 p-2 text-xs text-white font-bold"
                   >
                     {Array.from({ length: 24 }).map((_, h) => (
@@ -437,7 +681,10 @@ export default function DynamicPricingPage() {
                 <div>
                   <select
                     value={selectedMinute}
-                    onChange={(e) => setSelectedMinute(Number(e.target.value))}
+                    onChange={(e) => {
+                      setTelemetryMode('manual_sim');
+                      setSelectedMinute(Number(e.target.value));
+                    }}
                     className="w-full rounded-xl bg-slate-800 border border-slate-700 p-2 text-xs text-white font-bold"
                   >
                     <option value={0}>00 min</option>
@@ -460,7 +707,11 @@ export default function DynamicPricingPage() {
                 </span>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`w-2.5 h-2.5 rounded-full ${evaluationResult.timeWindow.isIdleEligibleWindow ? 'bg-amber-400 animate-ping' : 'bg-slate-600'}`}
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      evaluationResult.timeWindow.isIdleEligibleWindow
+                        ? 'bg-amber-400 animate-ping'
+                        : 'bg-slate-600'
+                    }`}
                   />
                   <span className="text-xs font-bold text-white">
                     {evaluationResult.timeWindow.isIdleEligibleWindow
@@ -494,7 +745,7 @@ export default function DynamicPricingPage() {
             </div>
           </div>
 
-          {/* Section 1: Promoção Relâmpago de Ociosidade & Push 3km */}
+          {/* SECTION 1: PROMOÇÃO RELÂMPAGO DE OCIOSIDADE & PUSH 3KM */}
           {evaluationResult.idlePromotion.promotion && (
             <div className="mt-8 rounded-3xl border border-amber-500/40 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-900 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
               <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
@@ -523,7 +774,7 @@ export default function DynamicPricingPage() {
                   <button
                     onClick={() =>
                       showToast(
-                        `Notificação push disparada para clientes num raio de 3km! (${pushCampaign?.devicesTargetedEstimate} dispositivos alcançados)`,
+                        `Notificação push disparada para clientes num raio de 3km! (~${pushCampaign?.devicesTargetedEstimate || 120} aparelhos alcançados)`,
                       )
                     }
                     className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-xl shadow-amber-950/50 hover:brightness-110 active:scale-95 transition-all"
@@ -576,7 +827,7 @@ export default function DynamicPricingPage() {
             </div>
           )}
 
-          {/* Section 2: Modulação em Horários de Pico Extremo (Proteção de Qualidade) */}
+          {/* SECTION 2: MODULAÇÃO EM PICOS EXTREMOS (PROTEÇÃO DE QUALIDADE) */}
           {evaluationResult.peakModulation.isPeakExtreme && (
             <div className="mt-8 rounded-3xl border border-rose-500/40 bg-gradient-to-br from-rose-950/50 via-slate-900 to-slate-900 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
               <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
@@ -636,7 +887,7 @@ export default function DynamicPricingPage() {
             </div>
           )}
 
-          {/* Section 3: Tabela de Preços e Guardrails de Segurança */}
+          {/* SECTION 3: TABELA DE PREÇOS E GUARDRAILS DE SEGURANÇA */}
           <div className="mt-8 rounded-3xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8 shadow-xl">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
               <div>
@@ -688,7 +939,7 @@ export default function DynamicPricingPage() {
                           R$ {item.basePrice.toFixed(2)}
                         </td>
 
-                        {/* Custo Mínimo com Edição Rápida */}
+                        {/* Custo Mínimo com Edição Rápida e Persistência */}
                         <td className="py-3.5 px-3">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono font-bold text-amber-400">R$</span>
