@@ -243,11 +243,8 @@ export function StockEntryModal({
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="0.00"
                 autoFocus
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-24 py-2.5 text-base text-white font-mono focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base text-white font-mono focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
               />
-              <span className="absolute right-8 top-1/2 -translate-y-1/2 text-sm font-mono font-medium text-slate-400 pointer-events-none select-none">
-                {item.unit}
-              </span>
             </div>
           </div>
 
