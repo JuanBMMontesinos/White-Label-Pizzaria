@@ -20,6 +20,51 @@ import { ProductDetailsModal } from '../../components/cardapio/ProductDetailsMod
 import { DeleteProductModal } from '../../components/cardapio/DeleteProductModal';
 import { PizzaSizesModal } from '../../components/cardapio/PizzaSizesModal';
 import { PizzaCrustsModal } from '../../components/cardapio/PizzaCrustsModal';
+import { CategoriesModal } from '../../components/cardapio/CategoriesModal';
+
+function getCategoryFallback(item: StockMenuItem) {
+  const cat = `${item.categoryLabel} ${item.category}`.toLowerCase();
+  if (item.type === 'crust' || cat.includes('borda')) {
+    return {
+      icon: 'bakery_dining',
+      label: 'Borda Recheada',
+      bg: 'from-amber-950/70 to-slate-950 text-amber-400',
+    };
+  }
+  if (item.type === 'size' || cat.includes('tamanho')) {
+    return {
+      icon: 'straighten',
+      label: 'Tamanho de Massa',
+      bg: 'from-blue-950/70 to-slate-950 text-blue-400',
+    };
+  }
+  if (cat.includes('bebida') || cat.includes('refrigerante')) {
+    return {
+      icon: 'local_bar',
+      label: 'Bebida',
+      bg: 'from-cyan-950/70 to-slate-950 text-cyan-400',
+    };
+  }
+  if (cat.includes('doce') || cat.includes('sobremesa')) {
+    return {
+      icon: 'cake',
+      label: 'Doce / Sobremesa',
+      bg: 'from-pink-950/70 to-slate-950 text-pink-400',
+    };
+  }
+  if (cat.includes('entrada') || cat.includes('porcao') || cat.includes('porção')) {
+    return {
+      icon: 'tapas',
+      label: 'Entrada',
+      bg: 'from-emerald-950/70 to-slate-950 text-emerald-400',
+    };
+  }
+  return {
+    icon: 'local_pizza',
+    label: 'Pizza',
+    bg: 'from-orange-950/70 to-slate-950 text-orange-400',
+  };
+}
 
 export default function CardapioDashboardPage() {
   const { tenant, user } = useTenantSession();
@@ -62,6 +107,8 @@ export default function CardapioDashboardPage() {
 
   const [isCrustsModalOpen, setIsCrustsModalOpen] = useState(false);
   const [selectedCrustIdForEdit, setSelectedCrustIdForEdit] = useState<string | null>(null);
+
+  const [isCategoriesModalOpen, setIsCategoriesModalOpen] = useState(false);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -144,10 +191,20 @@ export default function CardapioDashboardPage() {
 
       // 2. Category
       if (selectedCategory !== 'all') {
-        const matchId = item.categoryId === selectedCategory;
-        const matchLabel = item.categoryLabel.toLowerCase() === selectedCategory.toLowerCase();
-        const matchCategory = item.category.toLowerCase() === selectedCategory.toLowerCase();
-        if (!matchId && !matchLabel && !matchCategory) return false;
+        if (selectedCategory === 'crust') {
+          if (item.type !== 'crust' && !item.categoryLabel.toLowerCase().includes('borda')) {
+            return false;
+          }
+        } else if (selectedCategory === 'size') {
+          if (item.type !== 'size' && !item.categoryLabel.toLowerCase().includes('tamanho')) {
+            return false;
+          }
+        } else {
+          const matchId = item.categoryId === selectedCategory;
+          const matchLabel = item.categoryLabel.toLowerCase() === selectedCategory.toLowerCase();
+          const matchCategory = item.category.toLowerCase() === selectedCategory.toLowerCase();
+          if (!matchId && !matchLabel && !matchCategory) return false;
+        }
       }
 
       // 3. Status
@@ -405,6 +462,17 @@ export default function CardapioDashboardPage() {
               <span>Bordas ({crustsCount})</span>
             </button>
 
+            {/* Action: Categorias de Cardápio */}
+            <button
+              type="button"
+              onClick={() => setIsCategoriesModalOpen(true)}
+              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+              title="Gerenciar seções e categorias de produtos do cardápio"
+            >
+              <span className="material-symbols-outlined text-base text-yellow-400">category</span>
+              <span>Categorias ({categories.length})</span>
+            </button>
+
             {canImportWithAi && (
               <Link
                 href="/cardapio/importar-ia"
@@ -526,11 +594,17 @@ export default function CardapioDashboardPage() {
                 className="w-full px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-200 text-xs focus:border-orange-500"
               >
                 <option value="all">Todas as Categorias</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+                <optgroup label="Categorias de Cardápio">
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Opções e Configurações">
+                  <option value="crust">Bordas Recheadas</option>
+                  <option value="size">Tamanhos de Massa</option>
+                </optgroup>
               </select>
             </div>
 
@@ -667,12 +741,21 @@ export default function CardapioDashboardPage() {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-tr from-slate-900 to-slate-950 text-slate-600">
-                        <span className="material-symbols-outlined text-4xl">local_pizza</span>
-                        <span className="text-[10px] font-bold mt-1 text-slate-500">
-                          Sem Imagem
-                        </span>
-                      </div>
+                      (() => {
+                        const fallback = getCategoryFallback(item);
+                        return (
+                          <div
+                            className={`w-full h-full flex flex-col items-center justify-center bg-gradient-to-tr ${fallback.bg}`}
+                          >
+                            <span className="material-symbols-outlined text-4xl">
+                              {fallback.icon}
+                            </span>
+                            <span className="text-[10px] font-extrabold mt-1 tracking-wider uppercase opacity-90">
+                              {fallback.label}
+                            </span>
+                          </div>
+                        );
+                      })()
                     )}
 
                     {/* Category & Status Overlay Badges */}
@@ -832,11 +915,19 @@ export default function CardapioDashboardPage() {
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-slate-600">
-                                  <span className="material-symbols-outlined text-xl">
-                                    restaurant
-                                  </span>
-                                </div>
+                                (() => {
+                                  const fallback = getCategoryFallback(item);
+                                  return (
+                                    <div
+                                      className={`w-full h-full flex items-center justify-center bg-gradient-to-tr ${fallback.bg}`}
+                                      title={fallback.label}
+                                    >
+                                      <span className="material-symbols-outlined text-lg">
+                                        {fallback.icon}
+                                      </span>
+                                    </div>
+                                  );
+                                })()
                               )}
                             </div>
                             <div>
@@ -1070,6 +1161,13 @@ export default function CardapioDashboardPage() {
         tenantId={tenantId}
         onCrustsChanged={loadData}
         initialSelectedCrustId={selectedCrustIdForEdit}
+      />
+
+      <CategoriesModal
+        isOpen={isCategoriesModalOpen}
+        onClose={() => setIsCategoriesModalOpen(false)}
+        tenantId={tenantId}
+        onCategoriesChanged={loadData}
       />
     </div>
   );

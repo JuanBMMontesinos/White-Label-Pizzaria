@@ -69,6 +69,18 @@ export interface MenuCategory {
   productCount?: number;
 }
 
+export interface CreateCategoryPayload {
+  name: string;
+  sortOrder?: number;
+  active?: boolean;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string;
+  sortOrder?: number;
+  active?: boolean;
+}
+
 export interface CreateProductPayload {
   name: string;
   categoryId?: string;
@@ -699,6 +711,23 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
       if (dbSizes) {
         dbSizes.forEach((s) => {
           const existing = existingMap.get(s.id);
+          const sizeLower = s.name.toLowerCase();
+          let defaultSizeImg =
+            'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80';
+          if (sizeLower.includes('broto')) {
+            defaultSizeImg =
+              'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80';
+          } else if (sizeLower.includes('méd') || sizeLower.includes('med')) {
+            defaultSizeImg =
+              'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80';
+          } else if (sizeLower.includes('grande')) {
+            defaultSizeImg =
+              'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80';
+          } else if (sizeLower.includes('gigante') || sizeLower.includes('fam')) {
+            defaultSizeImg =
+              'https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&w=600&q=80';
+          }
+
           itemsMap.set(s.id, {
             id: s.id,
             type: 'size',
@@ -706,7 +735,8 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
             category: 'tamanhos',
             categoryLabel: 'Tamanhos de Massa',
             price: Number(s.base_price),
-            description: `Massa tamanho ${s.name}`,
+            description: `Massa tamanho ${s.name} (${s.slices} fatias, até ${s.max_flavors} sabores)`,
+            imageUrl: existing?.imageUrl || defaultSizeImg,
             active: s.active,
             pausedReason: existing?.pausedReason,
             updatedAt: existing?.updatedAt,
@@ -719,6 +749,23 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
       if (dbCrusts) {
         dbCrusts.forEach((c) => {
           const existing = existingMap.get(c.id);
+          const slugOrName = `${c.slug} ${c.name}`.toLowerCase();
+          let defaultCrustImg =
+            'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80';
+          if (slugOrName.includes('catupiry')) {
+            defaultCrustImg =
+              'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=600&q=80';
+          } else if (slugOrName.includes('cheddar')) {
+            defaultCrustImg =
+              'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80';
+          } else if (slugOrName.includes('choco')) {
+            defaultCrustImg =
+              'https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?auto=format&fit=crop&w=600&q=80';
+          } else if (slugOrName.includes('trad')) {
+            defaultCrustImg =
+              'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80';
+          }
+
           itemsMap.set(c.id, {
             id: c.id,
             type: 'crust',
@@ -729,6 +776,7 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
             description: c.is_default
               ? 'Massa/borda tradicional padrão da casa'
               : `Borda recheada artesanal (+ R$ ${Number(c.additional_price).toFixed(2).replace('.', ',')})`,
+            imageUrl: existing?.imageUrl || defaultCrustImg,
             active: c.active,
             pausedReason: existing?.pausedReason,
             updatedAt: existing?.updatedAt,
@@ -919,6 +967,228 @@ export async function fetchMenuCategories(tenantId: string): Promise<MenuCategor
     { id: 'cat-bebidas', name: 'Bebidas', sortOrder: 4, active: true },
     { id: 'cat-entradas-bordas', name: 'Entradas & Bordas', sortOrder: 5, active: true },
   ];
+}
+
+/**
+ * Fetches all categories for the tenant with linked product counts.
+ */
+export async function fetchMenuCategoriesWithCount(tenantId: string): Promise<MenuCategory[]> {
+  const supabase = createClient();
+  try {
+    const [catsRes, prodsRes] = await Promise.all([
+      supabase
+        .from('categories')
+        .select('id, name, sort_order, active')
+        .eq('tenant_id', tenantId)
+        .order('sort_order', { ascending: true }),
+      supabase.from('products').select('category_id').eq('tenant_id', tenantId),
+    ]);
+
+    const dbCats = catsRes.data;
+    const dbProds = prodsRes.data;
+
+    const countMap = new Map<string, number>();
+    (dbProds || []).forEach((p) => {
+      if (p.category_id) {
+        countMap.set(p.category_id, (countMap.get(p.category_id) || 0) + 1);
+      }
+    });
+
+    if (dbCats && dbCats.length > 0) {
+      return dbCats.map((c) => ({
+        id: c.id,
+        name: c.name,
+        sortOrder: c.sort_order,
+        active: c.active,
+        productCount: countMap.get(c.id) || 0,
+      }));
+    }
+  } catch (err) {
+    console.warn('[Menu Service] Fetch categories with count notice:', err);
+  }
+
+  return [
+    {
+      id: 'cat-pizzas-tradicionais',
+      name: 'Pizzas Tradicionais',
+      sortOrder: 1,
+      active: true,
+      productCount: 4,
+    },
+    {
+      id: 'cat-pizzas-especiais',
+      name: 'Pizzas Especiais',
+      sortOrder: 2,
+      active: true,
+      productCount: 3,
+    },
+    { id: 'cat-pizzas-doces', name: 'Pizzas Doces', sortOrder: 3, active: true, productCount: 2 },
+    { id: 'cat-bebidas', name: 'Bebidas', sortOrder: 4, active: true, productCount: 3 },
+    {
+      id: 'cat-entradas-bordas',
+      name: 'Entradas & Bordas',
+      sortOrder: 5,
+      active: true,
+      productCount: 0,
+    },
+  ];
+}
+
+/**
+ * Creates a new category in Supabase.
+ */
+export async function createMenuCategory(
+  tenantId: string,
+  payload: CreateCategoryPayload,
+): Promise<{ success: boolean; category?: MenuCategory; error?: string }> {
+  if (!tenantId) {
+    return { success: false, error: 'Tenant ID é obrigatório.' };
+  }
+  if (!payload.name || !payload.name.trim()) {
+    return { success: false, error: 'Nome da categoria é obrigatório.' };
+  }
+
+  const supabase = createClient();
+  const trimmedName = payload.name.trim();
+
+  try {
+    const { data: newCat, error } = await supabase
+      .from('categories')
+      .insert({
+        tenant_id: tenantId,
+        name: trimmedName,
+        sort_order: payload.sortOrder ?? 0,
+        active: payload.active ?? true,
+      })
+      .select('id, name, sort_order, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return { success: false, error: 'Já existe uma categoria com este nome.' };
+      }
+      throw error;
+    }
+
+    return {
+      success: true,
+      category: {
+        id: newCat.id,
+        name: newCat.name,
+        sortOrder: newCat.sort_order,
+        active: newCat.active,
+        productCount: 0,
+      },
+    };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Erro ao criar categoria:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao criar categoria' };
+  }
+}
+
+/**
+ * Updates an existing category in Supabase.
+ */
+export async function updateMenuCategory(
+  tenantId: string,
+  categoryId: string,
+  payload: UpdateCategoryPayload,
+): Promise<{ success: boolean; category?: MenuCategory; error?: string }> {
+  if (!tenantId || !categoryId) {
+    return { success: false, error: 'Tenant ID e Category ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  const updates: { name?: string; sort_order?: number; active?: boolean } = {};
+  if (payload.name !== undefined) updates.name = payload.name.trim();
+  if (payload.sortOrder !== undefined) updates.sort_order = payload.sortOrder;
+  if (payload.active !== undefined) updates.active = payload.active;
+
+  try {
+    const { data: updatedCat, error } = await supabase
+      .from('categories')
+      .update(updates)
+      .eq('tenant_id', tenantId)
+      .eq('id', categoryId)
+      .select('id, name, sort_order, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return { success: false, error: 'Já existe uma categoria com este nome.' };
+      }
+      throw error;
+    }
+
+    return {
+      success: true,
+      category: {
+        id: updatedCat.id,
+        name: updatedCat.name,
+        sortOrder: updatedCat.sort_order,
+        active: updatedCat.active,
+      },
+    };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Erro ao atualizar categoria:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao atualizar categoria' };
+  }
+}
+
+/**
+ * Deletes a category strictly IF it has NO linked products (productCount === 0).
+ * If products exist, deletion is completely blocked to guarantee referential integrity.
+ */
+export async function deleteMenuCategory(
+  tenantId: string,
+  categoryId: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!tenantId || !categoryId) {
+    return { success: false, error: 'Tenant ID e Category ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  try {
+    // 1. Verify if category has linked products
+    const { count, error: countErr } = await supabase
+      .from('products')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .eq('category_id', categoryId);
+
+    if (countErr) {
+      console.warn('[Menu Service] Count check notice:', countErr);
+    }
+
+    if (count && count > 0) {
+      return {
+        success: false,
+        error: `Esta categoria não pode ser excluída pois possui ${count} produto(s) vinculado(s). Reatribua os produtos para outra categoria antes de excluir.`,
+      };
+    }
+
+    // 2. Perform deletion
+    const { error: delError } = await supabase
+      .from('categories')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('id', categoryId);
+
+    if (delError) {
+      if (delError.code === '23503') {
+        return {
+          success: false,
+          error: 'Esta categoria possui produtos vinculados no histórico e não pode ser excluída.',
+        };
+      }
+      throw delError;
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Erro ao excluir categoria:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao excluir categoria' };
+  }
 }
 
 /**
