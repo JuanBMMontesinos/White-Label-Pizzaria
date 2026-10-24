@@ -210,48 +210,48 @@ export default function PredictiveStockPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <OperationalNav currentTenantId={selectedTenantId} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <main className="flex-1 max-w-7xl 2xl:max-w-[1440px] w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Header da Página */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-600/20 text-orange-400 border border-orange-500/30">
-                <span className="material-symbols-outlined text-2xl">insights</span>
-              </span>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-600/20 text-orange-400 border border-orange-500/30 shadow-inner mt-0.5">
+              <span className="material-symbols-outlined text-2xl">insights</span>
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                   Inteligência Preditiva de Estoque & Compras
-                  <span className="rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-2 py-0.5 text-[11px] font-bold uppercase text-white tracking-wider">
-                    IA WMA + BOM
-                  </span>
                 </h1>
-                <p className="text-sm text-slate-400">
-                  Previsão de séries temporais de 60 dias com sazonalidade, fatores climáticos e
-                  Bill of Materials por pizza.
-                </p>
+                <span className="inline-flex items-center whitespace-nowrap shrink-0 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-bold uppercase text-white tracking-wider shadow-sm border border-orange-400/30">
+                  IA WMA + BOM
+                </span>
               </div>
+              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-2xl">
+                Previsão de séries temporais de 60 dias com sazonalidade, fatores climáticos e Bill
+                of Materials por pizza.
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               onClick={() => setIsNfeModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 hover:text-white transition-colors whitespace-nowrap cursor-pointer shadow-sm"
               title="Importar fatura de distribuidora via arquivo XML de Nota Fiscal Eletrônica"
             >
-              <span className="material-symbols-outlined text-sm text-blue-400">description</span>
-              <span>Importar XML de NF-e</span>
+              <span className="material-symbols-outlined text-base text-blue-400">description</span>
+              <span>Importar XML NF-e</span>
             </button>
 
             <button
               onClick={() => setIsBatchModalOpen(true)}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 font-bold text-xs text-white shadow-lg shadow-orange-950/40 transition-all hover:scale-102 active:scale-98 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 font-bold text-xs text-white shadow-lg shadow-orange-950/40 transition-all hover:scale-102 active:scale-98 whitespace-nowrap cursor-pointer"
               title="Receber em 1 clique os insumos da lista de compras da IA"
             >
               <span className="material-symbols-outlined text-base">local_shipping</span>
               <span>Receber Compras Previstas</span>
               {itemsToBuyCount > 0 && (
-                <span className="rounded-full bg-white/25 px-1.5 py-0.2 text-[10px] font-mono font-black text-white">
+                <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-mono font-black text-white leading-none">
                   {itemsToBuyCount}
                 </span>
               )}
@@ -259,21 +259,21 @@ export default function PredictiveStockPage() {
 
             <button
               onClick={handleCopyShoppingList}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 hover:text-white transition-colors whitespace-nowrap cursor-pointer shadow-sm"
             >
-              <span className="material-symbols-outlined text-sm">
+              <span className="material-symbols-outlined text-base">
                 {copiedList ? 'check' : 'content_copy'}
               </span>
-              {copiedList ? 'Copiado!' : 'Copiar Lista'}
+              <span>{copiedList ? 'Copiado!' : 'Copiar Lista'}</span>
             </button>
 
             <button
               onClick={handleTriggerWhatsApp}
               disabled={isSendingWhatsApp}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 hover:from-emerald-500 hover:to-green-600 font-semibold text-xs text-white shadow-lg shadow-emerald-950/40 transition-all hover:scale-102 active:scale-98 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 hover:from-emerald-500 hover:to-green-600 font-semibold text-xs text-white shadow-lg shadow-emerald-950/40 transition-all hover:scale-102 active:scale-98 disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
               <span className="material-symbols-outlined text-base">chat</span>
-              {isSendingWhatsApp ? 'Enviando...' : 'Enviar WhatsApp'}
+              <span>{isSendingWhatsApp ? 'Enviando...' : 'Enviar WhatsApp'}</span>
             </button>
           </div>
         </div>
@@ -331,18 +331,18 @@ export default function PredictiveStockPage() {
               </div>
 
               <div className="space-y-2 flex-1">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-orange-400">
                       Resumo Executivo para a Gerência • {report.periodLabel}
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-300 border border-orange-500/20 text-[10px] font-mono">
+                    <span className="inline-flex items-center whitespace-nowrap gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-300 border border-orange-500/20 text-[10px] font-mono">
                       <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping" />
                       Cron Quinta-feira 10h
                     </span>
                   </div>
 
-                  <span className="text-xs font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
                     {forecast?.historicalPeriodDays} dias analisados
                   </span>
                 </div>
