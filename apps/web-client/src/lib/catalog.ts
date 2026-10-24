@@ -480,7 +480,15 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
           let calculatedPrice = 0;
 
           if (p.is_pizza) {
-            calculatedPrice = minPizzaBasePrice + (fl?.additionalPrice ?? 0);
+            const rawDbPrice = Number(p.base_price);
+            const flavorAdditional = fl?.additionalPrice ?? 0;
+            if (flavorAdditional > 0) {
+              calculatedPrice = minPizzaBasePrice + flavorAdditional;
+            } else if (rawDbPrice >= minPizzaBasePrice) {
+              calculatedPrice = rawDbPrice;
+            } else {
+              calculatedPrice = minPizzaBasePrice;
+            }
           } else {
             const rawDbPrice = Number(p.base_price);
             if (rawDbPrice > 0) {
@@ -510,18 +518,25 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
           sortOrder: c.sort_order,
         }));
 
-        const mappedFlavors: PizzaFlavor[] = (flavorsData ?? []).map((f) => {
-          const prod = mappedProducts.find((p) => p.id === f.product_id);
-          return {
-            id: f.id,
-            productId: f.product_id,
-            name: prod?.name ?? 'Sabor',
-            description: prod?.description ?? undefined,
-            imageUrl: prod?.imageUrl ?? undefined,
-            additionalPrice: Number(f.additional_price),
-            active: f.active,
-          };
-        });
+        const mappedFlavors: PizzaFlavor[] = mappedProducts
+          .filter((p) => p.isPizza)
+          .map((prod) => {
+            const fl = flavorByProduct.get(prod.id);
+            const additionalPrice =
+              fl?.additionalPrice !== undefined && fl.additionalPrice > 0
+                ? fl.additionalPrice
+                : Math.max(0, prod.basePrice - minPizzaBasePrice);
+
+            return {
+              id: fl?.id ?? `flavor-${prod.id}`,
+              productId: prod.id,
+              name: prod.name,
+              description: prod.description ?? undefined,
+              imageUrl: prod.imageUrl ?? undefined,
+              additionalPrice,
+              active: fl?.active ?? prod.active,
+            };
+          });
 
         const tenantInfo: TenantInfo = {
           id: tenantRow.id,

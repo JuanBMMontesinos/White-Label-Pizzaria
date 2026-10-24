@@ -97,6 +97,29 @@ export default function CardapioDashboardPage() {
     [items],
   );
 
+  const pizzaSizes = useMemo(() => {
+    const list = items
+      .filter((it) => it.type === 'size')
+      .map((it) => {
+        const sliceMatch = it.name.match(/\((\d+)\s*fatias\)/);
+        const rawSlices = sliceMatch?.[1];
+        const slices = rawSlices ? parseInt(rawSlices, 10) : 8;
+        const cleanName = it.name
+          .replace(/^Tamanho:\s*/i, '')
+          .replace(/\s*\(\d+\s*fatias\)$/i, '')
+          .trim();
+        return {
+          id: it.id,
+          name: cleanName,
+          slices,
+          maxFlavors: 2,
+          basePrice: it.price ?? 42.0,
+          active: it.active,
+        };
+      });
+    return list.length > 0 ? list : undefined;
+  }, [items]);
+
   // Filtering
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -947,6 +970,7 @@ export default function CardapioDashboardPage() {
         onSave={handleSaveProduct}
         initialData={editingProduct}
         categories={categories}
+        pizzaSizes={pizzaSizes}
       />
 
       <ProductDetailsModal

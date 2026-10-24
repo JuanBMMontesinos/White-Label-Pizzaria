@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import type { StockMenuItem, MenuCategory } from '../../lib/menu-service';
+import { useState, useEffect, useMemo } from 'react';
+import type { StockMenuItem, MenuCategory, PizzaSizeItem } from '../../lib/menu-service';
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -19,7 +19,16 @@ interface ProductFormModalProps {
   }) => Promise<boolean>;
   initialData?: StockMenuItem | null;
   categories: MenuCategory[];
+  pizzaSizes?: PizzaSizeItem[];
 }
+
+const DEFAULT_PIZZA_SIZES: PizzaSizeItem[] = [
+  { id: 'size-broto', name: 'Broto', slices: 4, maxFlavors: 1, basePrice: 42.0, active: true },
+  { id: 'size-media', name: 'Média', slices: 6, maxFlavors: 2, basePrice: 54.0, active: true },
+  { id: 'size-grande', name: 'Grande', slices: 8, maxFlavors: 2, basePrice: 68.0, active: true },
+  { id: 'size-gigante', name: 'Gigante', slices: 12, maxFlavors: 4, basePrice: 79.0, active: true },
+  { id: 'size-familia', name: 'Família', slices: 12, maxFlavors: 3, basePrice: 82.0, active: true },
+];
 
 export function ProductFormModal({
   isOpen,
@@ -27,8 +36,22 @@ export function ProductFormModal({
   onSave,
   initialData,
   categories,
+  pizzaSizes,
 }: ProductFormModalProps) {
   const isEditing = Boolean(initialData);
+
+  const availableSizes = useMemo(() => {
+    const list = pizzaSizes && pizzaSizes.length > 0 ? pizzaSizes : DEFAULT_PIZZA_SIZES;
+    return list.filter((s) => s.active);
+  }, [pizzaSizes]);
+
+  const minSizePrice = useMemo(() => {
+    return availableSizes.length > 0 ? Math.min(...availableSizes.map((s) => s.basePrice)) : 42.0;
+  }, [availableSizes]);
+
+  const minSizeObj = useMemo(() => {
+    return availableSizes.find((s) => s.basePrice === minSizePrice) || availableSizes[0];
+  }, [availableSizes, minSizePrice]);
 
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -53,7 +76,10 @@ export function ProductFormModal({
       setCustomCategory('');
       setDescription(initialData.description || '');
       setImageUrl(initialData.imageUrl || '');
-      setBasePrice(initialData.price !== undefined ? initialData.price.toFixed(2) : '58.00');
+      const rawPrice = initialData.price !== undefined ? initialData.price : 42.0;
+      const effectiveInitialPrice =
+        initialData.isPizza && rawPrice < minSizePrice ? minSizePrice : rawPrice;
+      setBasePrice(effectiveInitialPrice.toFixed(2));
       setIsPizza(
         initialData.isPizza ??
           (initialData.category === 'pizzas_salgadas' || initialData.category === 'pizzas_doces'),
@@ -65,13 +91,23 @@ export function ProductFormModal({
       setCustomCategory('');
       setDescription('');
       setImageUrl('');
-      setBasePrice('58.00');
+      setBasePrice(minSizePrice.toFixed(2));
       setIsPizza(true);
       setActive(true);
     }
     setAiNotice(null);
     setErrorMessage(null);
-  }, [initialData, categories, isOpen]);
+  }, [initialData, categories, isOpen, minSizePrice]);
+
+  const currentNumPrice = useMemo(() => {
+    const val = parseFloat(basePrice.replace(',', '.'));
+    return isNaN(val) ? 0 : val;
+  }, [basePrice]);
+
+  const flavorAdditional = useMemo(() => {
+    if (!isPizza) return 0;
+    return Math.max(0, Math.round((currentNumPrice - minSizePrice) * 100) / 100);
+  }, [isPizza, currentNumPrice, minSizePrice]);
 
   if (!isOpen) return null;
 
@@ -176,8 +212,15 @@ export function ProductFormModal({
     }
 
     const priceNum = parseFloat(basePrice.replace(',', '.'));
-    if (isNaN(priceNum) || priceNum < 0) {
-      setErrorMessage('Informe um preço válido (ex: 58.00).');
+    if (isNaN(priceNum) || priceNum <= 0) {
+      setErrorMessage('Informe um preço válido maior que zero (ex: 42.00).');
+      return;
+    }
+
+    if (isPizza && priceNum < minSizePrice) {
+      setErrorMessage(
+        `Para pizzas, o preço inicial deve ser no mínimo R$ ${minSizePrice.toFixed(2).replace('.', ',')} (valor do menor tamanho ativo: ${minSizeObj?.name || 'Broto'}).`,
+      );
       return;
     }
 
@@ -270,9 +313,12 @@ export function ProductFormModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                Preço Base (R$) <span className="text-orange-400">*</span>
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
+                  {isPizza ? 'Preço Inicial (A partir de)' : 'Preço Unitário'}{' '}
+                  <span className="text-orange-400">*</span>
+                </label>
+              </div>
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-xs text-slate-500 font-bold">R$</span>
                 <input
@@ -280,10 +326,18 @@ export function ProductFormModal({
                   required
                   value={basePrice}
                   onChange={(e) => setBasePrice(e.target.value)}
-                  placeholder="58,00"
+                  placeholder="42,00"
                   className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-orange-500 focus:ring-1 focus:ring-orange-500 text-amber-400 font-mono font-bold text-sm transition-all"
                 />
               </div>
+              {isPizza && (
+                <p className="text-[10px] text-slate-400">
+                  Base menor tamanho ({minSizeObj?.name || 'Broto'}):{' '}
+                  <strong className="text-orange-400">
+                    R$ {minSizePrice.toFixed(2).replace('.', ',')}
+                  </strong>
+                </p>
+              )}
             </div>
           </div>
 
@@ -348,6 +402,68 @@ export function ProductFormModal({
               </div>
             </div>
           </div>
+
+          {/* Grade / Simulador de Preços por Tamanho na Vitrine do Cliente */}
+          {isPizza && (
+            <div className="p-4 rounded-2xl bg-slate-950/90 border border-orange-500/30 space-y-3 shadow-inner">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-lg text-orange-400">
+                    calculate
+                  </span>
+                  <span className="text-xs font-extrabold text-white">
+                    Simulador de Preço por Tamanho no Portal do Cliente
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-400">Adicional de Sabor:</span>
+                  <span
+                    className={`text-[11px] font-black px-2 py-0.5 rounded-lg border ${
+                      flavorAdditional > 0
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    }`}
+                  >
+                    {flavorAdditional > 0
+                      ? `+ R$ ${flavorAdditional.toFixed(2).replace('.', ',')}`
+                      : 'R$ 0,00 (Padrão)'}
+                  </span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                O cliente verá esta pizza como{' '}
+                <strong className="text-amber-400">
+                  &quot;A partir de R$ {currentNumPrice.toFixed(2).replace('.', ',')}&quot;
+                </strong>{' '}
+                no cardápio. No modal &quot;Monte sua Pizza&quot;, cada tamanho custará:
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {availableSizes.map((size) => {
+                  const finalPrice = size.basePrice + flavorAdditional;
+                  return (
+                    <div
+                      key={size.id}
+                      className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-center flex flex-col justify-between"
+                    >
+                      <div>
+                        <span className="text-xs font-bold text-slate-200 block truncate">
+                          {size.name}
+                        </span>
+                        <span className="text-[10px] text-slate-500 block">
+                          {size.slices} fatias
+                        </span>
+                      </div>
+                      <div className="mt-2 pt-1 border-t border-slate-800/80">
+                        <span className="text-sm font-black text-amber-400 block font-mono">
+                          R$ {finalPrice.toFixed(2).replace('.', ',')}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Descrição e Ingredientes */}
           <div className="space-y-1.5">

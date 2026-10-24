@@ -12,6 +12,7 @@ export interface StockMenuItem {
   categoryLabel: string;
   categoryId?: string;
   price?: number;
+  additionalPrice?: number;
   description?: string;
   imageUrl?: string;
   active: boolean;
@@ -21,6 +22,15 @@ export interface StockMenuItem {
   isPizza?: boolean;
   salesCount?: number;
   canDelete?: boolean;
+}
+
+export interface PizzaSizeItem {
+  id: string;
+  name: string;
+  slices: number;
+  maxFlavors: number;
+  basePrice: number;
+  active: boolean;
 }
 
 export interface MenuCategory {
@@ -231,6 +241,55 @@ function saveLocalStockItems(tenantId: string, items: StockMenuItem[]): void {
 }
 
 /**
+ * Fetches configured pizza sizes for a tenant.
+ */
+export async function fetchPizzaSizes(tenantId: string): Promise<PizzaSizeItem[]> {
+  const supabase = createClient();
+  try {
+    const { data, error } = await supabase
+      .from('pizza_sizes')
+      .select('id, name, slices, max_flavors, base_price, active')
+      .eq('tenant_id', tenantId)
+      .order('base_price', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data.map((s) => ({
+        id: s.id,
+        name: s.name,
+        slices: s.slices,
+        maxFlavors: s.max_flavors,
+        basePrice: Number(s.base_price),
+        active: s.active,
+      }));
+    }
+  } catch (err) {
+    console.warn('[Menu Service] Fetch pizza sizes notice:', err);
+  }
+
+  return [
+    { id: 'size-broto', name: 'Broto', slices: 4, maxFlavors: 1, basePrice: 42.0, active: true },
+    { id: 'size-media', name: 'Média', slices: 6, maxFlavors: 2, basePrice: 54.0, active: true },
+    { id: 'size-grande', name: 'Grande', slices: 8, maxFlavors: 2, basePrice: 68.0, active: true },
+    {
+      id: 'size-gigante',
+      name: 'Gigante',
+      slices: 12,
+      maxFlavors: 4,
+      basePrice: 79.0,
+      active: true,
+    },
+    {
+      id: 'size-familia',
+      name: 'Família',
+      slices: 12,
+      maxFlavors: 3,
+      basePrice: 82.0,
+      active: true,
+    },
+  ];
+}
+
+/**
  * Fetches all items that can be paused or activated.
  */
 export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuItem[]> {
@@ -238,7 +297,7 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
   const supabase = createClient();
 
   try {
-    const [productsRes, categoriesRes, sizesRes, salesRes] = await Promise.all([
+    const [productsRes, categoriesRes, sizesRes, salesRes, flavorsRes] = await Promise.all([
       supabase
         .from('products')
         .select(
@@ -248,15 +307,21 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
       supabase.from('categories').select('id, name').eq('tenant_id', tenantId),
       supabase
         .from('pizza_sizes')
-        .select('id, name, slices, base_price, active')
-        .eq('tenant_id', tenantId),
+        .select('id, name, slices, max_flavors, base_price, active')
+        .eq('tenant_id', tenantId)
+        .order('base_price', { ascending: true }),
       supabase.from('order_items').select('product_id').eq('tenant_id', tenantId),
+      supabase
+        .from('pizza_flavors')
+        .select('id, product_id, additional_price, active')
+        .eq('tenant_id', tenantId),
     ]);
 
     const dbProducts = productsRes.data;
     const dbCategories = categoriesRes.data;
     const dbSizes = sizesRes.data;
     const dbSales = salesRes.data;
+    const dbFlavors = flavorsRes.data;
 
     // Map categories by ID
     const catMap = new Map<string, string>();
@@ -274,6 +339,27 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
       });
     }
 
+    // Map flavors by product_id
+    const flavorMap = new Map<string, { id: string; additionalPrice: number; active: boolean }>();
+    if (dbFlavors) {
+      dbFlavors.forEach((fl) => {
+        flavorMap.set(fl.product_id, {
+          id: fl.id,
+          additionalPrice: Number(fl.additional_price),
+          active: fl.active,
+        });
+      });
+    }
+
+    // Compute min pizza size base price
+    const activeSizes = (dbSizes || []).filter((s) => s.active);
+    const minPizzaBasePrice =
+      activeSizes.length > 0
+        ? Math.min(...activeSizes.map((s) => Number(s.base_price)))
+        : dbSizes && dbSizes.length > 0
+          ? Math.min(...dbSizes.map((s) => Number(s.base_price)))
+          : 42.0;
+
     if (dbProducts && dbProducts.length > 0) {
       // Merge live database active flags with local metadata strictly for this tenant
       const existingMap = new Map<string, StockMenuItem>();
@@ -287,6 +373,22 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
         const fallbackLabel = p.is_pizza ? 'Pizzas Salgadas' : 'Bebidas & Outros';
         const categoryLabel = dynamicCatName || existing?.categoryLabel || fallbackLabel;
         const salesCount = salesCountMap.get(p.id) || 0;
+        const fl = flavorMap.get(p.id);
+        const flavorAdditional = fl ? fl.additionalPrice : 0;
+
+        let calculatedPrice = 0;
+        if (p.is_pizza) {
+          const rawDbPrice = Number(p.base_price);
+          // If product base_price is already set and >= min size, use it; otherwise compute
+          if (rawDbPrice >= minPizzaBasePrice) {
+            calculatedPrice = rawDbPrice;
+          } else {
+            calculatedPrice = minPizzaBasePrice + flavorAdditional;
+          }
+        } else {
+          const rawDbPrice = Number(p.base_price);
+          calculatedPrice = rawDbPrice > 0 ? rawDbPrice : existing?.price || 15.0;
+        }
 
         itemsMap.set(p.id, {
           id: p.id,
@@ -295,10 +397,8 @@ export async function fetchStockMenuItems(tenantId: string): Promise<StockMenuIt
           category: p.is_pizza ? 'pizzas_salgadas' : 'bebidas',
           categoryLabel,
           categoryId: p.category_id,
-          price:
-            p.base_price !== undefined && p.base_price !== null
-              ? Number(p.base_price)
-              : existing?.price || 58.0,
+          price: calculatedPrice,
+          additionalPrice: flavorAdditional,
           description: p.description || existing?.description || '',
           imageUrl: p.image_url || existing?.imageUrl || undefined,
           active: p.active,
@@ -569,7 +669,31 @@ export async function createProduct(
       categoryId = firstCat?.id || '33333333-ca01-0000-0000-000000000001';
     }
 
-    // 2. Insert into products
+    // 2. Determine min pizza size base price if pizza
+    let minSizePrice = 42.0;
+    if (payload.isPizza) {
+      try {
+        const { data: sizes } = await supabase
+          .from('pizza_sizes')
+          .select('base_price')
+          .eq('tenant_id', tenantId)
+          .eq('active', true)
+          .order('base_price', { ascending: true });
+
+        const firstSize = sizes?.[0];
+        if (firstSize) {
+          minSizePrice = Number(firstSize.base_price);
+        }
+      } catch (sizeErr) {
+        console.warn('[Menu Service] Fetch size for create product notice:', sizeErr);
+      }
+    }
+
+    const effectiveBasePrice = payload.isPizza
+      ? Math.max(minSizePrice, payload.basePrice)
+      : payload.basePrice;
+
+    // 3. Insert into products
     const { data: newProd, error: prodErr } = await supabase
       .from('products')
       .insert({
@@ -579,7 +703,7 @@ export async function createProduct(
         description: payload.description?.trim() || null,
         image_url: payload.imageUrl?.trim() || null,
         is_pizza: payload.isPizza,
-        base_price: payload.basePrice,
+        base_price: effectiveBasePrice,
         active: payload.active ?? true,
       })
       .select(
@@ -597,15 +721,23 @@ export async function createProduct(
       throw prodErr;
     }
 
-    // 3. If pizza, link to pizza_flavors
+    // 4. If pizza, link/upsert to pizza_flavors with calculated additional_price
+    let computedFlavorAdditional = 0;
     if (payload.isPizza && newProd) {
+      computedFlavorAdditional = Math.max(
+        0,
+        Math.round((effectiveBasePrice - minSizePrice) * 100) / 100,
+      );
       try {
-        await supabase.from('pizza_flavors').insert({
-          tenant_id: tenantId,
-          product_id: newProd.id,
-          additional_price: 0.0,
-          active: payload.active ?? true,
-        });
+        await supabase.from('pizza_flavors').upsert(
+          {
+            tenant_id: tenantId,
+            product_id: newProd.id,
+            additional_price: computedFlavorAdditional,
+            active: payload.active ?? true,
+          },
+          { onConflict: 'tenant_id, product_id' },
+        );
       } catch (flErr) {
         console.warn('[Menu Service] Pizza flavor link notice:', flErr);
       }
@@ -620,6 +752,7 @@ export async function createProduct(
         payload.categoryName || (newProd.is_pizza ? 'Pizzas Salgadas' : 'Bebidas & Outros'),
       categoryId: newProd.category_id,
       price: Number(newProd.base_price),
+      additionalPrice: payload.isPizza ? computedFlavorAdditional : undefined,
       description: newProd.description || '',
       imageUrl: newProd.image_url || undefined,
       active: newProd.active,
@@ -697,6 +830,59 @@ export async function updateProduct(
   }
 
   const supabase = createClient();
+
+  // 1. Resolve Category if 'new'
+  let resolvedCategoryId = payload.categoryId;
+  if (resolvedCategoryId === 'new' && payload.categoryName?.trim()) {
+    try {
+      const { data: existingCat } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .ilike('name', payload.categoryName.trim())
+        .maybeSingle();
+
+      if (existingCat) {
+        resolvedCategoryId = existingCat.id;
+      } else {
+        const { data: newCat } = await supabase
+          .from('categories')
+          .insert({
+            tenant_id: tenantId,
+            name: payload.categoryName.trim(),
+            sort_order: 10,
+            active: true,
+          })
+          .select('id')
+          .single();
+
+        if (newCat) resolvedCategoryId = newCat.id;
+      }
+    } catch (catErr) {
+      console.warn('[Menu Service] Resolve category on update notice:', catErr);
+    }
+  }
+
+  // 2. Determine min pizza size base price if pizza
+  let minSizePrice = 42.0;
+  if (payload.isPizza ?? true) {
+    try {
+      const { data: sizes } = await supabase
+        .from('pizza_sizes')
+        .select('base_price')
+        .eq('tenant_id', tenantId)
+        .eq('active', true)
+        .order('base_price', { ascending: true });
+
+      const firstSize = sizes?.[0];
+      if (firstSize) {
+        minSizePrice = Number(firstSize.base_price);
+      }
+    } catch (sizeErr) {
+      console.warn('[Menu Service] Fetch size for update notice:', sizeErr);
+    }
+  }
+
   const updatePayload: {
     name?: string;
     description?: string | null;
@@ -712,10 +898,18 @@ export async function updateProduct(
   if (payload.description !== undefined)
     updatePayload.description = payload.description.trim() || null;
   if (payload.imageUrl !== undefined) updatePayload.image_url = payload.imageUrl.trim() || null;
-  if (payload.basePrice !== undefined) updatePayload.base_price = payload.basePrice;
+  if (payload.basePrice !== undefined) {
+    if (payload.isPizza && payload.basePrice > 0 && payload.basePrice < minSizePrice) {
+      updatePayload.base_price = minSizePrice;
+    } else {
+      updatePayload.base_price = payload.basePrice;
+    }
+  }
   if (payload.isPizza !== undefined) updatePayload.is_pizza = payload.isPizza;
   if (payload.active !== undefined) updatePayload.active = payload.active;
-  if (payload.categoryId !== undefined) updatePayload.category_id = payload.categoryId;
+  if (resolvedCategoryId !== undefined && resolvedCategoryId !== 'new') {
+    updatePayload.category_id = resolvedCategoryId;
+  }
   updatePayload.updated_at = new Date().toISOString();
 
   try {
@@ -739,6 +933,30 @@ export async function updateProduct(
       throw updateErr;
     }
 
+    // 3. If pizza, synchronize additional_price in pizza_flavors
+    const isPizzaProduct = updatedProd ? updatedProd.is_pizza : payload.isPizza;
+    let computedAdditionalPrice = 0;
+    if (isPizzaProduct && productId) {
+      const finalPrice = updatedProd
+        ? Number(updatedProd.base_price)
+        : (updatePayload.base_price ?? minSizePrice);
+      computedAdditionalPrice = Math.max(0, Math.round((finalPrice - minSizePrice) * 100) / 100);
+
+      try {
+        await supabase.from('pizza_flavors').upsert(
+          {
+            tenant_id: tenantId,
+            product_id: productId,
+            additional_price: computedAdditionalPrice,
+            active: updatedProd ? updatedProd.active : (payload.active ?? true),
+          },
+          { onConflict: 'tenant_id, product_id' },
+        );
+      } catch (flErr) {
+        console.warn('[Menu Service] Update pizza flavor notice:', flErr);
+      }
+    }
+
     // Update local cache
     const currentLocal = getLocalStockItems(tenantId);
     let updatedItem: StockMenuItem | undefined;
@@ -754,10 +972,11 @@ export async function updateProduct(
             ? updatedProd.image_url || undefined
             : (payload.imageUrl ?? item.imageUrl),
           price: updatedProd ? Number(updatedProd.base_price) : (payload.basePrice ?? item.price),
+          additionalPrice: isPizzaProduct ? computedAdditionalPrice : undefined,
           active: updatedProd ? updatedProd.active : (payload.active ?? item.active),
           categoryId: updatedProd
             ? updatedProd.category_id
-            : (payload.categoryId ?? item.categoryId),
+            : (resolvedCategoryId ?? item.categoryId),
           categoryLabel: payload.categoryName || item.categoryLabel,
           isPizza: updatedProd ? updatedProd.is_pizza : (payload.isPizza ?? item.isPizza),
           updatedAt:
