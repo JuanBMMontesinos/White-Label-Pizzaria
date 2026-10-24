@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button, Badge } from '@pizzaria/ui';
 import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
 import { PizzaBuilderModal } from './PizzaBuilderModal';
@@ -51,12 +52,72 @@ function getOrderStatusBadgeLabel(status: OrderEntity['status']): {
 
 export function StorefrontClient({ catalog }: StorefrontClientProps) {
   const { tenant, categories, products, pizzaSizes, pizzaFlavors, crusts, pricingModel } = catalog;
+  const router = useRouter();
 
   const isHydrated = useCartHydrated();
   const { openCart, getTotalItems, getSubtotal, addItem, setActiveTenant } = useCartStore();
 
   const totalCartItems = isHydrated ? getTotalItems() : 0;
   const cartSubtotal = isHydrated ? getSubtotal() : 0;
+
+  // Dynamic Pricing Flash Sale Countdown Timer
+  const [timeLeftFormatted, setTimeLeftFormatted] = useState<string>('');
+
+  useEffect(() => {
+    if (
+      catalog.activeDynamicPricing?.type !== 'FLASH_SALE_IDLE' ||
+      !catalog.activeDynamicPricing.expiresAt
+    ) {
+      setTimeLeftFormatted('');
+      return;
+    }
+
+    const expiryTime = new Date(catalog.activeDynamicPricing.expiresAt).getTime();
+
+    const updateCountdown = () => {
+      const now = Date.now();
+      const diffMs = expiryTime - now;
+
+      if (diffMs <= 0) {
+        setTimeLeftFormatted('00:00 (Expirado)');
+        router.refresh();
+        return;
+      }
+
+      const totalSeconds = Math.floor(diffMs / 1000);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      setTimeLeftFormatted(
+        `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`,
+      );
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+
+    return () => clearInterval(interval);
+  }, [catalog.activeDynamicPricing, router]);
+
+  // Realtime updates listener for dynamic pricing publications
+  useEffect(() => {
+    if (!tenant?.id) return;
+
+    const supabase = createClient();
+    const channel = supabase.channel(`catalog:${tenant.id}:updates`);
+
+    channel
+      .on('broadcast', { event: 'PRICING_STATE_UPDATED' }, () => {
+        router.refresh();
+      })
+      .on('broadcast', { event: 'ITEM_UPDATED' }, () => {
+        router.refresh();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [tenant?.id, router]);
 
   // Search with Debounce
   const [searchInput, setSearchInput] = useState<string>('');
@@ -463,6 +524,95 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
         </div>
       </header>
 
+      {/* 1.2 DYNAMIC PRICING: FLASH SALE IDLE BANNER (WITH LIVE TTL COUNTDOWN) */}
+      {catalog.activeDynamicPricing?.type === 'FLASH_SALE_IDLE' && (
+        <div
+          data-testid="flash-sale-banner"
+          className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 font-bold border-b border-amber-600/40 shadow-md relative overflow-hidden"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 relative z-10">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-amber-400 text-xl shadow-sm animate-bounce">
+                ⚡
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-slate-950 text-amber-400">
+                    Promoção Relâmpago
+                  </span>
+                  <span className="text-sm font-black">{catalog.activeDynamicPricing.title}</span>
+                </div>
+                <p className="text-xs text-slate-900 mt-0.5 font-medium leading-snug">
+                  {catalog.activeDynamicPricing.description}{' '}
+                  {catalog.activeDynamicPricing.targetFlavors && (
+                    <span className="font-bold underline decoration-slate-950">
+                      Sabores com desconto: {catalog.activeDynamicPricing.targetFlavors.join(', ')}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+              {timeLeftFormatted && (
+                <div className="flex items-center gap-1.5 bg-slate-950/90 text-amber-400 px-3 py-1.5 rounded-xl border border-amber-400/30 text-xs font-mono font-black shadow-sm">
+                  <span className="material-symbols-outlined text-sm animate-spin">timer</span>
+                  <span>{timeLeftFormatted}</span>
+                </div>
+              )}
+              <button
+                onClick={() => {
+                  const firstPromo = products.find((p) => p.isFlashSale);
+                  handleOpenPizzaBuilder(firstPromo);
+                }}
+                className="rounded-xl bg-slate-950 text-amber-400 hover:bg-slate-900 px-3.5 py-1.5 text-xs font-extrabold shadow-sm transition-all flex items-center gap-1"
+              >
+                <span>Aproveitar Agora</span>
+                <span className="material-symbols-outlined text-sm">arrow_forward</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1.3 DYNAMIC PRICING: PEAK MODULATION QUALITY PROTECTION BANNER */}
+      {catalog.activeDynamicPricing?.type === 'PEAK_MODULATION' && (
+        <div
+          data-testid="peak-modulation-banner"
+          className="bg-gradient-to-r from-rose-950/90 via-slate-900 to-rose-950/90 text-white border-b border-rose-500/30 shadow-md"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-400 text-xl border border-rose-500/30">
+                🔥
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs uppercase tracking-wider font-black px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                    Alta Demanda na Cozinha
+                  </span>
+                  <span className="text-sm font-extrabold">
+                    {catalog.activeDynamicPricing.title}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {catalog.activeDynamicPricing.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span className="rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 px-2.5 py-1 text-xs font-bold">
+                Taxa de Pico: +R$ 2,00
+              </span>
+              <span className="rounded-xl bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-1 text-xs font-bold">
+                Entrega estimada: {tenant.deliveryEstimatedTime}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 1.5 ACTIVE ORDER / PENDING PIX AUTO-RECOVERY BANNER (WHATSAPP GUEST FLOW) */}
       {isHydrated &&
         activeOrder &&
@@ -760,7 +910,11 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
       />
 
       {/* 7. CART DRAWER */}
-      <CartDrawer deliveryFeeBase={tenant.deliveryFeeBase} />
+      <CartDrawer
+        deliveryFeeBase={tenant.deliveryFeeBase}
+        originalDeliveryFeeBase={tenant.originalDeliveryFeeBase}
+        activeDynamicPricing={catalog.activeDynamicPricing}
+      />
 
       {/* 7.2 CUSTOMER ACCOUNT MODAL (PROFILE, DELIVERY ADDRESS & ORDER HISTORY ISOLATED BY TENANT) */}
       <CustomerAccountModal
@@ -959,6 +1113,12 @@ function ProductCard({ product, onCustomizePizza, onAddSimpleProduct }: ProductC
 
         {/* Top Badges */}
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+          {product.isFlashSale && product.discountPercent && (
+            <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 text-[11px] font-black shadow-lg shadow-amber-950/40 flex items-center gap-1 animate-pulse">
+              <span>⚡</span>
+              <span>-{product.discountPercent}% OFF • Relâmpago</span>
+            </span>
+          )}
           {product.tag && (
             <span className="px-2.5 py-1 rounded-lg bg-surface-dark/80 backdrop-blur-md text-white text-[11px] font-bold shadow-sm">
               {product.tag}
@@ -988,12 +1148,42 @@ function ProductCard({ product, onCustomizePizza, onAddSimpleProduct }: ProductC
         {/* Price & Action Button */}
         <div className="pt-3 border-t border-border-light dark:border-border-dark flex items-center justify-between gap-2">
           <div>
-            <span className="block text-[11px] text-text-sec-light dark:text-text-sec-dark font-medium">
-              {product.isPizza ? 'A partir de' : 'Preço'}
-            </span>
-            <span className="text-lg font-extrabold text-primary">
-              R$ {product.basePrice.toFixed(2).replace('.', ',')}
-            </span>
+            {product.isFlashSale &&
+            product.originalPrice &&
+            product.originalPrice > product.basePrice ? (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-text-muted-light dark:text-text-muted-dark line-through font-semibold">
+                    De R$ {product.originalPrice.toFixed(2).replace('.', ',')}
+                  </span>
+                  <span className="text-[10px] font-black text-amber-500 bg-amber-500/10 px-1.5 py-0.2 rounded">
+                    -{product.discountPercent}%
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    Por
+                  </span>
+                  <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-display">
+                    R$ {product.basePrice.toFixed(2).replace('.', ',')}
+                  </span>
+                </div>
+                {product.savingsAmount && product.savingsAmount > 0 && (
+                  <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    Economize R$ {product.savingsAmount.toFixed(2).replace('.', ',')}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div>
+                <span className="block text-[11px] text-text-sec-light dark:text-text-sec-dark font-medium">
+                  {product.isPizza ? 'A partir de' : 'Preço'}
+                </span>
+                <span className="text-lg font-extrabold text-primary">
+                  R$ {product.basePrice.toFixed(2).replace('.', ',')}
+                </span>
+              </div>
+            )}
           </div>
 
           {product.isPizza ? (

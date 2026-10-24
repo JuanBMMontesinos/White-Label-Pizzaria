@@ -112,7 +112,7 @@ export function PizzaBuilderModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Live Price Calculation
+  // Live Price Calculation with Dynamic Promotional Pricing Support
   const priceBreakdown = useMemo(() => {
     const basePrice = selectedSize ? selectedSize.basePrice : 0;
     const crustPrice = selectedCrust ? selectedCrust.additionalPrice : 0;
@@ -138,14 +138,38 @@ export function PizzaBuilderModal({
       }
     }
 
-    const total =
+    const rawTotal =
       Math.round((basePrice + flavorAdditional + crustPrice + Number.EPSILON) * 100) / 100;
+
+    // Calculate dynamic promotional discount for slots with promotional flavors
+    let promotionalSavings = 0;
+    const hasPromotionalFlavors = slots.some((s) => s.flavor?.isFlashSale);
+
+    if (hasPromotionalFlavors && selectedFlavorObjects.length > 0) {
+      slots.forEach((slot) => {
+        if (slot.flavor?.isFlashSale && slot.flavor.discountPercent) {
+          const slotProportionalBase =
+            (basePrice + slot.flavor.additionalPrice) * slot.fractionValue;
+          const slotDiscount = slotProportionalBase * (slot.flavor.discountPercent / 100);
+          promotionalSavings += slotDiscount;
+        }
+      });
+    }
+
+    promotionalSavings = Math.round((promotionalSavings + Number.EPSILON) * 100) / 100;
+    const finalTotal = Math.max(
+      0,
+      Math.round((rawTotal - promotionalSavings + Number.EPSILON) * 100) / 100,
+    );
 
     return {
       basePrice,
       crustPrice,
       flavorAdditional: Math.round((flavorAdditional + Number.EPSILON) * 100) / 100,
-      total,
+      originalTotal: rawTotal,
+      promotionalSavings,
+      total: finalTotal,
+      hasFlashSale: promotionalSavings > 0,
       highestFlavorName:
         pricingModel === 'highest' && selectedFlavorObjects.length > 0
           ? [...selectedFlavorObjects].sort((a, b) => b.additionalPrice - a.additionalPrice)[0]
@@ -225,6 +249,9 @@ export function PizzaBuilderModal({
       isPizza: true,
       quantity: 1,
       unitPrice: priceBreakdown.total,
+      originalUnitPrice: priceBreakdown.hasFlashSale ? priceBreakdown.originalTotal : undefined,
+      isFlashSale: priceBreakdown.hasFlashSale,
+      savingsAmount: priceBreakdown.hasFlashSale ? priceBreakdown.promotionalSavings : undefined,
       size: {
         id: selectedSize.id,
         name: selectedSize.name,
@@ -880,9 +907,16 @@ export function PizzaBuilderModal({
                               >
                                 <div className="space-y-1">
                                   <div className="flex items-start justify-between gap-1.5">
-                                    <h5 className="text-xs sm:text-sm font-bold text-text-main-light dark:text-text-main-dark">
-                                      {flavor.name}
-                                    </h5>
+                                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                      <h5 className="text-xs sm:text-sm font-bold text-text-main-light dark:text-text-main-dark truncate">
+                                        {flavor.name}
+                                      </h5>
+                                      {flavor.isFlashSale && flavor.discountPercent && (
+                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 shadow-sm animate-pulse">
+                                          ⚡ -{flavor.discountPercent}%
+                                        </span>
+                                      )}
+                                    </div>
                                     <span className="text-xs font-extrabold text-primary flex-shrink-0">
                                       {flavor.additionalPrice > 0
                                         ? `+ R$ ${flavor.additionalPrice.toFixed(2).replace('.', ',')}`
@@ -1074,13 +1108,27 @@ export function PizzaBuilderModal({
                 <span>• Borda: + R$ {priceBreakdown.crustPrice.toFixed(2).replace('.', ',')}</span>
               )}
             </div>
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2 flex-wrap">
               <span className="text-xs font-semibold text-text-sec-light dark:text-text-sec-dark">
                 Subtotal da Pizza:
               </span>
-              <span className="text-2xl font-black text-primary">
-                R$ {priceBreakdown.total.toFixed(2).replace('.', ',')}
-              </span>
+              {priceBreakdown.hasFlashSale && priceBreakdown.promotionalSavings > 0 ? (
+                <>
+                  <span className="text-xs line-through text-text-muted-light dark:text-text-muted-dark font-medium">
+                    De R$ {priceBreakdown.originalTotal.toFixed(2).replace('.', ',')}
+                  </span>
+                  <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-display">
+                    Por R$ {priceBreakdown.total.toFixed(2).replace('.', ',')}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-400 px-2 py-0.5 text-xs font-black">
+                    ⚡ Economize R$ {priceBreakdown.promotionalSavings.toFixed(2).replace('.', ',')}
+                  </span>
+                </>
+              ) : (
+                <span className="text-2xl font-black text-primary">
+                  R$ {priceBreakdown.total.toFixed(2).replace('.', ',')}
+                </span>
+              )}
             </div>
           </div>
 

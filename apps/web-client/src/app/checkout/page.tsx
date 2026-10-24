@@ -32,11 +32,16 @@ import {
   validateCardCvv,
 } from '../../lib/payment-utils';
 import { CardBrandIcon } from '../../components/CardBrandIcon';
+import { isEventActive, type DynamicPricingEventRecord } from '../../lib/dynamic-pricing-client';
 
 export default function CheckoutPage() {
   const router = useRouter();
   const isHydrated = useCartHydrated();
   const { items, clearCart, getSubtotal, activeTenantSlug, setActiveTenant } = useCartStore();
+
+  const [activePricingEvent, setActivePricingEvent] = useState<DynamicPricingEventRecord | null>(
+    null,
+  );
 
   const [tenantDetails, setTenantDetails] = useState<{ id: string; name: string; slug: string }>({
     id: '11111111-1111-1111-1111-111111111111',
@@ -166,14 +171,28 @@ export default function CheckoutPage() {
             localStorage.setItem('pizzaria_active_tenant_name', data.business_name);
             localStorage.setItem('pizzaria_active_tenant_slug', data.slug);
 
-            const { data: settings } = await supabase
-              .from('tenant_settings')
-              .select('primary_color, secondary_color')
-              .eq('tenant_id', data.id)
-              .maybeSingle();
+            const [{ data: settings }, { data: activeEvent }] = await Promise.all([
+              supabase
+                .from('tenant_settings')
+                .select('primary_color, secondary_color')
+                .eq('tenant_id', data.id)
+                .maybeSingle(),
+              supabase
+                .from('dynamic_pricing_events')
+                .select('*')
+                .eq('tenant_id', data.id)
+                .eq('status', 'ACTIVE')
+                .order('activated_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            ]);
 
             if (settings?.primary_color) {
               applyTenantThemeToDom(settings.primary_color, settings.secondary_color || undefined);
+            }
+
+            if (activeEvent && isEventActive(activeEvent)) {
+              setActivePricingEvent(activeEvent);
             }
           }
         });
@@ -570,8 +589,15 @@ export default function CheckoutPage() {
   };
 
   // Calculations
+  const peakSurcharge =
+    activePricingEvent?.event_type === 'PEAK_MODULATION' && deliveryType === 'delivery'
+      ? Number(activePricingEvent.delivery_surcharge) || 2.0
+      : 0;
   const freightCalc = calculateDeliveryFreight(cep, deliveryType, subtotal);
-  const deliveryFee = freightCalc.fee;
+  const deliveryFee =
+    freightCalc.fee > 0 && !freightCalc.freeShipping
+      ? freightCalc.fee + peakSurcharge
+      : freightCalc.fee;
   const discountAmount = appliedCoupon
     ? Math.round(subtotal * (appliedCoupon.discountPct / 100) * 100) / 100
     : 0;
@@ -1685,12 +1711,37 @@ export default function CheckoutPage() {
                     className="p-3.5 rounded-2xl border border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark text-xs space-y-1.5 transition-all"
                   >
                     <div className="flex justify-between items-start font-bold">
-                      <span className="text-text-main-light dark:text-text-main-dark">
-                        {item.quantity}x {item.name}
-                      </span>
-                      <span className="text-primary font-extrabold flex-shrink-0">
-                        R$ {item.subtotal.toFixed(2).replace('.', ',')}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span className="text-text-main-light dark:text-text-main-dark">
+                          {item.quantity}x {item.name}
+                        </span>
+                        {item.isFlashSale && (
+                          <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-black bg-amber-500/20 text-amber-500 uppercase">
+                            ⚡ Oferta Relâmpago
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-right flex-shrink-0">
+                        {item.isFlashSale &&
+                          item.originalUnitPrice &&
+                          item.originalUnitPrice > item.unitPrice && (
+                            <span className="block text-[10px] text-text-muted-light dark:text-text-muted-dark line-through font-semibold">
+                              R${' '}
+                              {(item.originalUnitPrice * item.quantity)
+                                .toFixed(2)
+                                .replace('.', ',')}
+                            </span>
+                          )}
+                        <span
+                          className={`font-extrabold ${
+                            item.isFlashSale
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-primary'
+                          }`}
+                        >
+                          R$ {item.subtotal.toFixed(2).replace('.', ',')}
+                        </span>
+                      </div>
                     </div>
 
                     {item.isPizza && item.flavors && (
@@ -1743,6 +1794,19 @@ export default function CheckoutPage() {
                 )}
               </div>
 
+              {/* Peak Surcharge Callout */}
+              {peakSurcharge > 0 && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-rose-400">
+                    local_fire_department
+                  </span>
+                  <span>
+                    Taxa de alta demanda (+R$ {peakSurcharge.toFixed(2).replace('.', ',')}) incluída
+                    na entrega.
+                  </span>
+                </div>
+              )}
+
               {/* Cost Breakdown */}
               <div className="pt-3 border-t border-border-light dark:border-border-dark space-y-2 text-xs text-text-sec-light dark:text-text-sec-dark">
                 <div className="flex justify-between">
@@ -1752,8 +1816,15 @@ export default function CheckoutPage() {
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span>Taxa de Entrega</span>
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center gap-1.5">
+                    <span>Taxa de Entrega</span>
+                    {peakSurcharge > 0 && (
+                      <span className="text-[10px] font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.2 rounded">
+                        Pico (+R$ {peakSurcharge.toFixed(2).replace('.', ',')})
+                      </span>
+                    )}
+                  </div>
                   <span className="font-semibold text-text-main-light dark:text-text-main-dark">
                     {deliveryType === 'takeaway' || freightCalc.freeShipping ? (
                       <span className="text-feedback-success font-bold uppercase">Grátis</span>

@@ -5,12 +5,19 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Button, Badge } from '@pizzaria/ui';
 import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
+import type { ActiveDynamicPricing } from '../lib/types';
 
 export interface CartDrawerProps {
   deliveryFeeBase?: number;
+  originalDeliveryFeeBase?: number;
+  activeDynamicPricing?: ActiveDynamicPricing | null;
 }
 
-export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
+export function CartDrawer({
+  deliveryFeeBase = 7.5,
+  originalDeliveryFeeBase,
+  activeDynamicPricing,
+}: CartDrawerProps) {
   const isHydrated = useCartHydrated();
   const {
     items,
@@ -248,11 +255,29 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
                     </button>
                   </div>
 
-                  {/* Subtotal */}
+                  {/* Subtotal & Promo indicators */}
                   <div className="text-right">
-                    <span className="text-sm font-extrabold text-primary">
+                    {item.isFlashSale &&
+                      item.originalUnitPrice &&
+                      item.originalUnitPrice > item.unitPrice && (
+                        <span className="block text-[10px] text-text-muted-light dark:text-text-muted-dark line-through font-semibold">
+                          R$ {(item.originalUnitPrice * item.quantity).toFixed(2).replace('.', ',')}
+                        </span>
+                      )}
+                    <span
+                      className={`text-sm font-extrabold ${
+                        item.isFlashSale
+                          ? 'text-emerald-600 dark:text-emerald-400 font-black'
+                          : 'text-primary'
+                      }`}
+                    >
                       R$ {item.subtotal.toFixed(2).replace('.', ',')}
                     </span>
+                    {item.isFlashSale && (
+                      <span className="block text-[9px] font-black uppercase text-amber-500">
+                        ⚡ Oferta Relâmpago
+                      </span>
+                    )}
                     {item.quantity > 1 && (
                       <span className="block text-[10px] text-text-sec-light dark:text-text-sec-dark">
                         R$ {item.unitPrice.toFixed(2).replace('.', ',')} un.
@@ -276,11 +301,25 @@ export function CartDrawer({ deliveryFeeBase = 7.5 }: CartDrawerProps) {
                   R$ {subtotal.toFixed(2).replace('.', ',')}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span>Taxa de Entrega</span>
-                <span className="font-semibold text-text-main-light dark:text-text-main-dark">
-                  R$ {deliveryFeeBase.toFixed(2).replace('.', ',')}
-                </span>
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-1.5">
+                  <span>Taxa de Entrega</span>
+                  {activeDynamicPricing?.type === 'PEAK_MODULATION' && (
+                    <span className="text-[10px] font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.2 rounded">
+                      Pico (+R$ 2,00)
+                    </span>
+                  )}
+                </div>
+                <div className="text-right">
+                  {originalDeliveryFeeBase && originalDeliveryFeeBase < deliveryFeeBase && (
+                    <span className="text-[10px] text-text-muted-light dark:text-text-muted-dark line-through mr-1.5 font-medium">
+                      R$ {originalDeliveryFeeBase.toFixed(2).replace('.', ',')}
+                    </span>
+                  )}
+                  <span className="font-semibold text-text-main-light dark:text-text-main-dark">
+                    R$ {deliveryFeeBase.toFixed(2).replace('.', ',')}
+                  </span>
+                </div>
               </div>
               <div className="flex justify-between text-sm sm:text-base font-extrabold text-text-main-light dark:text-text-main-dark pt-1.5 border-t border-border-light dark:border-border-dark">
                 <span>Total do Pedido</span>
