@@ -63,6 +63,22 @@ export interface UpdateProductPayload {
   active?: boolean;
 }
 
+export interface CreatePizzaSizePayload {
+  name: string;
+  slices: number;
+  maxFlavors: number;
+  basePrice: number;
+  active?: boolean;
+}
+
+export interface UpdatePizzaSizePayload {
+  name?: string;
+  slices?: number;
+  maxFlavors?: number;
+  basePrice?: number;
+  active?: boolean;
+}
+
 export const INITIAL_STOCK_ITEMS: Record<string, StockMenuItem[]> = {
   '11111111-1111-1111-1111-111111111111': [
     {
@@ -1089,6 +1105,177 @@ export async function deleteProduct(
   }
 
   return { success: true };
+}
+
+/**
+ * Creates a new pizza size in Supabase.
+ */
+export async function createPizzaSize(
+  tenantId: string,
+  payload: CreatePizzaSizePayload,
+): Promise<{ success: boolean; size?: PizzaSizeItem; error?: string }> {
+  if (!tenantId) {
+    return { success: false, error: 'Tenant ID é obrigatório.' };
+  }
+  const cleanName = payload.name.trim();
+  if (!cleanName) {
+    return { success: false, error: 'O nome do tamanho é obrigatório.' };
+  }
+  if (payload.basePrice <= 0) {
+    return { success: false, error: 'O preço base deve ser maior que zero.' };
+  }
+
+  const supabase = createClient();
+  try {
+    const { data: newSize, error } = await supabase
+      .from('pizza_sizes')
+      .insert({
+        tenant_id: tenantId,
+        name: cleanName,
+        slices: payload.slices,
+        max_flavors: payload.maxFlavors,
+        base_price: payload.basePrice,
+        active: payload.active ?? true,
+      })
+      .select('id, name, slices, max_flavors, base_price, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe um tamanho com o nome "${cleanName}" nesta pizzaria.`,
+        };
+      }
+      throw error;
+    }
+
+    const sizeItem: PizzaSizeItem = {
+      id: newSize.id,
+      name: newSize.name,
+      slices: newSize.slices,
+      maxFlavors: newSize.max_flavors,
+      basePrice: Number(newSize.base_price),
+      active: newSize.active,
+    };
+
+    return { success: true, size: sizeItem };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao criar tamanho:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao criar tamanho de pizza' };
+  }
+}
+
+/**
+ * Updates an existing pizza size.
+ */
+export async function updatePizzaSize(
+  tenantId: string,
+  sizeId: string,
+  payload: UpdatePizzaSizePayload,
+): Promise<{ success: boolean; size?: PizzaSizeItem; error?: string }> {
+  if (!tenantId || !sizeId) {
+    return { success: false, error: 'Tenant ID e Size ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  const updatePayload: {
+    name?: string;
+    slices?: number;
+    max_flavors?: number;
+    base_price?: number;
+    active?: boolean;
+    updated_at?: string;
+  } = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (payload.name !== undefined) updatePayload.name = payload.name.trim();
+  if (payload.slices !== undefined) updatePayload.slices = payload.slices;
+  if (payload.maxFlavors !== undefined) updatePayload.max_flavors = payload.maxFlavors;
+  if (payload.basePrice !== undefined) updatePayload.base_price = payload.basePrice;
+  if (payload.active !== undefined) updatePayload.active = payload.active;
+
+  try {
+    const { data: updatedSize, error } = await supabase
+      .from('pizza_sizes')
+      .update(updatePayload)
+      .eq('tenant_id', tenantId)
+      .eq('id', sizeId)
+      .select('id, name, slices, max_flavors, base_price, active')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        return {
+          success: false,
+          error: `Já existe outro tamanho com o nome "${payload.name}" nesta pizzaria.`,
+        };
+      }
+      throw error;
+    }
+
+    const sizeItem: PizzaSizeItem = {
+      id: updatedSize.id,
+      name: updatedSize.name,
+      slices: updatedSize.slices,
+      maxFlavors: updatedSize.max_flavors,
+      basePrice: Number(updatedSize.base_price),
+      active: updatedSize.active,
+    };
+
+    return { success: true, size: sizeItem };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao atualizar tamanho:', err);
+    return {
+      success: false,
+      error: (err as Error)?.message || 'Erro ao atualizar tamanho de pizza',
+    };
+  }
+}
+
+/**
+ * Deletes a pizza size IF it has never been used in order_items.
+ */
+export async function deletePizzaSize(
+  tenantId: string,
+  sizeId: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!tenantId || !sizeId) {
+    return { success: false, error: 'Tenant ID e Size ID são obrigatórios.' };
+  }
+
+  const supabase = createClient();
+  try {
+    // Check if any order items used this size
+    const { data: ordersWithSize } = await supabase
+      .from('order_items')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('size_id', sizeId)
+      .limit(1);
+
+    if (ordersWithSize && ordersWithSize.length > 0) {
+      return {
+        success: false,
+        error:
+          'Este tamanho não pode ser excluído pois já foi utilizado em pedidos do histórico. Use a opção "Pausar/Desativar" para retirá-lo da vitrine.',
+      };
+    }
+
+    const { error: delErr } = await supabase
+      .from('pizza_sizes')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .eq('id', sizeId);
+
+    if (delErr) throw delErr;
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[Menu Service] Falha ao excluir tamanho:', err);
+    return { success: false, error: (err as Error)?.message || 'Erro ao excluir tamanho de pizza' };
+  }
 }
 
 export interface PublishMenuResult {

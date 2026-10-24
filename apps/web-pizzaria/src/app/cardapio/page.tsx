@@ -18,6 +18,7 @@ import { isRouteAllowedForRole } from '../../lib/rbac';
 import { ProductFormModal } from '../../components/cardapio/ProductFormModal';
 import { ProductDetailsModal } from '../../components/cardapio/ProductDetailsModal';
 import { DeleteProductModal } from '../../components/cardapio/DeleteProductModal';
+import { PizzaSizesModal } from '../../components/cardapio/PizzaSizesModal';
 
 export default function CardapioDashboardPage() {
   const { tenant, user } = useTenantSession();
@@ -54,6 +55,9 @@ export default function CardapioDashboardPage() {
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<StockMenuItem | null>(null);
+
+  const [isSizesModalOpen, setIsSizesModalOpen] = useState(false);
+  const [selectedSizeIdForEdit, setSelectedSizeIdForEdit] = useState<string | null>(null);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -183,6 +187,11 @@ export default function CardapioDashboardPage() {
   };
 
   const handleOpenEditModal = (product: StockMenuItem) => {
+    if (product.type === 'size') {
+      setSelectedSizeIdForEdit(product.id);
+      setIsSizesModalOpen(true);
+      return;
+    }
     setEditingProduct(product);
     setIsFormOpen(true);
   };
@@ -351,6 +360,22 @@ export default function CardapioDashboardPage() {
             >
               <span className="material-symbols-outlined text-lg">add_circle</span>
               <span>+ Novo Produto</span>
+            </button>
+
+            {/* Action: Tamanhos de Pizza */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSizeIdForEdit(null);
+                setIsSizesModalOpen(true);
+              }}
+              className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+              title="Gerenciar diâmetros, fatias, limites de sabores e preços base"
+            >
+              <span className="material-symbols-outlined text-base text-orange-400">
+                straighten
+              </span>
+              <span>Tamanhos ({pizzaSizes?.length ?? 0})</span>
             </button>
 
             {canImportWithAi && (
@@ -996,6 +1021,17 @@ export default function CardapioDashboardPage() {
         }}
         product={deletingProduct}
         onConfirmDelete={handleConfirmDelete}
+      />
+
+      <PizzaSizesModal
+        isOpen={isSizesModalOpen}
+        onClose={() => {
+          setIsSizesModalOpen(false);
+          setSelectedSizeIdForEdit(null);
+        }}
+        tenantId={tenantId}
+        onSizesChanged={loadData}
+        initialSelectedSizeId={selectedSizeIdForEdit}
       />
     </div>
   );
