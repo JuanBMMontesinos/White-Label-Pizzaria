@@ -659,7 +659,7 @@ export default function PredictiveStockPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
+                <tr className="border-b border-slate-800 bg-slate-950/60 text-slate-400 font-semibold uppercase tracking-wider text-[11px] whitespace-nowrap">
                   <th className="py-3 px-4">Insumo</th>
                   <th className="py-3 px-4">Unidade</th>
                   <th className="py-3 px-4">Necessário FDS</th>
@@ -684,12 +684,12 @@ export default function PredictiveStockPage() {
                       <td className="py-3 px-4 font-sans font-bold text-white">{item.name}</td>
                       <td className="py-3 px-4 text-slate-400">{item.unit}</td>
                       <td className="py-3 px-4 font-bold text-slate-200">{item.requiredAmount}</td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2.5">
                           <button
                             type="button"
                             onClick={() => setModalSelectedItem(item)}
-                            className="flex items-center gap-1 text-slate-200 hover:text-orange-400 font-bold group cursor-pointer"
+                            className="w-14 shrink-0 text-left font-mono font-bold text-slate-200 hover:text-orange-400 group cursor-pointer transition-colors"
                             title="Clique para lançar entrada ou ajustar estoque"
                           >
                             <span className="underline decoration-slate-600 group-hover:decoration-orange-400 text-sm">
@@ -700,7 +700,7 @@ export default function PredictiveStockPage() {
                           <button
                             type="button"
                             onClick={() => setModalSelectedItem(item)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-600/20 hover:bg-orange-600 border border-orange-500/40 text-[11px] font-sans font-bold text-orange-300 hover:text-white transition-all shadow-sm cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-orange-600/20 hover:bg-orange-600 border border-orange-500/40 text-[11px] font-sans font-bold text-orange-300 hover:text-white transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
                             title={`Adicionar compra/entrada de ${item.name}`}
                           >
                             <span className="material-symbols-outlined text-[13px]">add</span>
