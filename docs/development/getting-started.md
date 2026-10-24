@@ -165,7 +165,11 @@ O comando `npx supabase db reset` executa em ordem cronológica:
 8. `packages/database/supabase/migrations/00008_dynamic_pricing_and_peak_management.sql`: Adiciona coluna `products.min_cost_price` e cria tabelas `dynamic_pricing_configs` e `dynamic_pricing_events`.
 9. `packages/database/supabase/migrations/00009_tenant_customers_and_oauth_fix.sql`: Cria a tabela `public.tenant_customers` com isolamento por `tenant_id` para clientes OAuth/PKCE.
 10. `packages/database/supabase/migrations/00010_operational_rbac_and_teste_seed.sql`: Atualiza políticas RLS operacionais (`kitchen`, `courier`, `attendant`) em `orders`, `order_items`, `products`, `pizza_sizes` e `pizza_flavors` e provisiona os usuários e catálogo da **Pizzaria Teste**.
-11. `packages/database/supabase/seed.sql`: Popula dados realistas das 3 pizzarias ("Forneria Napoletana Artesanal LTDA", "Don Corleone Pizzaria Gourmet ME" e "Pizzaria Teste"), categorias, tamanhos, sabores, produtos, insumos e contas operacionais/clientes.
+11. `packages/database/supabase/migrations/00011_pizza_crusts_and_pricing_sync.sql`: Cria tabela `public.pizza_crusts` (bordas recheadas com precificação por tamanho e tenant) e vincula bordas selecionadas ao motor de pedidos.
+12. `packages/database/supabase/migrations/00012_dynamic_pricing_storefront_integration.sql`: Integra as regras de precificação dinâmica e modulação de picos aos endpoints e componentes da vitrine do consumidor (`web-client`).
+13. `packages/database/supabase/migrations/00013_inventory_movements_and_manual_entry.sql`: Cria a tabela `public.inventory_movements` (livro-razão/ledger de auditoria imutável), políticas RLS Zero-Trust e seed estruturado de BOM de insumos operacionais.
+14. `packages/database/supabase/migrations/00014_nfe_import_and_movement_keys.sql`: Estende o livro-razão com referências fiscais (`nfe_key`, `invoice_number`) e cria a tabela `public.nfe_imports` com constraint única anti-duplicidade `(tenant_id, nfe_key)`.
+15. `packages/database/supabase/seed.sql`: Popula dados realistas das 3 pizzarias ("Forneria Napoletana Artesanal LTDA", "Don Corleone Pizzaria Gourmet ME" e "Pizzaria Teste"), categorias, tamanhos, sabores, produtos, insumos e contas operacionais/clientes.
 
 ---
 

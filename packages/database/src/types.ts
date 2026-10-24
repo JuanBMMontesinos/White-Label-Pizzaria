@@ -861,6 +861,8 @@ export interface Database {
           new_stock: number;
           cost_per_unit: number;
           notes: string | null;
+          nfe_key: string | null;
+          invoice_number: string | null;
           created_by: string;
           created_at: string;
         };
@@ -875,6 +877,8 @@ export interface Database {
           new_stock: number;
           cost_per_unit?: number;
           notes?: string | null;
+          nfe_key?: string | null;
+          invoice_number?: string | null;
           created_by?: string;
           created_at?: string;
         };
@@ -889,7 +893,54 @@ export interface Database {
           new_stock?: number;
           cost_per_unit?: number;
           notes?: string | null;
+          nfe_key?: string | null;
+          invoice_number?: string | null;
           created_by?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      nfe_imports: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          nfe_key: string;
+          invoice_number: string;
+          supplier_name: string;
+          supplier_cnpj: string | null;
+          issued_at: string | null;
+          total_amount: number;
+          items_count: number;
+          xml_raw: string | null;
+          imported_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          nfe_key: string;
+          invoice_number: string;
+          supplier_name: string;
+          supplier_cnpj?: string | null;
+          issued_at?: string | null;
+          total_amount?: number;
+          items_count?: number;
+          xml_raw?: string | null;
+          imported_by?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          nfe_key?: string;
+          invoice_number?: string;
+          supplier_name?: string;
+          supplier_cnpj?: string | null;
+          issued_at?: string | null;
+          total_amount?: number;
+          items_count?: number;
+          xml_raw?: string | null;
+          imported_by?: string;
           created_at?: string;
         };
         Relationships: [];

@@ -1196,6 +1196,186 @@ paths:
                   currentStock:
                     type: number
 
+  /stock/movements:
+    get:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Histórico e auditoria de movimentações de estoque (Livro-Razão)
+      description: Retorna o registro imutável de movimentações de estoque (entradas, saídas, balanços e perdas) para auditoria.
+      operationId: getStockMovements
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: tenantId
+          in: query
+          description: Identificador UUID do tenant da pizzaria
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Quantidade máxima de registros retornados (1 a 50)
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Histórico de movimentações recuperado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  tenantId:
+                    type: string
+                    format: uuid
+                  movements:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockMovement'
+
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Registro pontual de movimentação de estoque (Entrada/Balanço/Perda)
+      description: Atualiza o saldo físico do item no estoque e registra a movimentação atômica no livro-razão (ledger).
+      operationId: recordStockMovement
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockMovementRequest'
+      responses:
+        '200':
+          description: Movimentação registrada e saldo atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  tenantId:
+                    type: string
+                    format: uuid
+                  itemKey:
+                    type: string
+                    example: mozzarella_kg
+                  previousStock:
+                    type: number
+                    example: 25.0
+                  newStock:
+                    type: number
+                    example: 45.0
+                  movement:
+                    $ref: '#/components/schemas/StockMovement'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /stock/movements/batch:
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Recebimento de compras em lote (1-Click Batch Receiving)
+      description: Recebe múltiplos itens de compra com base nas recomendações do motor preditivo IA e atualiza o livro-razão em lote.
+      operationId: recordBatchStockMovements
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchStockMovementsRequest'
+      responses:
+        '200':
+          description: Lote de compras recebido e processado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  tenantId:
+                    type: string
+                    format: uuid
+                  processedCount:
+                    type: integer
+                    example: 3
+                  updatedItems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                          example: mozzarella_kg
+                        newStock:
+                          type: number
+                          example: 48.8
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /stock/nfe/parse:
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Leitura e extração estruturada de arquivo XML de NF-e da SEFAZ
+      description: Processa o XML da NF-e (Modelo 55/65), realiza 'De-Para' com o catálogo de insumos e valida duplicidade fiscal por chave de 44 dígitos.
+      operationId: parseNfeXml
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NfeParseRequest'
+      responses:
+        '200':
+          description: XML processado com sucesso e metadados fiscais extraídos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NfeParseResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
+  /stock/nfe/confirm:
+    post:
+      tags:
+        - Predictive Stock & Inventory
+      summary: Confirmação e ingestão definitiva de NF-e no estoque
+      description: Persiste a fatura no registro fiscal anti-duplicidade, dá entrada nos insumos selecionados e atualiza seus custos médios de aquisição.
+      operationId: confirmNfeImport
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NfeConfirmRequest'
+      responses:
+        '200':
+          description: NF-e importada e insumos integrados ao estoque com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NfeConfirmResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+
   # ============================================================================
   # 9. DYNAMIC PRICING & PEAK MANAGEMENT (FASE 5)
   # ============================================================================
@@ -2906,6 +3086,299 @@ components:
         minStock:
           type: number
           example: 30.0
+
+    StockMovement:
+      type: object
+      required:
+        - id
+        - tenantId
+        - itemKey
+        - movementType
+        - quantity
+        - previousStock
+        - newStock
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        itemKey:
+          type: string
+          example: mozzarella_kg
+        movementType:
+          type: string
+          enum:
+            - PURCHASE_IN
+            - INVENTORY_COUNT
+            - LOSS
+            - SALE_DEDUCTION
+            - MANUAL_ENTRY
+          example: PURCHASE_IN
+        quantity:
+          type: number
+          example: 20.0
+        previousStock:
+          type: number
+          example: 25.0
+        newStock:
+          type: number
+          example: 45.0
+        costPerUnit:
+          type: number
+          example: 32.50
+        notes:
+          type: string
+          example: Compra de lote emergencial
+        nfeKey:
+          type: string
+          example: 35240312345678000199550010000012341000012341
+        invoiceNumber:
+          type: string
+          example: '1234'
+        createdBy:
+          type: string
+          example: Gerência
+        createdAt:
+          type: string
+          format: date-time
+
+    StockMovementRequest:
+      type: object
+      required:
+        - itemKey
+        - quantity
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        itemKey:
+          type: string
+          example: mozzarella_kg
+        movementType:
+          type: string
+          enum:
+            - PURCHASE_IN
+            - INVENTORY_COUNT
+            - LOSS
+            - MANUAL_ENTRY
+          default: PURCHASE_IN
+          example: PURCHASE_IN
+        quantity:
+          type: number
+          example: 15.0
+        costPerUnit:
+          type: number
+          example: 34.00
+        notes:
+          type: string
+          example: Reposição de fim de semana
+        createdBy:
+          type: string
+          example: Gerência
+
+    BatchStockMovementsRequest:
+      type: object
+      required:
+        - items
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        movementType:
+          type: string
+          default: PURCHASE_IN
+        batchNotes:
+          type: string
+          example: Recebimento de Compras Previstas (Lista IA WMA)
+        createdBy:
+          type: string
+          example: Gerência Web
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - itemKey
+              - quantity
+            properties:
+              itemKey:
+                type: string
+                example: mozzarella_kg
+              quantity:
+                type: number
+                example: 23.8
+              costPerUnit:
+                type: number
+                example: 32.50
+              notes:
+                type: string
+
+    NfeParseRequest:
+      type: object
+      required:
+        - xml
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        xml:
+          type: string
+          description: Conteúdo integral em texto do arquivo XML da NF-e
+
+    NfeParseResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        tenantId:
+          type: string
+          format: uuid
+        alreadyImported:
+          type: boolean
+          example: false
+        previousImport:
+          type: object
+          nullable: true
+          properties:
+            importedAt:
+              type: string
+              format: date-time
+            importedBy:
+              type: string
+            invoiceNumber:
+              type: string
+        data:
+          type: object
+          properties:
+            nfeKey:
+              type: string
+              example: 35240312345678000199550010000012341000012341
+            invoiceNumber:
+              type: string
+              example: '1234'
+            series:
+              type: string
+              example: '1'
+            issuedAt:
+              type: string
+              example: '2026-10-24T10:00:00-03:00'
+            supplierCnpj:
+              type: string
+              example: 12.345.678/0001-99
+            supplierName:
+              type: string
+              example: Atacadão de Alimentos e Laticínios Paulistano LTDA
+            totalAmount:
+              type: number
+              example: 1285.50
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  itemIndex:
+                    type: integer
+                  description:
+                    type: string
+                  ncm:
+                    type: string
+                  cfop:
+                    type: string
+                  unit:
+                    type: string
+                  quantity:
+                    type: number
+                  unitPrice:
+                    type: number
+                  totalPrice:
+                    type: number
+                  matchedItemKey:
+                    type: string
+                    nullable: true
+                  matchConfidence:
+                    type: number
+
+    NfeConfirmRequest:
+      type: object
+      required:
+        - nfeKey
+        - invoiceNumber
+        - supplierName
+        - items
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        nfeKey:
+          type: string
+          example: 35240312345678000199550010000012341000012341
+        invoiceNumber:
+          type: string
+          example: '1234'
+        supplierName:
+          type: string
+          example: Distribuidora Alimentos S/A
+        supplierCnpj:
+          type: string
+          example: 12.345.678/0001-99
+        issuedAt:
+          type: string
+        totalAmount:
+          type: number
+          example: 1285.50
+        createdBy:
+          type: string
+          example: Gerência Web (NF-e XML)
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - itemKey
+              - quantity
+              - description
+            properties:
+              itemKey:
+                type: string
+                example: mozzarella_kg
+              quantity:
+                type: number
+                example: 25.0
+              costPerUnit:
+                type: number
+                example: 32.50
+              description:
+                type: string
+                example: Queijo Mussarela Barra 4kg
+
+    NfeConfirmResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        tenantId:
+          type: string
+          format: uuid
+        nfeKey:
+          type: string
+        invoiceNumber:
+          type: string
+        importedItemsCount:
+          type: integer
+          example: 5
+        updatedItems:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              newStock:
+                type: number
 
     # ==========================================================================
     # SCHEMAS DE PRECIFICAÇÃO DINÂMICA (FASE 5)

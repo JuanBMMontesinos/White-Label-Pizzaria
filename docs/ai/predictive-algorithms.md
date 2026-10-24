@@ -257,8 +257,68 @@ _Gerado automaticamente pelo Motor Preditivo de IA White-Label_
 
 ---
 
+## 7. Ciclo de Vida Operacional do Estoque (Fases 1, 2 e 3)
+
+Para fechar o elo entre a **previsão algorítmica** gerada pelo motor WMA e a **execução operacional física** no salão e cozinha da pizzaria, foi implementada uma arquitetura modular de reabastecimento em três fases complementares, assegurando rastreabilidade contábil e eliminação de rupturas.
+
+```mermaid
+flowchart TD
+    AI["🤖 Motor WMA de Predição<br/>(Déficit de Insumos Δk)"] --> UI["🖥️ Painel de Estoque IA<br/>(/estoque)"]
+
+    UI -->|Opção 1: Granular| F1["1️⃣ Entrada Manual / Balanço<br/>(StockEntryModal)"]
+    UI -->|Opção 2: Alta Agilidade| F2["2️⃣ Recebimento em Lote<br/>(BatchReceiveModal)"]
+    UI -->|Opção 3: Automação Fiscal| F3["3️⃣ Importação de XML NF-e<br/>(NfeImportModal)"]
+
+    F1 --> Ledger["📚 Livro-Razão Imutável<br/>(public.inventory_movements)"]
+    F2 --> Ledger
+    F3 --> NFeTable["📑 Registro Fiscal Anti-Duplicidade<br/>(public.nfe_imports)"]
+    NFeTable --> Ledger
+
+    Ledger --> Stock["📦 Saldo Consolidado em Tempo Real<br/>(public.inventory_items.current_stock)"]
+    Stock -.->|Retroalimentação| AI
+```
+
+### 7.1. Fase 1: Livro-Razão Imutável (Ledger) e Entrada Manual
+
+- **Estrutura de Auditoria (`public.inventory_movements`)**:
+  - Toda e qualquer alteração de saldo gera uma linha imutável no ledger contendo `quantity_change` ($\Delta$), `resulting_balance`, `movement_type` (`purchase`, `adjustment`, `loss`, `nfe_import`), motivo textual, custo unitário e operador responsável (`performed_by`).
+  - O saldo em `public.inventory_items.current_stock` é atualizado atomicamente na mesma transação.
+- **Entrada Manual e Contagem Física ([`StockEntryModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/stock/StockEntryModal.tsx))**:
+  - Suporta três modos operacionais: `+ Compra Realizada`, `= Ajuste por Balanço Físico` e `- Perda ou Descarte`.
+  - **Chip Inteligente de Déficit**: Ao abrir o modal para um insumo com déficit projetado pela IA, um chip no topo exibe `Preencher déficit previsto (+X un)`. Um clique preenche automaticamente a quantidade exata recomendada pelo motor WMA.
+- **Histórico e Rastreabilidade ([`StockHistoryModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/stock/StockHistoryModal.tsx))**:
+  - Modal com linha do tempo completa de entradas, saídas e ajustes, permitindo conferência de perdas e auditoria de compras.
+
+### 7.2. Fase 2: Recebimento de Compras em Lote com 1 Clique
+
+- **Checklist Pré-Preenchido ([`BatchReceiveModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/stock/BatchReceiveModal.tsx))**:
+  - Quando as compras semanais chegam à pizzaria, o gestor clica no botão de cabeçalho `[📦 Receber Compras Previstas]`.
+  - O sistema filtra automaticamente todos os insumos que apresentavam déficit ($\Delta_k > 0$) e os apresenta em uma lista com caixas de seleção ativas e quantidades sugeridas.
+  - O operador pode desmarcar itens não entregues pelo fornecedor ou ajustar quantidades pontuais que vieram a maior ou menor.
+- **Processamento em Lote Atômico**:
+  - O endpoint `/api/v1/stock/movements/batch` persiste todas as movimentações no livro-razão e atualiza todos os saldos em lote, convertendo o status de urgência dos itens de `CRITICAL` ou `WARNING` para `ADEQUATE` em milissegundos.
+
+### 7.3. Fase 3: Ingestão Automatizada de NF-e da SEFAZ (Modelo 55/65)
+
+- **Parser XML Sem Dependências Pesadas ([`nfe-parser.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/nfe-parser.ts))**:
+  - Extrai os metadados fiscais obrigatórios: Chave de Acesso (44 dígitos), Número da Nota, Série, Data de Emissão, CNPJ e Razão Social do Fornecedor, valor total e itens discriminados (`<det>`).
+- **Motor Heurístico de "De-Para" de Insumos**:
+  - Algoritmo que correlaciona descrições livres das notas fiscais dos fornecedores (ex: `"QUEIJO MUSSARELA BARRA 4KG"`, `"FARINHA DE TRIGO TIPO 1 25KG"`, `"CAIXA PIZZA OITAVADA G"`) com os insumos canônicos da pizzaria (`mozzarella_kg`, `flour_kg`, `box_large`), calculando uma pontuação de confiança de correspondência (0 a 100%).
+  - Permite revisão e reatribuição via seletor dropdown pelo operador antes da ingestão.
+- **Defesa Anti-Duplicidade Fiscal**:
+  - A tabela `public.nfe_imports` possui chave única combinada `(tenant_id, nfe_key)`.
+  - Se a mesma nota fiscal eletrônica for importada novamente (seja por engano ou por outro colaborador), o sistema detecta a duplicidade na checagem prévia, exibindo um banner de bloqueio e desabilitando o botão de confirmação.
+- **Sincronização de Custo Médio Unitário**:
+  - O valor unitário apurado na nota fiscal é automaticamente registrado como `unit_cost` no item de estoque, garantindo que o CMV e a precificação dinâmica trabalhem sempre com custos reais de aquisição.
+- **Ambiente de Testes com XML Canônico**:
+  - O modal disponibiliza o botão `Testar com XML de Exemplo (SEFAZ)`, que carrega uma nota fiscal completa simulando fornecedores reais para demonstração ou validação local.
+
+---
+
 > 📄 **Documentos Relacionados**:
 >
+> - [Dicionário do Banco de Dados](/docs/database-dictionary.md)
+> - [Diagrama ERD do Banco de Dados](/docs/database/erd-diagram.md)
 > - [Visão Geral da Arquitetura da Camada de IA](/docs/ai/architecture-overview.md)
 > - [Especificação Técnica do Motor de OCR de Cardápios](/docs/ai/menu-ocr-spec.md)
 > - [Pipeline Autônomo de Auto-Cura (Self-Healing N3)](/docs/ai/self-healing-pipeline.md)

@@ -1,4 +1,5 @@
 import { DEFAULT_SAMPLE_INVENTORY, type CurrentStockItem } from '@pizzaria/ai-engine';
+import type { ParsedNfeData } from './nfe-parser';
 
 export type MovementType =
   'PURCHASE_IN' | 'MANUAL_ENTRY' | 'LOSS' | 'INVENTORY_COUNT' | 'SALE_DEDUCTION';
@@ -143,4 +144,84 @@ export async function fetchStockMovements(
   }
 
   return [];
+}
+
+export interface ConfirmNfePayload {
+  tenantId: string;
+  nfeKey: string;
+  invoiceNumber: string;
+  supplierName: string;
+  supplierCnpj?: string;
+  issuedAt?: string;
+  totalAmount: number;
+  items: Array<{
+    itemKey: string;
+    quantity: number;
+    costPerUnit?: number;
+    description: string;
+  }>;
+  createdBy?: string;
+}
+
+export async function parseNfeXmlRemote(
+  xml: string,
+  tenantId: string,
+): Promise<{
+  success: boolean;
+  data?: ParsedNfeData;
+  alreadyImported?: boolean;
+  previousImport?: {
+    importedAt: string;
+    importedBy: string;
+    invoiceNumber: string;
+    supplierName: string;
+  } | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/v1/stock/nfe/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ xml, tenantId }),
+    });
+
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return json;
+    }
+
+    return {
+      success: false,
+      error: json.error || 'Erro ao processar arquivo XML da NF-e.',
+    };
+  } catch (err) {
+    return { success: false, error: (err as Error).message };
+  }
+}
+
+export async function confirmNfeImport(payload: ConfirmNfePayload): Promise<{
+  success: boolean;
+  updatedItems?: Array<{ key: string; newStock: number }>;
+  updatedCount?: number;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/v1/stock/nfe/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return json;
+    }
+
+    return {
+      success: false,
+      error: json.error || 'Erro ao confirmar importação da NF-e.',
+    };
+  } catch (err) {
+    return { success: false, error: (err as Error).message };
+  }
 }

@@ -17,6 +17,7 @@ import { fetchTenantInventory } from '../../../lib/stock-service';
 import { StockEntryModal } from '../../../components/stock/StockEntryModal';
 import { StockHistoryModal } from '../../../components/stock/StockHistoryModal';
 import { BatchReceiveModal } from '../../../components/stock/BatchReceiveModal';
+import { NfeImportModal } from '../../../components/stock/NfeImportModal';
 
 export default function PredictiveStockPage() {
   const { tenant } = useTenantSession();
@@ -31,10 +32,11 @@ export default function PredictiveStockPage() {
   const [currentStock, setCurrentStock] = useState<CurrentStockItem[]>(DEFAULT_SAMPLE_INVENTORY);
   const [isLoadingStock, setIsLoadingStock] = useState<boolean>(true);
 
-  // Estados dos Modais (Fase 1 e Fase 2)
+  // Estados dos Modais (Fase 1, 2 e 3)
   const [modalSelectedItem, setModalSelectedItem] = useState<StockComparisonItem | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState<boolean>(false);
+  const [isNfeModalOpen, setIsNfeModalOpen] = useState<boolean>(false);
   const [stockFeedback, setStockFeedback] = useState<string | null>(null);
 
   // Estados da Previsão
@@ -232,6 +234,15 @@ export default function PredictiveStockPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => setIsNfeModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+              title="Importar fatura de distribuidora via arquivo XML de Nota Fiscal Eletrônica"
+            >
+              <span className="material-symbols-outlined text-sm text-blue-400">description</span>
+              <span>Importar XML de NF-e</span>
+            </button>
+
             <button
               onClick={() => setIsBatchModalOpen(true)}
               className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 font-bold text-xs text-white shadow-lg shadow-orange-950/40 transition-all hover:scale-102 active:scale-98 cursor-pointer"
@@ -752,6 +763,13 @@ export default function PredictiveStockPage() {
         tenantId={selectedTenantId}
         periodLabel={report?.periodLabel || 'Fim de Semana'}
         onClose={() => setIsBatchModalOpen(false)}
+        onSuccess={handleBatchUpdateSuccess}
+      />
+
+      <NfeImportModal
+        isOpen={isNfeModalOpen}
+        tenantId={selectedTenantId}
+        onClose={() => setIsNfeModalOpen(false)}
         onSuccess={handleBatchUpdateSuccess}
       />
     </div>

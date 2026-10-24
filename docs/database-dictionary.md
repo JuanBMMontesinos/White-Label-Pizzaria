@@ -39,6 +39,8 @@ erDiagram
     tenants ||--o{ user_devices : "1:N dispositivos mobile (Fase 4)"
     tenants ||--o{ notification_logs : "1:N auditoria push (Fase 4)"
     tenants ||--o{ inventory_items : "1:N insumos BOM (Fase 5)"
+    tenants ||--o{ inventory_movements : "1:N livro-razão movimentações de estoque"
+    tenants ||--o{ nfe_imports : "1:N importações fiscais NF-e"
     tenants ||--o{ stock_prediction_reports : "1:N relatórios estoque IA (Fase 5)"
     tenants ||--o| dynamic_pricing_configs : "1:1 config precificação IA (Fase 5)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos flash sale/pico (Fase 5)"
@@ -628,7 +630,52 @@ Estoque físico registrado de insumos brutos (farinha, queijo, molho, caixas e c
 
 ---
 
-### 4.17 Tabela `public.stock_prediction_reports` (Previsão de Demanda IA - Fase 5)
+### 4.17 Tabela `public.inventory_movements` (Livro-Razão e Auditoria de Movimentações de Estoque)
+
+Livro-razão (_ledger_) de auditoria de cada variação de saldo dos insumos (compras, entradas manuais, perdas, contagens de balanço físico e consumo por vendas).
+
+| Coluna           | Tipo            | Nulo | Padrão                   | Restrições / Chaves                                                                                     | Descrição                                         | Classificação LGPD |
+| :--------------- | :-------------- | :--: | :----------------------- | :------------------------------------------------------------------------------------------------------ | :------------------------------------------------ | :----------------- |
+| `id`             | `UUID`          | Não  | `gen_random_uuid()`      | PK                                                                                                      | Identificador único da movimentação.              | Operacional        |
+| `tenant_id`      | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE                                                                   | Pizzaria proprietária da movimentação.            | Operacional        |
+| `item_key`       | `TEXT`          | Não  | —                        | NOT NULL (`cheese`, `flour`, `sauce`, etc.)                                                             | Chave técnica do insumo movimentado.              | Operacional        |
+| `movement_type`  | `TEXT`          | Não  | —                        | CHECK (`movement_type IN ('PURCHASE_IN', 'MANUAL_ENTRY', 'LOSS', 'INVENTORY_COUNT', 'SALE_DEDUCTION')`) | Tipo da movimentação de estoque.                  | Operacional        |
+| `quantity`       | `NUMERIC(10,2)` | Não  | —                        | NOT NULL                                                                                                | Quantidade movimentada (positiva ou negativa).    | Operacional        |
+| `previous_stock` | `NUMERIC(10,2)` | Não  | —                        | NOT NULL                                                                                                | Saldo físico imediatamente anterior ao evento.    | Operacional        |
+| `new_stock`      | `NUMERIC(10,2)` | Não  | —                        | NOT NULL                                                                                                | Saldo físico resultante após o evento.            | Operacional        |
+| `cost_per_unit`  | `NUMERIC(10,2)` | Sim  | `0.00`                   | —                                                                                                       | Custo de aquisição unitário registrado no evento. | Dado Financeiro    |
+| `notes`          | `TEXT`          | Sim  | `NULL`                   | —                                                                                                       | Fornecedor, motivo de ajuste ou observações.      | Operacional        |
+| `nfe_key`        | `VARCHAR(44)`   | Sim  | `NULL`                   | —                                                                                                       | Chave de acesso de 44 dígitos da NF-e vinculada.  | Fiscal             |
+| `invoice_number` | `VARCHAR(20)`   | Sim  | `NULL`                   | —                                                                                                       | Número da nota fiscal emitida pelo distribuidor.  | Fiscal             |
+| `created_by`     | `TEXT`          | Sim  | `'Gerência'`             | —                                                                                                       | Usuário ou rotina responsável pelo lançamento.    | Auditoria          |
+| `created_at`     | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                                                                                | Timestamp exato da gravação do movimento.         | Auditoria          |
+
+---
+
+### 4.18 Tabela `public.nfe_imports` (Registro Fiscal e Anti-Duplicidade de Faturas NF-e)
+
+Rastreia faturas eletrônicas (Modelo 55 ou 65 SEFAZ) importadas via arquivo XML para impedir lançamentos duplicados e auditar compras com distribuidores.
+
+| Coluna           | Tipo            | Nulo | Padrão                   | Restrições / Chaves                   | Descrição                                        | Classificação LGPD |
+| :--------------- | :-------------- | :--: | :----------------------- | :------------------------------------ | :----------------------------------------------- | :----------------- |
+| `id`             | `UUID`          | Não  | `gen_random_uuid()`      | PK                                    | Identificador único da importação.               | Operacional        |
+| `tenant_id`      | `UUID`          | Não  | —                        | FK -> `tenants(id)` ON DELETE CASCADE | Inquilino que deu entrada na fatura fiscal.      | Operacional        |
+| `nfe_key`        | `VARCHAR(44)`   | Não  | —                        | NOT NULL                              | Chave de acesso única de 44 dígitos da SEFAZ.    | Fiscal             |
+| `invoice_number` | `VARCHAR(20)`   | Não  | —                        | NOT NULL                              | Número impresso da Nota Fiscal.                  | Fiscal             |
+| `supplier_name`  | `TEXT`          | Não  | —                        | NOT NULL                              | Razão Social ou nome fantasia do fornecedor.     | Operacional        |
+| `supplier_cnpj`  | `VARCHAR(20)`   | Sim  | `NULL`                   | —                                     | CNPJ cadastral da empresa emitente.              | Fiscal             |
+| `issued_at`      | `TIMESTAMPTZ`   | Sim  | `NULL`                   | —                                     | Data e hora oficial de emissão da nota fiscal.   | Fiscal             |
+| `total_amount`   | `NUMERIC(10,2)` | Não  | `0.00`                   | NOT NULL                              | Valor total faturado no documento fiscal.        | Financeiro         |
+| `items_count`    | `INTEGER`       | Não  | `0`                      | NOT NULL                              | Quantidade de insumos confirmados na importação. | Operacional        |
+| `xml_raw`        | `TEXT`          | Sim  | `NULL`                   | —                                     | Payload XML bruto persistido para auditoria.     | Técnico            |
+| `imported_by`    | `TEXT`          | Sim  | `'Gerência'`             | —                                     | Usuário responsável pela aprovação da nota.      | Auditoria          |
+| `created_at`     | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                              | Data e hora do processamento da importação.      | Auditoria          |
+
+> **Constraint**: `CONSTRAINT unq_nfe_tenant_key UNIQUE (tenant_id, nfe_key)`
+
+---
+
+### 4.19 Tabela `public.stock_prediction_reports` (Previsão de Demanda IA - Fase 5)
 
 Relatórios executivos gerados semanalmente pela IA com projeção de consumo de pizzas e lista de compras.
 
@@ -648,7 +695,7 @@ Relatórios executivos gerados semanalmente pela IA com projeção de consumo de
 
 ---
 
-### 4.18 Tabela `public.dynamic_pricing_configs` (Parâmetros de Precificação Dinâmica - Fase 5)
+### 4.20 Tabela `public.dynamic_pricing_configs` (Parâmetros de Precificação Dinâmica - Fase 5)
 
 Configurações de capacidade nominal, regras de ociosidade e tolerância a picos de cozinha por pizzaria.
 
@@ -675,7 +722,7 @@ Configurações de capacidade nominal, regras de ociosidade e tolerância a pico
 
 ---
 
-### 4.19 Tabela `public.dynamic_pricing_events` (Eventos de Promoção e Modulação - Fase 5)
+### 4.21 Tabela `public.dynamic_pricing_events` (Eventos de Promoção e Modulação - Fase 5)
 
 Registro histórico de ativação, métricas da cozinha e ciclo de vida de promoções relâmpago e picos.
 
@@ -699,7 +746,7 @@ Registro histórico de ativação, métricas da cozinha e ciclo de vida de promo
 
 ---
 
-### 4.20 Tabela `public.tenant_customers` (Perfis e Endereços de Clientes Isolados por Pizzaria)
+### 4.22 Tabela `public.tenant_customers` (Perfis e Endereços de Clientes Isolados por Pizzaria)
 
 Armazena os dados cadastrais e de endereço de entrega do consumidor final isolados estritamente por pizzaria (`UNIQUE (tenant_id, user_id)`), permitindo que um cliente autenticado via Google OAuth 2.0 mantenha cadastros e endereços independentes em cada estabelecimento da plataforma.
 
@@ -755,6 +802,8 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `user_devices`             |            Bloqueado             | SELECT + INSERT + UPDATE + DELETE (próprios dispositivos) |                                 Bloqueado                                  |                                          Bloqueado                                           | SELECT + UPDATE + DELETE (dispositivos próprio tenant) |                     ALL (Global)                      |
 | `notification_logs`        |            Bloqueado             |              SELECT (próprias notificações)               |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (logs de push do próprio tenant)         |                     ALL (Global)                      |
 | `inventory_items`          |            Bloqueado             |                         Bloqueado                         |                     SELECT (insumos do próprio tenant)                     |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `inventory_movements`      |            Bloqueado             |                         Bloqueado                         |                  SELECT (movimentações do próprio tenant)                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `nfe_imports`              |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `stock_prediction_reports` |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `dynamic_pricing_configs`  |    SELECT (de tenants ativos)    |                SELECT (de tenants ativos)                 |                          SELECT (próprio tenant)                           |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `dynamic_pricing_events`   | SELECT (se ativo e tenant ativo) |             SELECT (se ativo e tenant ativo)              |                            ALL (próprio tenant)                            |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |

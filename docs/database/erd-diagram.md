@@ -95,6 +95,8 @@ erDiagram
     tenants ||--o{ user_devices : "1:N dispositivos móveis cadastrados (tenant_id)"
     tenants ||--o{ notification_logs : "1:N auditoria de notificações push (tenant_id)"
     tenants ||--o{ inventory_items : "1:N insumos cadastrados BOM (tenant_id)"
+    tenants ||--o{ inventory_movements : "1:N livro-razão movimentações (tenant_id)"
+    tenants ||--o{ nfe_imports : "1:N notas fiscais importadas (tenant_id)"
     tenants ||--o{ stock_prediction_reports : "1:N relatórios preditivos semanais (tenant_id)"
     tenants ||--o| dynamic_pricing_configs : "1:1 parâmetros de precificação dinâmica (tenant_id)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos de promoção e picos (tenant_id)"
@@ -343,6 +345,36 @@ erDiagram
         numeric minimum_stock "Ponto de pedido mínimo"
         numeric cost_per_unit "Custo unitário"
         timestamptz updated_at
+    }
+
+    inventory_movements {
+        uuid id PK "Identificador da movimentação"
+        uuid tenant_id FK "Tenant proprietário"
+        text item_key "Chave técnica do insumo"
+        text movement_type "PURCHASE_IN, MANUAL_ENTRY, LOSS, etc"
+        numeric quantity "Qtd movimentada"
+        numeric previous_stock "Saldo anterior"
+        numeric new_stock "Saldo resultante"
+        numeric cost_per_unit "Custo unitário"
+        text notes "Observação / Fornecedor"
+        varchar nfe_key "Chave 44 dígitos NF-e"
+        varchar invoice_number "Número da NF-e"
+        text created_by "Usuário / Rotina"
+        timestamptz created_at
+    }
+
+    nfe_imports {
+        uuid id PK "Identificador da importação"
+        uuid tenant_id FK "Tenant proprietário"
+        varchar nfe_key UK "Chave única 44 dígitos SEFAZ"
+        varchar invoice_number "Número da NF-e"
+        text supplier_name "Razão Social Fornecedor"
+        varchar supplier_cnpj "CNPJ emitente"
+        timestamptz issued_at "Data emissão"
+        numeric total_amount "Valor total nota"
+        int items_count "Qtd insumos importados"
+        text imported_by "Usuário aprovador"
+        timestamptz created_at
     }
 
     stock_prediction_reports {
@@ -647,6 +679,38 @@ Cadastro de estoque físico e insumos gastronômicos da lista técnica de materi
 - **`current_stock`** (`NUMERIC(10,2)`, NOT NULL): Estoque atual em prateleira.
 - **`minimum_stock`** (`NUMERIC(10,2)`, NOT NULL): Limiar de segurança do estoque.
 - **`cost_per_unit`** (`NUMERIC(10,2)`, NOT NULL): Custo unitário de aquisição.
+
+#### Tabela `public.inventory_movements`
+
+Livro-razão (_ledger_) de auditoria de cada variação de saldo dos insumos (compras, entradas manuais, perdas, contagens de balanço físico e consumo por vendas).
+
+- **`id`** (`UUID`, PK): Identificador da movimentação.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Tenant proprietário.
+- **`item_key`** (`TEXT`, NOT NULL): Chave técnica do insumo.
+- **`movement_type`** (`TEXT`, NOT NULL): Tipo do movimento (`PURCHASE_IN`, `MANUAL_ENTRY`, `LOSS`, `INVENTORY_COUNT`, `SALE_DEDUCTION`).
+- **`quantity`** (`NUMERIC(10,2)`, NOT NULL): Quantidade movimentada (positiva para entradas, negativa para saídas).
+- **`previous_stock`** (`NUMERIC(10,2)`, NOT NULL): Saldo antes do evento.
+- **`new_stock`** (`NUMERIC(10,2)`, NOT NULL): Saldo resultante após o evento.
+- **`cost_per_unit`** (`NUMERIC(10,2)`): Custo unitário de aquisição na movimentação.
+- **`notes`** (`TEXT`): Fornecedor, motivo de ajuste ou observações.
+- **`nfe_key`** (`VARCHAR(44)`): Chave de acesso da NF-e vinculada.
+- **`invoice_number`** (`VARCHAR(20)`): Número da nota fiscal emitida pelo distribuidor.
+- **`created_by`** (`TEXT`): Usuário responsável pelo lançamento.
+
+#### Tabela `public.nfe_imports`
+
+Rastreabilidade fiscal de faturas eletrônicas (Modelo 55 ou 65 SEFAZ) importadas para impedir lançamentos duplicados e auditar compras com distribuidores.
+
+- **`id`** (`UUID`, PK): Identificador da importação.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `tenants(id)` ON DELETE CASCADE): Tenant proprietário.
+- **`nfe_key`** (`VARCHAR(44)`, NOT NULL, UNIQUE com tenant_id): Chave de acesso de 44 dígitos da SEFAZ.
+- **`invoice_number`** (`VARCHAR(20)`, NOT NULL): Número impresso da Nota Fiscal.
+- **`supplier_name`** (`TEXT`, NOT NULL): Razão Social ou nome fantasia do fornecedor.
+- **`supplier_cnpj`** (`VARCHAR(20)`): CNPJ cadastral da empresa emitente.
+- **`issued_at`** (`TIMESTAMPTZ`): Data e hora oficial de emissão da nota fiscal.
+- **`total_amount`** (`NUMERIC(10,2)`, NOT NULL): Valor total faturado no documento fiscal.
+- **`items_count`** (`INTEGER`, NOT NULL): Quantidade de insumos confirmados na importação.
+- **`imported_by`** (`TEXT`): Usuário responsável pela aprovação da nota.
 
 #### Tabela `public.stock_prediction_reports`
 
