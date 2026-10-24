@@ -188,22 +188,39 @@ Bordas recheadas e tipos de massas são gerenciados diretamente pelo backoffice 
 
 ---
 
-## 🛠️ 8. Componentes e Estrutura de Arquivos
+## 📁 8. Gestão Administrativa de Categorias (`categories`) & Regra de Integridade
 
-| Arquivo                                                                                                                                                   | Descrição                                                                                                                              |
-| :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| [`src/app/cardapio/page.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/cardapio/page.tsx)                                                 | Página principal com toolbar de pesquisa, filtros, paginação, alternador de visão e orquestração dos modais.                           |
-| [`src/lib/menu-service.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/menu-service.ts)                                                     | Camada de serviços: CRUD de produtos, tamanhos (`pizza_sizes`), bordas (`pizza_crusts`), sincronização de preços e checagem de vendas. |
-| [`src/components/cardapio/ProductFormModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx)           | Modal de cadastro e edição de produtos com IA gastronômica e grade de simulação de preços por tamanho.                                 |
-| [`src/components/cardapio/PizzaSizesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaSizesModal.tsx)             | Modal administrativo de CRUD e controle de fatias, frações e preços base dos tamanhos de pizza.                                        |
-| [`src/components/cardapio/PizzaCrustsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaCrustsModal.tsx)           | Modal administrativo para criação, edição de adicionais e ativação/pausa de bordas recheadas.                                          |
-| [`src/components/cardapio/ProductDetailsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductDetailsModal.tsx)     | Modal/Drawer de inspeção com foto em destaque, especificações, métricas de vendas e auditoria.                                         |
-| [`src/components/cardapio/DeleteProductModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/DeleteProductModal.tsx)       | Modal de confirmação com visual destrutivo para exclusão segura de produtos não vendidos.                                              |
-| [`src/app/api/v1/ai/generate-product-image/route.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/api/v1/ai/generate-product-image/route.ts) | Endpoint de IA com integração Google GenAI (`imagen-3.0-generate-002`) e acervo culinário de fallback.                                 |
+O gerenciamento de seções e categorias do cardápio é operado pelo modal dedicado [`CategoriesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/CategoriesModal.tsx):
+
+- **Acesso Rápido**: Botão **"Categorias (X)"** na barra de ações superiores de `/cardapio`.
+- **Criação e Edição**: Cadastro de novas categorias, definição da ordem ordinal na vitrine (`sort_order`) e ativação/pausa com 1 clique.
+- **Filtro Inteligente no Cardápio**: O dropdown de categorias em `/cardapio` agrupa as seções de produtos e inclui as opções operacionais (`🧀 Bordas Recheadas` e `📏 Tamanhos de Massa`) para filtragem precisa.
+- **Regra de Bloqueio de Exclusão (Integridade de Cardápio)**:
+  - Categorias que possuem produtos vinculados (`productCount > 0`) **não podem ser excluídas**, exibindo ícone de cadeado e tooltip explicativo para orientar o operador a reatribuir os produtos antes da exclusão.
+  - Apenas categorias com zero produtos vinculados (`productCount === 0`) habilitam o botão de exclusão com confirmação.
+- **Identidade Visual e Fallbacks Gourmets**:
+  - Bordas recheadas e tamanhos de massa carregam fotografias gastronômicas gourmet em alta resolução por padrão.
+  - Caso qualquer item não possua foto cadastrada, o sistema renderiza automaticamente um placeholder temático e estilizado por categoria (Bebidas, Sobremesas, Bordas, Tamanhos, Pizzas) em vez de caixas cinzas vazias.
 
 ---
 
-## 🛡️ 9. Qualidade de Código e Segurança (Diretrizes GEMINI.md)
+## 🛠️ 9. Componentes e Estrutura de Arquivos
+
+| Arquivo                                                                                                                                                   | Descrição                                                                                                                                                         |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/app/cardapio/page.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/cardapio/page.tsx)                                                 | Página principal com toolbar de pesquisa, filtros avançados com bordas/tamanhos, paginação e modais integrados.                                                   |
+| [`src/lib/menu-service.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/menu-service.ts)                                                     | Camada de serviços: CRUD de produtos, tamanhos (`pizza_sizes`), bordas (`pizza_crusts`), categorias (`categories`), sincronização de preços e checagem de vendas. |
+| [`src/components/cardapio/CategoriesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/CategoriesModal.tsx)             | Modal administrativo de CRUD de categorias com contagem de produtos vinculados e proteção contra exclusão.                                                        |
+| [`src/components/cardapio/ProductFormModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductFormModal.tsx)           | Modal de cadastro e edição de produtos com IA gastronômica e grade de simulação de preços por tamanho.                                                            |
+| [`src/components/cardapio/PizzaSizesModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaSizesModal.tsx)             | Modal administrativo de CRUD e controle de fatias, frações e preços base dos tamanhos de pizza.                                                                   |
+| [`src/components/cardapio/PizzaCrustsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/PizzaCrustsModal.tsx)           | Modal administrativo para criação, edição de adicionais e ativação/pausa de bordas recheadas.                                                                     |
+| [`src/components/cardapio/ProductDetailsModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/ProductDetailsModal.tsx)     | Modal/Drawer de inspeção com foto em destaque, especificações, métricas de vendas e auditoria.                                                                    |
+| [`src/components/cardapio/DeleteProductModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/cardapio/DeleteProductModal.tsx)       | Modal de confirmação com visual destrutivo para exclusão segura de produtos não vendidos.                                                                         |
+| [`src/app/api/v1/ai/generate-product-image/route.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/api/v1/ai/generate-product-image/route.ts) | Endpoint de IA com integração Google GenAI (`imagen-3.0-generate-002`) e acervo culinário de fallback.                                                            |
+
+---
+
+## 🛡️ 10. Qualidade de Código e Segurança (Diretrizes GEMINI.md)
 
 - **Zero Alertas ESLint (`--max-warnings=0`)**:
   - Em estrita conformidade com o guia de segurança do repositório, não foram utilizados acessos dinâmicos computados em literais de objeto (`security/detect-object-injection`). Foram utilizados `Map`, `switch` exaustivos e `.at(index)`.
