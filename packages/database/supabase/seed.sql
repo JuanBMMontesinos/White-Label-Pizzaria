@@ -664,7 +664,7 @@ ON CONFLICT (id) DO UPDATE SET
 -- ------------------------------------------------------------------------------
 -- 7. PRODUCTS (Pizzas, Calzones, Drinks)
 -- ------------------------------------------------------------------------------
-INSERT INTO public.products (id, tenant_id, category_id, name, description, image_url, is_pizza, active)
+INSERT INTO public.products (id, tenant_id, category_id, name, description, image_url, is_pizza, active, min_cost_price)
 VALUES
   -- Tenant 1 Products
   (
@@ -675,7 +675,8 @@ VALUES
     'Molho de tomate San Marzano DOP, mozzarella di bufala campana, manjericão fresco e azeite extravirgem.',
     'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    32.00
   ),
   (
     '11111111-b001-0000-0000-000000000002',
@@ -685,7 +686,8 @@ VALUES
     'Molho San Marzano, mozzarella fior di latte, salame calabrese piccante artesanal e gotas de mel de pimenta.',
     'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    38.00
   ),
   (
     '11111111-b001-0000-0000-000000000003',
@@ -695,7 +697,8 @@ VALUES
     'Fior di latte, gorgonzola dolce DOP, queijo fontina e lascas de parmigiano reggiano 24 meses.',
     'https://images.unsplash.com/photo-1573821663912-569905455b1a?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    46.00
   ),
   (
     '11111111-b001-0000-0000-000000000004',
@@ -705,7 +708,8 @@ VALUES
     'Creme de avelã Nutella genuíno, morangos orgânicos laminados e lâminas de amêndoas tostadas.',
     'https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    36.00
   ),
   (
     '11111111-b001-0000-0000-000000000005',
@@ -715,7 +719,8 @@ VALUES
     'Refrigerante garrafa pet 2 litros gelada.',
     'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=600&q=80',
     false,
-    true
+    true,
+    9.00
   ),
 
   -- Tenant 2 Products
@@ -727,7 +732,8 @@ VALUES
     'Calabresa defumada artesanal fatiada fina, mussarela premium, cebola roxa caramelizada e azeitonas pretas.',
     'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    36.00
   ),
   (
     '22222222-b001-0000-0000-000000000002',
@@ -737,7 +743,8 @@ VALUES
     'Peito de frango cozido e temperado com ervas finas, coberto com requeijão Catupiry legítimo.',
     'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    38.00
   ),
   (
     '22222222-b001-0000-0000-000000000003',
@@ -747,7 +754,8 @@ VALUES
     'Presunto tipo Parma curado, folhas frescas de rúcula, raspas de queijo grana padano e redução de balsâmico.',
     'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    44.00
   ),
   (
     '22222222-b001-0000-0000-000000000004',
@@ -757,7 +765,8 @@ VALUES
     'Massa fechada crocante recheada com ricota fresca temperada, lombo defumado e queijo provolone.',
     'https://images.unsplash.com/photo-1595854341625-f33ee10dbf94?auto=format&fit=crop&w=600&q=80',
     false,
-    true
+    true,
+    28.00
   ),
   (
     '22222222-b001-0000-0000-000000000005',
@@ -767,7 +776,8 @@ VALUES
     'Cerveja Indian Pale Ale artesanal de trigo e lúpulos cítricos selecionados.',
     'https://images.unsplash.com/photo-1608270191778-999335efd0fb?auto=format&fit=crop&w=600&q=80',
     false,
-    true
+    true,
+    11.00
   ),
 
   -- Tenant 3 Products (Pizzaria Teste)
@@ -779,7 +789,8 @@ VALUES
     'Molho de tomate da casa, muçarela selecionada, calabresa fatiada e cebola roxa fresca.',
     'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    40.00
   ),
   (
     '33333333-b001-0000-0000-000000000002',
@@ -789,7 +800,8 @@ VALUES
     'Molho de tomate artesanal, muçarela derretida, rodelas de tomate e manjericão fresco.',
     'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    32.00
   ),
   (
     '33333333-b001-0000-0000-000000000003',
@@ -799,7 +811,8 @@ VALUES
     'Presunto magro, muçarela, ovos cozidos, cebola, ervilhas frescas e azeitonas pretas.',
     'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80',
     true,
-    true
+    true,
+    42.00
   ),
   (
     '33333333-b001-0000-0000-000000000004',
@@ -809,7 +822,8 @@ VALUES
     'Refrigerante Guaraná Antarctica garrafa 2 litros bem gelado.',
     'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=600&q=80',
     false,
-    true
+    true,
+    7.50
   )
 ON CONFLICT (id) DO UPDATE SET
   category_id = EXCLUDED.category_id,
@@ -817,7 +831,8 @@ ON CONFLICT (id) DO UPDATE SET
   description = EXCLUDED.description,
   image_url = EXCLUDED.image_url,
   is_pizza = EXCLUDED.is_pizza,
-  active = EXCLUDED.active;
+  active = EXCLUDED.active,
+  min_cost_price = EXCLUDED.min_cost_price;
 
 -- ------------------------------------------------------------------------------
 -- 8. PIZZA FLAVORS
