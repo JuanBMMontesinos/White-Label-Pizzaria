@@ -670,6 +670,9 @@ Configurações de capacidade nominal, regras de ociosidade e tolerância a pico
 | `created_at`                   | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())`               | NOT NULL                                       | Registro de criação.                               | Auditoria          |
 | `updated_at`                   | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())`               | NOT NULL                                       | Atualizado nas alterações de configuração.         | Auditoria          |
 
+> **Sincronização em Tempo Real e Acesso Público (Migração 00012)**:
+> Esta tabela está incluída na publicação `supabase_realtime` e possui política RLS `dynamic_pricing_configs_select_policy` permitindo leitura pública para clientes da vitrine referente a estabelecimentos ativos (`t.active = true`).
+
 ---
 
 ### 4.19 Tabela `public.dynamic_pricing_events` (Eventos de Promoção e Modulação - Fase 5)
@@ -690,6 +693,9 @@ Registro histórico de ativação, métricas da cozinha e ciclo de vida de promo
 | `activated_at`          | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                                                                   | Momento da ativação.                                | Auditoria          |
 | `expires_at`            | `TIMESTAMPTZ`   | Sim  | `NULL`                   | —                                                                                          | Expiração programada da promoção relâmpago.         | Temporalidade      |
 | `created_at`            | `TIMESTAMPTZ`   | Não  | `timezone('utc', now())` | NOT NULL                                                                                   | Registro de auditoria.                              | Auditoria          |
+
+> **Sincronização em Tempo Real e Acesso Público (Migração 00012)**:
+> Esta tabela está incluída na publicação `supabase_realtime` e possui política RLS `dynamic_pricing_events_select_policy` permitindo leitura pública para clientes da vitrine para eventos com `status = 'ACTIVE'` de lojas ativas, viabilizando o ecossistema reativo Zero-F5 de promoções relâmpago e modulação de entrega. Gestores e atendentes possuem permissão `dynamic_pricing_events_staff_manage` para ativar e resolver modulações.
 
 ---
 
@@ -750,8 +756,8 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `notification_logs`        |            Bloqueado             |              SELECT (próprias notificações)               |                                 Bloqueado                                  |                                          Bloqueado                                           |        SELECT (logs de push do próprio tenant)         |                     ALL (Global)                      |
 | `inventory_items`          |            Bloqueado             |                         Bloqueado                         |                     SELECT (insumos do próprio tenant)                     |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `stock_prediction_reports` |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
-| `dynamic_pricing_configs`  |            Bloqueado             |                         Bloqueado                         |                                 Bloqueado                                  |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
-| `dynamic_pricing_events`   |  SELECT (se ativo no cardápio)   |            SELECT (promoções relâmpago ativas)            |                      SELECT (eventos de pico ativos)                       |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `dynamic_pricing_configs`  |    SELECT (de tenants ativos)    |                SELECT (de tenants ativos)                 |                          SELECT (próprio tenant)                           |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
+| `dynamic_pricing_events`   | SELECT (se ativo e tenant ativo) |             SELECT (se ativo e tenant ativo)              |                            ALL (próprio tenant)                            |                                          Bloqueado                                           |                  ALL (próprio tenant)                  |                     ALL (Global)                      |
 | `tenant_customers`         |            Bloqueado             |   SELECT + INSERT + UPDATE (próprio `user_id` por loja)   |                                 Bloqueado                                  |                                          Bloqueado                                           |          SELECT (clientes do próprio tenant)           |                     ALL (Global)                      |
 
 ---

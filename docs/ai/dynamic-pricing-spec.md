@@ -21,6 +21,11 @@
 5. [Guardrails de Proteção de Margem (_Floor Price Guardrail_)](#5-guardrails-de-proteção-de-margem-floor-price-guardrail)
 6. [Modos de Operação: Automático vs. Aprovação do Gerente](#6-modos-de-operação-automático-vs-aprovação-do-gerente)
 7. [Contratos de API e Estrutura de Banco de Dados](#7-contratos-de-api-e-estrutura-de-banco-de-dados)
+8. [Integração Ponta a Ponta com o Cardápio do Cliente (Storefront Realtime)](#8-integração-ponta-a-ponta-com-o-cardápio-do-cliente-storefront-realtime)
+   - 8.1 [Ciclo de Disparo Operacional (Dashboard web-pizzaria)](#81-ciclo-de-disparo-operacional-dashboard-web-pizzaria)
+   - 8.2 [Consumo e Aplicação no Storefront (web-client)](#82-consumo-e-aplicação-no-storefront-web-client)
+   - 8.3 [Proteção de Margem e Normalização Fonética de Sabores](#83-proteção-de-margem-e-normalização-fonética-de-sabores)
+   - 8.4 [Sincronização em Tempo Real (Zero-F5) e Countdown TTL](#84-sincronização-em-tempo-real-zero-f5-e-countdown-ttl)
 
 ---
 
@@ -153,11 +158,86 @@ Configurável por tenant via coluna `promotion_mode` na tabela `dynamic_pricing_
 - **`POST /api/v1/pricing/config`**: Atualiza as configurações de precificação do tenant.
 - **`GET /api/v1/pricing/events`**: Consulta o histórico de promoções relâmpago e eventos de pico.
 
-### 7.2. Migração SQL `00008_dynamic_pricing_and_peak_management.sql`
+### 7.2. Migração SQL `00008_dynamic_pricing_and_peak_management.sql` e `00012_dynamic_pricing_storefront_integration.sql`
 
 - Tabela `public.dynamic_pricing_configs`: Parâmetros de ociosidade, picos e modo de aprovação.
 - Tabela `public.dynamic_pricing_events`: Log imutável e estado ativo de promoções e modulações.
 - Coluna `products.min_cost_price`: Preço mínimo de custo para proteção de margem.
+- Políticas RLS de leitura pública para eventos ativos e configs (`00012_dynamic_pricing_storefront_integration.sql`).
+- Publicação `supabase_realtime` com suporte nativo às tabelas `dynamic_pricing_events` e `dynamic_pricing_configs`.
+
+---
+
+## 8. Integração Ponta a Ponta com o Cardápio do Cliente (Storefront Realtime)
+
+A precificação dinâmica e modulação de picos conecta diretamente a operação da cozinha ao portal de vendas do cliente final (`apps/web-client`):
+
+```mermaid
+flowchart LR
+    KDS[KDS & Cozinha] --> Engine[Motor de IA / Ociosidade]
+    Engine --> Admin[Painel Precificação web-pizzaria]
+    Admin -->|Publicar / Ativar| DB[(dynamic_pricing_events)]
+    Admin -->|Broadcast WebSocket| RT[Supabase Realtime]
+    RT -->|catalog:tenantId:updates| Client[Storefront web-client]
+    DB -->|Server Query| Client
+    Client --> Badges[Banners, Badges De/Por & Surcharge]
+```
+
+### 8.1 Ciclo de Disparo Operacional (Dashboard `web-pizzaria`)
+
+Implementado em [`apps/web-pizzaria/src/lib/pricing-service.ts`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/pricing-service.ts) e gerenciado na tela [`apps/web-pizzaria/src/app/(dashboard)/precificacao/page.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/%28dashboard%29/precificacao/page.tsx):
+
+1. **Leitura de Telemetria da Cozinha em Tempo Real**:
+   - A tela realiza polling a cada 5 segundos nas comandas ativas do KDS (`orders` com status `received`, `preparing`, etc.).
+   - Permite alternar entre o modo ao vivo real e o simulador de cenários de estresse.
+2. **Ativação e Publicação**:
+   - O gestor pode publicar eventos de **Promoção Relâmpago** (`FLASH_SALE_IDLE`) ou **Modulação de Pico** (`PEAK_MODULATION`).
+   - A ativação encerra qualquer evento ativo anterior (`status = 'RESOLVED'`), persiste o novo evento com `status = 'ACTIVE'`, grava o snapshot métrico e emite um broadcast WebSocket no canal `catalog:${tenantId}:updates` com evento `PRICING_STATE_UPDATED`.
+3. **Restauração e Normalização**:
+   - Ao clicar em _"Restaurar Preços Normais"_, o evento ativo é finalizado (`status = 'RESOLVED'`), disparando broadcast imediato para restaurar os preços de tabela nos navegadores dos clientes conectados.
+4. **Edição de Preço de Custo (Floor Price)**:
+   - O gestor pode visualizar e ajustar o `min_cost_price` de qualquer pizza diretamente no dashboard de precificação com persistência atômica no Supabase.
+
+### 8.2 Consumo e Aplicação no Storefront (`web-client`)
+
+Implementado em [`apps/web-client/src/lib/catalog.ts`](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/catalog.ts) e [`apps/web-client/src/lib/dynamic-pricing-client.ts`](file:///d:/IAProjects/Pizzaria/apps/web-client/src/lib/dynamic-pricing-client.ts):
+
+1. **Consulta Server-Side (`getTenantCatalog`)**:
+   - Ao renderizar o cardápio, a aplicação busca o evento ativo de maior prioridade em `public.dynamic_pricing_events` filtrando por `tenant_id`, `status = 'ACTIVE'` e validando se `expires_at > now()`.
+   - Popula a propriedade `activeDynamicPricing` no objeto `TenantInfo`.
+2. **Transformação Funcional Pura (`applyDynamicPricingToCatalog`)**:
+   - Avalia cada produto do catálogo. Se o produto estiver na lista de sabores alvo (`idle_target_flavors`) de uma promoção relâmpago válida:
+     - Calcula o preço promocional com base no `discount_percent`.
+     - Submete o valor ao guardrail `enforceFloorPrice(product.basePrice, discountPercent, product.minCostPrice)`.
+     - Injeta no produto as propriedades:
+       - `originalPrice`: Preço cheio de tabela original.
+       - `discountPercent`: Percentual real aplicado após guardrail de piso.
+       - `savingsAmount`: Economia em Reais (`R$`).
+       - `floorPriceEnforced`: Flag booleana indicando se o piso de custo atuou.
+       - `isFlashSale: true`: Flag para acionamento de badges e componentes visuais.
+
+### 8.3 Proteção de Margem e Normalização Fonética de Sabores
+
+1. **Floor Price Guardrail no Cliente**:
+   - Mesmo que a promoção conceda 20% ou 30% de desconto, o preço de venda da pizza nunca viola seu `min_cost_price`.
+   - O cálculo garante precisão centesimal (`Math.round(... * 100) / 100`).
+2. **Normalização Fonética e de Grafia (`normalizeFlavorToken`)**:
+   - Cardápios de pizzarias frequentemente alternam entre ortografia italiana e aportuguesada (ex: `Marguerita` vs `Margherita` vs `Margarita`).
+   - A função `normalizeFlavorToken` remove acentuações (`NFD`), converte para minúsculas e mapeia aliases fonéticos canônicos, garantindo correspondência exata de produtos e sabores independentemente do cadastro.
+
+### 8.4 Sincronização em Tempo Real (Zero-F5) e Countdown TTL
+
+1. **Canal Realtime `catalog:${tenant.id}:updates`**:
+   - O componente [`StorefrontClient.tsx`](file:///d:/IAProjects/Pizzaria/apps/web-client/src/components/StorefrontClient.tsx) assina o canal WebSocket de atualizações de catálogo.
+   - Ao receber `PRICING_STATE_UPDATED` ou `ITEM_UPDATED`, aciona `router.refresh()` do Next.js App Router, atualizando os preços e banners em segundo plano sem perder o estado de navegação do usuário.
+2. **Contador Regressivo Visual (TTL Countdown)**:
+   - Para promoções relâmpago (`FLASH_SALE_IDLE`), o banner calcula dinamicamente o tempo restante até `expires_at`.
+   - Exibe cronômetro animado no formato `MM:SS`. Ao atingir `00:00`, a promoção se auto-encerra no navegador e aciona `router.refresh()`.
+3. **Consistência Ponta a Ponta**:
+   - **Cardápio (`ProductCard`)**: Badges `⚡ -{discountPercent}% OFF • Relâmpago` e bloco De/Por com economia calculada.
+   - **Montador de Pizza (`PizzaBuilderModal`)**: Cálculo de desconto proporcional nas frações selecionadas que contêm sabores promocionais.
+   - **Carrinho (`CartDrawer`)**: Exibição de preço riscado, economia total e linha de taxa de pico destacada quando houver sobretaxa.
+   - **Checkout (`/checkout`)**: Adição automática da sobretaxa de conveniência (`+R$ 2,00`) no frete durante picos extremos com banner explicativo de alta demanda.
 
 ---
 

@@ -47,9 +47,10 @@ apps/web-client/
 │   ├── lib/                    # Camada de lógica de domínio, serviços e integrações
 │   │   ├── catalog.ts          # Resolução do catálogo do tenant (Supabase + fallback)
 │   │   ├── customer-profile-service.ts # Serviço de sincronização do perfil/endereço do cliente com Supabase
+│   │   ├── dynamic-pricing-client.ts # Funções puras de precificação dinâmica, floor price e normalização
 │   │   ├── order-service.ts    # Lógica de criação de pedido, ViaCEP e gerador de Pix EMV
 │   │   ├── tenant.ts           # Resolução de subdomínio, normalização de slugs, cabeçalhos e query params
-│   │   ├── types.ts            # Tipagens do cardápio, produtos e tamanhos
+│   │   ├── types.ts            # Tipagens do cardápio, produtos, dynamic pricing e tamanhos
 │   │   ├── useOrderRealtime.ts # Hook de telemetria e sincronização WebSocket
 │   │   ├── store/
 │   │   │   └── useCartStore.ts # Gerenciador de estado do carrinho via Zustand (Persist)
@@ -401,3 +402,87 @@ O cabeçalho da vitrine ([StorefrontClient.tsx](file:///d:/IAProjects/Pizzaria/a
    - Consulta `GET /api/orders?tenantId=${tenant.id}&customerProfileId=${user.id}` (complementado por pedidos locais do mesmo tenant), listando exclusivamente os pedidos realizados naquela pizzaria em ordem cronológica reversa.
    - Exibe número do pedido, data/hora, badge de status em tempo real, resumo dos itens, endereço/retirada e valor total.
    - Oferece ações diretas para **"Abrir QR Code Pix"** (pedidos pendentes), **"Rastrear ao Vivo"** (pedidos em preparo/trânsito) e **"Pedir Novamente"** (re-adiciona os itens ao carrinho da pizzaria e abre a gaveta para finalização rápida).
+
+---
+
+## 8. Precificação Dinâmica e Modulação de Picos em Tempo Real na Vitrine
+
+A vitrine do consumidor final (`apps/web-client`) é totalmente integrada ao motor de precificação dinâmica da plataforma (`@pizzaria/ai-engine/dynamic-pricing`). A interface reage de forma autônoma a promoções relâmpago de ociosidade (`FLASH_SALE_IDLE`) e modulações defensivas de alta demanda (`PEAK_MODULATION`).
+
+### 8.1 Ingestão e Resolução de Estado Promocional no Storefront
+
+A resolução do estado promocional ocorre no carregamento inicial da página e em tempo real:
+
+1. **Consulta Server-Side (`getTenantCatalog` em `lib/catalog.ts`)**:
+   - Durante a renderização do cardápio pelo Server Component (`page.tsx`), a função consulta `public.dynamic_pricing_events` buscando eventos com `tenant_id = ?`, `status = 'ACTIVE'` e `expires_at > now()`.
+   - Se houver múltiplos eventos ativos, prioriza `FLASH_SALE_IDLE` sobre `PEAK_MODULATION`.
+   - Popula a propriedade `activeDynamicPricing` no objeto `TenantInfo` repassado à vitrine.
+2. **Resiliência e Fallbacks**:
+   - Caso o banco Supabase esteja temporariamente inacessível ou o tenant utilize catálogo mockado de desenvolvimento, o sistema degrada graciosamente mantendo os preços padrão sem quebrar a vitrine.
+
+### 8.2 Motor de Cálculo de Preço e Floor Price Guardrail (`lib/dynamic-pricing-client.ts`)
+
+A biblioteca contém funções puras testadas unitariamente para aplicar os descontos e salvaguardar a margem de lucro do lojista:
+
+1. **Correspondência de Sabores com Normalização Fonética (`isItemTargetedByPromotion`)**:
+   - Avalia se o nome do produto ou seu sabor adicional corresponde a algum item da lista promocional (`idle_target_flavors`).
+   - A função `normalizeFlavorToken` trata variações ortográficas e diacríticas comuns no mercado de pizzarias (ex: `Marguerita` vs `Margherita` vs `Margarita`, `Calabresa Acebolada` vs `Calabresa`), assegurando que pizzas cadastradas com grafias distintas recebam o desconto corretamente.
+2. **Floor Price Guardrail (`enforceFloorPrice`)**:
+   - Aplica a fórmula de desconto: $\text{precoComDesconto} = \text{basePrice} \times (1 - \text{discountPercent} / 100)$.
+   - Impõe o piso inegociável de custo: $\text{precoFinal} = \max(\text{minCostPrice}, \text{precoComDesconto})$.
+   - Se o preço com desconto ficar abaixo do custo mínimo registrado (`min_cost_price`), o preço final é travado no custo exato e a flag `floorPriceEnforced: true` é sinalizada.
+3. **Enriquecimento do Catálogo (`applyDynamicPricingToCatalog`)**:
+   - Cada produto afetado recebe:
+     - `originalPrice`: Preço integral de tabela.
+     - `discountPercent`: Percentual real aplicado após travamento do piso.
+     - `savingsAmount`: Valor absoluto economizado pelo cliente em Reais (`R$`).
+     - `floorPriceEnforced`: Indicador de atuação do guardrail de custo.
+     - `isFlashSale: true`: Flag de ativação de microinterações visuais.
+
+### 8.3 Banners Inteligentes e Componentes Visuais (`StorefrontClient.tsx`)
+
+1. **Banner de Oferta Relâmpago (`FLASH_SALE_IDLE`)**:
+   - Posicionado no topo da vitrine com gradiente vibrante (`from-amber-500 via-orange-500 to-red-500`).
+   - **Cronômetro Regressivo ao Vivo (TTL Countdown)**: Calcula a diferença entre `expiresAt` e o relógio local do cliente, exibindo um contador animado em formato `MM:SS` (com atualização a cada segundo).
+   - **Chips de Sabores Promocionais**: Lista visual dos sabores em destaque na promoção.
+   - **Auto-Expiração Sem F5**: Ao atingir `00:00`, o banner se recolhe automaticamente e a vitrine invoca `router.refresh()`, restaurando instantaneamente os preços normais.
+2. **Banner de Modulação de Pico (`PEAK_MODULATION`)**:
+   - Gradiente índigo/roxo elegante com ícone de fogo e aviso de alta demanda:
+     _“Nossos fornos estão a todo vapor! Para manter a excelência da sua pizza artesanal, o tempo de entrega pode ser ligeiramente estendido nesta noite.”_
+3. **Cards de Produto (`ProductCard`)**:
+   - Badge flutuante `⚡ -{discountPercent}% OFF • Relâmpago`.
+   - Bloco de preço De/Por com preço original tachado (`line-through`) e novo preço em negrito.
+   - Tag verde com a economia calculada: `⚡ Economize R$ X,XX`.
+
+### 8.4 Integração no Montador de Pizza Fracionada (`PizzaBuilderModal.tsx`)
+
+1. **Desconto Fracionário Proporcional**:
+   - Ao selecionar múltiplos sabores (ex: 1/2 Calabresa em promoção e 1/2 Quatro Queijos em preço normal), o modal calcula o desconto fracionário exato correspondente à fração promocional:
+     $$\text{Desconto} = \sum_{i=1}^{n} \left(\text{savingsAmount}(Sabor_i) \times \text{Fração}_i\right)$$
+2. **Seletores de Sabores com Badge Promocional**:
+   - Cada sabor contemplado na promoção exibe o selo `⚡ -{discountPercent}%` diretamente no card de seleção.
+3. **Barra de Rodapé Interativa**:
+   - Mostra o valor total de tabela riscado e o valor com desconto em destaque, acompanhado do aviso _"⚡ Economize R$ X,XX nesta pizza!"_.
+4. **Preservação de Metadados no `CartItem`**:
+   - O item inserido no carrinho armazena `isFlashSale: true`, `originalUnitPrice` e `savingsAmount` para transparência nas etapas seguintes.
+
+### 8.5 Gaveta do Carrinho (`CartDrawer.tsx`) e Checkout (`/checkout`)
+
+1. **Carrinho Transparente**:
+   - Itens promocionais exibem a etiqueta `⚡ Oferta Relâmpago` e o preço original riscado ao lado do subtotal.
+   - Durante eventos de pico com sobretaxa (`delivery_surcharge`), o bloco de entrega exibe explicitamente `Taxa de Pico (+R$ 2,00)` junto ao valor base de frete riscado.
+2. **Página de Checkout**:
+   - A rota `/checkout` carrega o estado ativo de precificação do tenant.
+   - Se houver sobretaxa de entrega ativa, incorpora o valor automaticamente no cálculo do frete via `calculateDeliveryFreight(subtotal, cep, baseFee, peakSurcharge)` e renderiza um card informativo discreto de alta demanda.
+   - O resumo financeiro exibe o desconto de oferta relâmpago total acumulado.
+
+### 8.6 Sincronização em Tempo Real (Zero-F5) via Supabase Realtime
+
+A vitrine assina o canal WebSocket `catalog:${tenant.id}:updates`:
+
+- **Eventos Monitorados**:
+  - `PRICING_STATE_UPDATED`: Disparado sempre que um evento de precificação dinâmica é ativado, aprovado, resolvido ou expirado no painel da pizzaria.
+  - `ITEM_UPDATED`: Disparado quando produtos ou categorias sofrem alterações cadastrais.
+- **Ação de Atualização**:
+  - O hook invoca `router.refresh()` do Next.js App Router.
+  - Os Server Components re-executam as consultas ao banco no servidor e re-hidratam os nós de interface afetados, sem provocar recarregamento da página inteira e preservando o estado do carrinho do cliente.
