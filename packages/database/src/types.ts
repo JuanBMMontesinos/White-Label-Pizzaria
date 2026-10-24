@@ -849,6 +849,51 @@ export interface Database {
         };
         Relationships: [];
       };
+      inventory_movements: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          item_key: string;
+          movement_type:
+            'PURCHASE_IN' | 'MANUAL_ENTRY' | 'LOSS' | 'INVENTORY_COUNT' | 'SALE_DEDUCTION';
+          quantity: number;
+          previous_stock: number;
+          new_stock: number;
+          cost_per_unit: number;
+          notes: string | null;
+          created_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          item_key: string;
+          movement_type:
+            'PURCHASE_IN' | 'MANUAL_ENTRY' | 'LOSS' | 'INVENTORY_COUNT' | 'SALE_DEDUCTION';
+          quantity: number;
+          previous_stock: number;
+          new_stock: number;
+          cost_per_unit?: number;
+          notes?: string | null;
+          created_by?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          item_key?: string;
+          movement_type?:
+            'PURCHASE_IN' | 'MANUAL_ENTRY' | 'LOSS' | 'INVENTORY_COUNT' | 'SALE_DEDUCTION';
+          quantity?: number;
+          previous_stock?: number;
+          new_stock?: number;
+          cost_per_unit?: number;
+          notes?: string | null;
+          created_by?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       dynamic_pricing_configs: {
         Row: {
           id: string;

@@ -13,6 +13,9 @@ import {
   type ExecutiveReport,
   type StockComparisonItem,
 } from '@pizzaria/ai-engine';
+import { fetchTenantInventory } from '../../../lib/stock-service';
+import { StockEntryModal } from '../../../components/stock/StockEntryModal';
+import { StockHistoryModal } from '../../../components/stock/StockHistoryModal';
 
 export default function PredictiveStockPage() {
   const { tenant } = useTenantSession();
@@ -23,10 +26,14 @@ export default function PredictiveStockPage() {
   const [hasDecisiveSoccer, setHasDecisiveSoccer] = useState<boolean>(false);
   const [safetyBufferPercent, setSafetyBufferPercent] = useState<number>(10);
 
-  // Estoque registrado editável localmente
+  // Estoque registrado sincronizado com o banco de dados
   const [currentStock, setCurrentStock] = useState<CurrentStockItem[]>(DEFAULT_SAMPLE_INVENTORY);
-  const [editingStockKey, setEditingStockKey] = useState<string | null>(null);
-  const [editingValue, setEditingValue] = useState<string>('');
+  const [isLoadingStock, setIsLoadingStock] = useState<boolean>(true);
+
+  // Estados dos Modais da Fase 1
+  const [modalSelectedItem, setModalSelectedItem] = useState<StockComparisonItem | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+  const [stockFeedback, setStockFeedback] = useState<string | null>(null);
 
   // Estados da Previsão
   const [forecast, setForecast] = useState<DemandForecastResult | null>(null);
@@ -43,6 +50,23 @@ export default function PredictiveStockPage() {
 
   const [copiedList, setCopiedList] = useState<boolean>(false);
   const [, startTransition] = useTransition();
+
+  // Carrega o estoque real do banco ao montar ou trocar de pizzaria
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoadingStock(true);
+    fetchTenantInventory(selectedTenantId).then((items) => {
+      if (isMounted) {
+        if (items && items.length > 0) {
+          setCurrentStock(items);
+        }
+        setIsLoadingStock(false);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedTenantId]);
 
   // Executa o cálculo da previsão
   const runPrediction = () => {
@@ -77,14 +101,12 @@ export default function PredictiveStockPage() {
     runPrediction();
   }, [selectedTenantId, isRainy, hasDecisiveSoccer, safetyBufferPercent, currentStock]);
 
-  const handleUpdateStock = (key: string) => {
-    const num = parseFloat(editingValue);
-    if (!isNaN(num) && num >= 0) {
-      setCurrentStock((prev) =>
-        prev.map((item) => (item.key === key ? { ...item, currentStock: num } : item)),
-      );
-    }
-    setEditingStockKey(null);
+  const handleStockUpdateSuccess = (itemKey: string, newStock: number, message: string) => {
+    setCurrentStock((prev) =>
+      prev.map((item) => (item.key === itemKey ? { ...item, currentStock: newStock } : item)),
+    );
+    setStockFeedback(message);
+    setTimeout(() => setStockFeedback(null), 6000);
   };
 
   const handleCopyShoppingList = () => {
@@ -224,6 +246,24 @@ export default function PredictiveStockPage() {
             <button
               onClick={() => setWhatsappStatus(null)}
               className="text-slate-400 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Feedback de Atualização de Estoque (Fase 1) */}
+        {stockFeedback && (
+          <div className="p-3.5 rounded-xl border border-emerald-600/50 bg-emerald-950/50 text-emerald-200 flex items-center justify-between text-xs animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-base text-emerald-400">
+                check_circle
+              </span>
+              <span className="font-medium">{stockFeedback}</span>
+            </div>
+            <button
+              onClick={() => setStockFeedback(null)}
+              className="text-emerald-400 hover:text-white"
             >
               ✕
             </button>
@@ -505,29 +545,48 @@ export default function PredictiveStockPage() {
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-xl">
           <div className="p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <span className="material-symbols-outlined text-orange-400">inventory</span>
-                Balanço de Estoque x Demanda Prevista (Fim de Semana)
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <span className="material-symbols-outlined text-orange-400">inventory</span>
+                  Balanço de Estoque x Demanda Prevista (Fim de Semana)
+                </h2>
+                {isLoadingStock && (
+                  <span className="text-[10px] text-orange-400 animate-pulse font-mono font-medium">
+                    (Sincronizando banco...)
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Clique sobre o valor de "Estoque Registrado" para atualizar a quantidade contada no
-                restaurante.
+                Clique em <strong className="text-orange-400 font-semibold">[+ Entrada]</strong>{' '}
+                para registrar compras ou clique no número para ajustar o balanço físico.
               </p>
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-950/60 border border-red-800/80 text-red-300 font-medium">
-                <span className="w-2 h-2 rounded-full bg-red-500" />
-                Crítico (&lt;50%)
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-950/60 border border-amber-800/80 text-amber-300 font-medium">
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
-                Atenção
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 font-medium">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                Abastecido
-              </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsHistoryOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition-colors shadow-sm cursor-pointer"
+                title="Visualizar histórico completo de entradas e saídas"
+              >
+                <span className="material-symbols-outlined text-sm text-orange-400">history</span>
+                <span>Histórico de Movimentações</span>
+              </button>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-950/60 border border-red-800/80 text-red-300 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-red-500" />
+                  Crítico (&lt;50%)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-950/60 border border-amber-800/80 text-amber-300 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  Atenção
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  Abastecido
+                </span>
+              </div>
             </div>
           </div>
 
@@ -546,7 +605,6 @@ export default function PredictiveStockPage() {
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-mono">
                 {comparisonItems.map((item) => {
-                  const isEditing = editingStockKey === item.key;
                   const isCritical = item.urgency === 'CRITICAL';
                   const isWarning = item.urgency === 'WARNING';
 
@@ -561,46 +619,28 @@ export default function PredictiveStockPage() {
                       <td className="py-3 px-4 text-slate-400">{item.unit}</td>
                       <td className="py-3 px-4 font-bold text-slate-200">{item.requiredAmount}</td>
                       <td className="py-3 px-4">
-                        {isEditing ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              step="0.5"
-                              value={editingValue}
-                              onChange={(e) => setEditingValue(e.target.value)}
-                              className="w-20 bg-slate-950 border border-orange-500 rounded px-1.5 py-0.5 text-xs text-white"
-                              autoFocus
-                            />
-                            <button
-                              onClick={() => handleUpdateStock(item.key)}
-                              className="px-1.5 py-0.5 bg-orange-600 rounded text-[10px] text-white"
-                            >
-                              ✓
-                            </button>
-                            <button
-                              onClick={() => setEditingStockKey(null)}
-                              className="px-1.5 py-0.5 bg-slate-700 rounded text-[10px] text-slate-300"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
+                        <div className="flex items-center gap-2">
                           <button
-                            onClick={() => {
-                              setEditingStockKey(item.key);
-                              setEditingValue(String(item.currentStock));
-                            }}
-                            className="flex items-center gap-1.5 text-slate-300 hover:text-orange-400 group cursor-pointer"
-                            title="Clique para editar estoque"
+                            type="button"
+                            onClick={() => setModalSelectedItem(item)}
+                            className="flex items-center gap-1 text-slate-200 hover:text-orange-400 font-bold group cursor-pointer"
+                            title="Clique para lançar entrada ou ajustar estoque"
                           >
-                            <span className="font-bold underline decoration-slate-600 group-hover:decoration-orange-400">
+                            <span className="underline decoration-slate-600 group-hover:decoration-orange-400 text-sm">
                               {item.currentStock}
                             </span>
-                            <span className="material-symbols-outlined text-[13px] opacity-0 group-hover:opacity-100 transition-opacity">
-                              edit
-                            </span>
                           </button>
-                        )}
+
+                          <button
+                            type="button"
+                            onClick={() => setModalSelectedItem(item)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-600/20 hover:bg-orange-600 border border-orange-500/40 text-[11px] font-sans font-bold text-orange-300 hover:text-white transition-all shadow-sm cursor-pointer"
+                            title={`Adicionar compra/entrada de ${item.name}`}
+                          >
+                            <span className="material-symbols-outlined text-[13px]">add</span>
+                            <span>Entrada</span>
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-slate-400">{item.targetStockWithBuffer}</td>
                       <td className="py-3 px-4">
@@ -635,6 +675,21 @@ export default function PredictiveStockPage() {
           </div>
         </div>
       </main>
+
+      {/* Modais de Entrada e Histórico de Estoque (Fase 1) */}
+      <StockEntryModal
+        isOpen={Boolean(modalSelectedItem)}
+        item={modalSelectedItem}
+        tenantId={selectedTenantId}
+        onClose={() => setModalSelectedItem(null)}
+        onSuccess={handleStockUpdateSuccess}
+      />
+
+      <StockHistoryModal
+        isOpen={isHistoryOpen}
+        tenantId={selectedTenantId}
+        onClose={() => setIsHistoryOpen(false)}
+      />
     </div>
   );
 }
