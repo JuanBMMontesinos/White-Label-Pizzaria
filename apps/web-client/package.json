@@ -10,7 +10,7 @@
     "start": "next start --port 3000",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "tsx src/lib/payment-utils.test.ts"
+    "test": "tsx src/lib/payment-utils.test.ts && tsx src/lib/dynamic-pricing-client.test.ts"
   },
   "dependencies": {
     "@pizzaria/api-contracts": "workspace:*",

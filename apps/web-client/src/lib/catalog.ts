@@ -1,5 +1,6 @@
 import { createClient } from './supabase/server';
 import { normalizeTenantSlug } from './tenant';
+import { applyDynamicPricingToCatalog } from './dynamic-pricing-client';
 import type {
   CatalogData,
   Category,
@@ -516,6 +517,7 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
             isPizza: p.is_pizza,
             active: p.active,
             basePrice: calculatedPrice,
+            minCostPrice: p.min_cost_price ? Number(p.min_cost_price) : undefined,
             flavor: fl,
           };
         });
@@ -543,6 +545,7 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
               imageUrl: prod.imageUrl ?? undefined,
               additionalPrice,
               active: fl?.active ?? prod.active,
+              minCostPrice: prod.minCostPrice,
             };
           });
 
@@ -571,14 +574,33 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
               }))
             : DEFAULT_CRUST_OPTIONS;
 
+        // 8. Fetch Active Dynamic Pricing Event (Flash Sale or Peak Modulation)
+        const { data: activeEventRow } = await supabase
+          .from('dynamic_pricing_events')
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .eq('status', 'ACTIVE')
+          .order('activated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const dynamicResult = applyDynamicPricingToCatalog(
+          mappedProducts,
+          mappedFlavors,
+          tenantInfo,
+          activeEventRow,
+        );
+
         return {
-          tenant: tenantInfo,
+          tenant: dynamicResult.tenant,
           categories: mappedCategories,
-          products: mappedProducts,
+          products: dynamicResult.products,
           pizzaSizes: mappedSizes.length > 0 ? mappedSizes : FALLBACK_PIZZA_SIZES,
-          pizzaFlavors: mappedFlavors.length > 0 ? mappedFlavors : FALLBACK_PIZZA_FLAVORS,
+          pizzaFlavors:
+            dynamicResult.flavors.length > 0 ? dynamicResult.flavors : FALLBACK_PIZZA_FLAVORS,
           crusts: mappedCrusts,
           pricingModel,
+          activeDynamicPricing: dynamicResult.activeDynamicPricing,
         };
       }
     }

@@ -7,6 +7,20 @@ export interface TenantOperatingStatus {
   nextOpening?: string;
 }
 
+export interface ActiveDynamicPricing {
+  type: 'FLASH_SALE_IDLE' | 'PEAK_MODULATION';
+  title: string;
+  description: string;
+  discountPercent?: number;
+  targetFlavors?: string[];
+  targetProductIds?: string[];
+  expiresAt?: string;
+  activatedAt?: string;
+  peakDeliverySurcharge?: number;
+  addedWaitMinutes?: number;
+  adjustedWaitMinutes?: number;
+}
+
 export interface TenantInfo {
   id: string;
   slug: string;
@@ -16,10 +30,12 @@ export interface TenantInfo {
   logoUrl: string | null;
   bannerUrl: string | null;
   deliveryFeeBase: number;
+  originalDeliveryFeeBase?: number;
   deliveryEstimatedTime: string;
   pricingModel: PizzaPricingModel;
   isOpen: boolean;
   operatingStatus: TenantOperatingStatus;
+  activeDynamicPricing?: ActiveDynamicPricing | null;
 }
 
 export interface Category {
@@ -44,8 +60,16 @@ export interface Product {
   isPizza: boolean;
   active: boolean;
   basePrice: number;
+  minCostPrice?: number;
   tag?: string;
   flavor?: ProductFlavorInfo | null;
+  // Dynamic Pricing & Promotions
+  originalPrice?: number;
+  discountPercent?: number;
+  savingsAmount?: number;
+  floorPriceEnforced?: boolean;
+  isFlashSale?: boolean;
+  promotionExpiresAt?: string;
 }
 
 export interface PizzaSize {
@@ -65,6 +89,14 @@ export interface PizzaFlavor {
   imageUrl?: string;
   additionalPrice: number;
   active: boolean;
+  minCostPrice?: number;
+  // Dynamic Pricing & Promotions
+  originalAdditionalPrice?: number;
+  discountPercent?: number;
+  savingsAmount?: number;
+  floorPriceEnforced?: boolean;
+  isFlashSale?: boolean;
+  promotionExpiresAt?: string;
 }
 
 export interface CrustOption {
@@ -81,6 +113,7 @@ export interface CatalogData {
   pizzaFlavors: PizzaFlavor[];
   crusts: CrustOption[];
   pricingModel: PizzaPricingModel;
+  activeDynamicPricing?: ActiveDynamicPricing | null;
 }
 
 export interface CartFlavorSelection {
@@ -88,9 +121,12 @@ export interface CartFlavorSelection {
   productId: string;
   name: string;
   additionalPrice: number;
+  originalAdditionalPrice?: number;
   fraction: number;
   slices: number;
   notes?: string;
+  isFlashSale?: boolean;
+  discountPercent?: number;
 }
 
 export interface CartCrustSelection {
@@ -117,9 +153,13 @@ export interface CartItem {
   isPizza: boolean;
   quantity: number;
   unitPrice: number;
+  originalUnitPrice?: number;
   subtotal: number;
   size?: CartSizeSelection;
   flavors?: CartFlavorSelection[];
   crust?: CartCrustSelection;
   notes?: string;
+  isFlashSale?: boolean;
+  discountPercent?: number;
+  savingsAmount?: number;
 }
