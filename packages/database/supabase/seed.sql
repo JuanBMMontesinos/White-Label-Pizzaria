@@ -844,6 +844,33 @@ ON CONFLICT (id) DO UPDATE SET
   active = EXCLUDED.active;
 
 -- ------------------------------------------------------------------------------
+-- 8.1. PIZZA CRUSTS (Massa Tradicional & Bordas Recheadas)
+-- ------------------------------------------------------------------------------
+INSERT INTO public.pizza_crusts (tenant_id, slug, name, additional_price, is_default, sort_order, active)
+SELECT
+  t.id,
+  c.slug,
+  c.name,
+  c.additional_price,
+  c.is_default,
+  c.sort_order,
+  true
+FROM public.tenants t
+CROSS JOIN (
+  VALUES
+    ('traditional', 'Massa Tradicional (Sem borda recheada)', 0.00::numeric(10,2), true, 1),
+    ('stuffed_catupiry', 'Borda Recheada de Catupiry Original', 10.00::numeric(10,2), false, 2),
+    ('stuffed_cheddar', 'Borda Recheada de Cheddar Cremoso', 10.00::numeric(10,2), false, 3),
+    ('stuffed_chocolate', 'Borda Recheada de Chocolate ao Leite', 12.00::numeric(10,2), false, 4)
+) AS c(slug, name, additional_price, is_default, sort_order)
+ON CONFLICT (tenant_id, name) DO UPDATE SET
+  slug = EXCLUDED.slug,
+  additional_price = EXCLUDED.additional_price,
+  is_default = EXCLUDED.is_default,
+  sort_order = EXCLUDED.sort_order,
+  active = EXCLUDED.active;
+
+-- ------------------------------------------------------------------------------
 -- 9. ORDERS (Samples showcasing lifecycle statuses: received, preparing, in_transit, completed)
 -- ------------------------------------------------------------------------------
 INSERT INTO public.orders (

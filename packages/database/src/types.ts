@@ -343,6 +343,44 @@ export interface Database {
         };
         Relationships: [];
       };
+      pizza_crusts: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          slug: string;
+          name: string;
+          additional_price: number;
+          is_default: boolean;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          slug: string;
+          name: string;
+          additional_price?: number;
+          is_default?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          slug?: string;
+          name?: string;
+          additional_price?: number;
+          is_default?: boolean;
+          sort_order?: number;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       orders: {
         Row: {
           id: string;
