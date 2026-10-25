@@ -170,6 +170,7 @@ async function resolveAuthorizedStaffContext(
 
       return {
         authorized: true as const,
+        userId: user.id,
         role,
         tenantId: effectiveTenantId,
       };
@@ -182,6 +183,7 @@ async function resolveAuthorizedStaffContext(
     const resolved = resolvePortalTenant(requestedTenantId);
     return {
       authorized: true as const,
+      userId: 'e2e-operator',
       role: 'tenant_admin' as const,
       tenantId: resolved?.id || requestedTenantId || '33333333-3333-3333-3333-333333333333',
     };
@@ -496,6 +498,35 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    // Record in order_status_history and audit_logs for compliance and traceability
+    if (existingOrder && (body.reason || body.status)) {
+      const reasonText = body.reason ? String(body.reason) : null;
+      const targetStatus = (body.status as OrderStatus) || existingOrder.status;
+
+      await supabase.from('order_status_history').insert({
+        order_id: orderId,
+        tenant_id: existingOrder.tenant_id,
+        from_status: existingOrder.status,
+        to_status: targetStatus,
+        changed_by: authCtx.userId || null,
+        reason: reasonText,
+      });
+
+      await supabase.from('audit_logs').insert({
+        tenant_id: existingOrder.tenant_id,
+        actor_id: authCtx.userId || null,
+        action: body.status === 'canceled' ? 'order_canceled' : 'order_status_updated',
+        resource: `order:${orderId}`,
+        details_json: {
+          order_id: orderId,
+          from_status: existingOrder.status,
+          to_status: targetStatus,
+          reason: reasonText,
+          updated_at: nowIso,
+        },
+      });
     }
 
     return NextResponse.json({ order: data }, { status: 200 });

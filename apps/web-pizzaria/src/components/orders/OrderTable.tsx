@@ -10,15 +10,17 @@ import {
   getOrderStatusBadgeClass,
   formatOrderPaymentMethod,
 } from '../../lib/orders-history-service';
-import { OrderDetailModal } from './OrderDetailModal';
-import { ThermalTicketModal } from '../kds/ThermalTicketModal';
-import type { KdsOrder } from '../../lib/kds-types';
+import { OrderDetailsModal } from './OrderDetailsModal';
+import { OrderThermalTicketModal } from './OrderThermalTicketModal';
+import { OrderCancelModal } from './OrderCancelModal';
 
 export interface OrderTableProps {
   orders: OrderHistoryItem[];
   isLoading?: boolean;
   onViewOrderDetails?: (order: OrderHistoryItem) => void;
   onReprintOrder?: (order: OrderHistoryItem) => void;
+  onCancelOrder?: (order: OrderHistoryItem) => void;
+  onOrderCanceled?: (updatedOrder: OrderHistoryItem, reason: string) => void;
   onResetFilters?: () => void;
   tenantName?: string;
   currentPage?: number;
@@ -66,55 +68,13 @@ function getPaymentBadgeStyle(method: PaymentMethod | string | null | undefined)
   }
 }
 
-function convertOrderToKdsFormat(order: OrderHistoryItem): KdsOrder {
-  return {
-    id: order.id,
-    orderNumber: order.order_number || '#0000',
-    tenantId: order.tenant_id,
-    customerName: order.customer_name,
-    customerPhone: order.customer_phone,
-    deliveryType: order.deliveryType,
-    deliveryAddress: order.parsedAddress
-      ? {
-          street: order.parsedAddress.street || '',
-          number: order.parsedAddress.number || '',
-          neighborhood: order.parsedAddress.neighborhood || '',
-          complement: order.parsedAddress.complement,
-          city: order.parsedAddress.city,
-          postalCode: order.parsedAddress.postalCode,
-        }
-      : null,
-    customerNotes: order.customer_notes,
-    status: order.status,
-    paymentMethod: order.payment_method,
-    paymentStatus: order.payment_status,
-    totalAmount: Number(order.total_amount || 0),
-    priority: Boolean(order.priority),
-    priorityReason: order.priority_reason,
-    items: order.items.map((it) => ({
-      id: it.id,
-      productName: it.productName,
-      quantity: it.quantity,
-      sizeName: it.sizeName,
-      slices: it.slices,
-      flavors: it.flavors,
-      crustName: it.crustName,
-      notes: it.notes,
-      isPizza: it.isPizza,
-    })),
-    createdAt: order.created_at,
-    updatedAt: order.updated_at,
-    courierName: order.courier_name,
-    courierPhone: order.courier_phone,
-    courierVehicle: order.courier_vehicle,
-  };
-}
-
 export function OrderTable({
   orders,
   isLoading = false,
   onViewOrderDetails,
   onReprintOrder,
+  onCancelOrder,
+  onOrderCanceled,
   onResetFilters,
   tenantName = 'Forneria Napoletana Artesanal',
   currentPage = 1,
@@ -124,7 +84,8 @@ export function OrderTable({
 }: OrderTableProps) {
   // Built-in modal states for self-contained functionality
   const [activeRayXOrder, setActiveRayXOrder] = useState<OrderHistoryItem | null>(null);
-  const [thermalPrintOrder, setThermalPrintOrder] = useState<KdsOrder | null>(null);
+  const [thermalPrintOrder, setThermalPrintOrder] = useState<OrderHistoryItem | null>(null);
+  const [cancelModalOrder, setCancelModalOrder] = useState<OrderHistoryItem | null>(null);
 
   const handleOpenRayX = useCallback(
     (order: OrderHistoryItem) => {
@@ -142,10 +103,21 @@ export function OrderTable({
       if (onReprintOrder) {
         onReprintOrder(order);
       } else {
-        setThermalPrintOrder(convertOrderToKdsFormat(order));
+        setThermalPrintOrder(order);
       }
     },
     [onReprintOrder],
+  );
+
+  const handleCancel = useCallback(
+    (order: OrderHistoryItem) => {
+      if (onCancelOrder) {
+        onCancelOrder(order);
+      } else {
+        setCancelModalOrder(order);
+      }
+    },
+    [onCancelOrder],
   );
 
   return (
@@ -395,6 +367,33 @@ export function OrderTable({
                               />
                             </svg>
                           </button>
+
+                          {/* Botão Cancelar Pedido */}
+                          {order.status !== 'canceled' &&
+                            order.status !== 'completed' &&
+                            order.status !== 'delivered' && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancel(order)}
+                                className="inline-flex items-center justify-center rounded-xl border border-rose-900/40 bg-rose-950/30 p-1.5 text-rose-400 transition-all hover:border-rose-500/60 hover:bg-rose-900/60 hover:text-white active:scale-95"
+                                title="Cancelar pedido com registro de auditoria"
+                              >
+                                <svg
+                                  className="h-3.5 w-3.5"
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
+                                  />
+                                </svg>
+                              </button>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -467,22 +466,39 @@ export function OrderTable({
       </div>
 
       {/* Built-in Raio-X Modal */}
-      <OrderDetailModal
+      <OrderDetailsModal
         order={activeRayXOrder}
         isOpen={Boolean(activeRayXOrder)}
         onClose={() => setActiveRayXOrder(null)}
+        tenantName={tenantName}
         onPrintTicket={(order) => {
           setActiveRayXOrder(null);
-          setThermalPrintOrder(convertOrderToKdsFormat(order));
+          setThermalPrintOrder(order);
+        }}
+        onCancelOrder={(order) => {
+          setActiveRayXOrder(null);
+          setCancelModalOrder(order);
         }}
       />
 
       {/* Built-in Thermal Print Modal */}
-      <ThermalTicketModal
+      <OrderThermalTicketModal
         order={thermalPrintOrder}
         tenantName={tenantName}
         isOpen={Boolean(thermalPrintOrder)}
         onClose={() => setThermalPrintOrder(null)}
+      />
+
+      {/* Built-in Cancel Order Security Modal */}
+      <OrderCancelModal
+        order={cancelModalOrder}
+        isOpen={Boolean(cancelModalOrder)}
+        onClose={() => setCancelModalOrder(null)}
+        onOrderCanceled={(updatedOrder, reason) => {
+          if (onOrderCanceled) {
+            onOrderCanceled(updatedOrder, reason);
+          }
+        }}
       />
     </>
   );
