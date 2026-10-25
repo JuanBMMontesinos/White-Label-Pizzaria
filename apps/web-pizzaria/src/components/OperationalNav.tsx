@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTenantSession } from './providers/TenantSessionProvider';
 import {
+  ALL_OPERATIONAL_ITEMS,
   getDefaultRouteForRole,
   getRoleBadgeClass,
   getRoleLabel,
@@ -17,24 +18,9 @@ interface OperationalNavProps {
   onSelectTenant?: (tenantId: string) => void;
 }
 
-const ALL_OPERATIONAL_ITEMS = [
-  { href: '/kds', label: 'KDS Cozinha', icon: 'local_fire_department', badge: 'Live' },
-  { href: '/caixa/pdv', label: 'PDV Balcão', icon: 'point_of_sale', shortcut: 'F2' },
-  { href: '/caixa/fechamento', label: 'Fechamento de Caixa', icon: 'account_balance_wallet' },
-  {
-    href: '/cardapio/disponibilidade',
-    label: 'Pausa de Cardápio',
-    icon: 'pause_circle',
-    badge: 'Estoque',
-  },
-  { href: '/estoque', label: 'Estoque IA', icon: 'insights', badge: 'Predição' },
-  { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
-  { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
-  { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
-];
-
 export function OperationalNav({ currentTenantId }: OperationalNavProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { tenant, user, signOut } = useTenantSession();
   const [currentTime, setCurrentTime] = useState<string>('');
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
@@ -45,6 +31,28 @@ export function OperationalNav({ currentTenantId }: OperationalNavProps) {
     }
     return tenant;
   }, [currentTenantId, tenant]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'F8' &&
+        pathname !== '/caixa/pdv' &&
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement
+        )
+      ) {
+        const role = user?.role || 'tenant_admin';
+        if (isRouteAllowedForRole('/pedidos', role)) {
+          e.preventDefault();
+          router.push('/pedidos');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pathname, router, user?.role]);
 
   useEffect(() => {
     const updateTime = () => {
@@ -232,7 +240,15 @@ export function OperationalNav({ currentTenantId }: OperationalNavProps) {
                 </kbd>
               </div>
               <div className="flex justify-between items-center bg-slate-800/60 p-2 rounded-lg">
-                <span className="text-slate-300 font-medium">Limpar comanda / Novo Pedido</span>
+                <span className="text-slate-300 font-medium">Consulta de Pedidos (Histórico)</span>
+                <kbd className="rounded bg-slate-700 px-2 py-0.5 font-mono text-amber-400 font-bold">
+                  F8
+                </kbd>
+              </div>
+              <div className="flex justify-between items-center bg-slate-800/60 p-2 rounded-lg">
+                <span className="text-slate-300 font-medium">
+                  Limpar comanda / Novo Pedido (no PDV)
+                </span>
                 <kbd className="rounded bg-slate-700 px-2 py-0.5 font-mono text-rose-400 font-bold">
                   F8
                 </kbd>
