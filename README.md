@@ -76,7 +76,7 @@ graph TD
 ├── apps/
 │   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Push, IA)
 │   ├── web-client/                # Portal Web do Consumidor (Next.js 15 App Router)
-│   ├── web-pizzaria/              # Portal da Pizzaria: KDS, PDV Balcão & Caixa (Next.js 15)
+│   ├── web-pizzaria/              # Portal da Pizzaria: KDS, PDV Balcão, Caixa, Histórico & Cardápio (Next.js 15)
 │   ├── backoffice-admin/          # Painel Superadmin, Franquias & Split BACEN (Next.js 15)
 │   ├── mobile-android/            # App Android nativo (Kotlin, Jetpack Compose, FCM)
 │   └── mobile-ios/                # App iOS nativo (Swift, SwiftUI, APNs)
@@ -105,6 +105,8 @@ graph TD
 │   │   ├── README.md              # Índice mestre e visão geral da arquitetura web
 │   │   ├── client-architecture.md # Arquitetura do web-client, OAuth Google, Minha Conta e montador fracionado
 │   │   ├── kds-operator-manual.md # Manual da Cozinha (KDS), Frente de Caixa (PDV) e Impressoras
+│   │   ├── orders-management-guide.md # Central de Consulta e Histórico de Pedidos, Raio-X, Comanda Térmica e Auditoria
+│   │   ├── cardapio-crud.md       # Gestão de Cardápio, exclusão condicional e fotos gastronômicas por IA
 │   │   ├── backoffice-guide.md    # Guia administrativo do SaaS, split BACEN e assinaturas
 │   │   └── e2e-testing-guide.md   # Guia da suite de testes E2E com Playwright
 │   ├── backend/
@@ -259,9 +261,10 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
    - Montador fracionado de pizzas com divisão vetorial SVG (1 a 4 sabores) e precificação dinâmica (`highest` ou `weighted_average`).
    - Carrinho reativo com particionamento estrito por estabelecimento (`cartsByTenant`) prevenindo mistura de produtos entre pizzarias distintas.
    - Checkout com busca de CEP assíncrona, Pix padrão BACEN (BRCode TLV/CRC16), blindagem de transição pós-submissão (`redirectingOrder`) com recuperação rápida de QR Code Pix pendente ao reabrir `/checkout`, rastreamento reativo WebSocket, canal de WhatsApp dinâmico e retenção inteligente de identificação e endereço de entrega por tenant no Supabase (`public.tenant_customers`) e `localStorage` (`pizzaria_customer_profile_${tenantSlug}`) sem necessidade de redigitação conforme LGPD.
-2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md)):**
+2. **`web-pizzaria` ([docs/web/kds-operator-manual.md](docs/web/kds-operator-manual.md) & [docs/web/orders-management-guide.md](docs/web/orders-management-guide.md)):**
    - **Isolamento Multi-Tenant por Subdomínio & RBAC Estrito:** Portais operacionais separados por pizzaria (`pizzaria-teste-online.localhost:3001`, `forneria-napoletana.localhost:3001`, `don-corleone-pizzaria.localhost:3001`), bloqueio de login cruzado entre unidades e controle granular de rotas por cargo (`tenant_admin`, `attendant`, `kitchen`, `courier`; bloqueio total de `customer`).
    - **KDS de Cozinha & Expedição:** Kanban de 3 estágios (`Novos Pedidos`, `Em Preparo`, `Pronto/Expedição`), modo exclusivo de expedição para entregadores (`courier`), cronômetro de SLA cromático e chime sonoro puro via Web Audio API.
+   - **Consulta e Histórico de Pedidos com Raio-X e Reimpressão Térmica:** Central operacional de auditoria e pós-venda (`/pedidos`) com busca em tempo real com debounce, filtros de datas/status/modalidade, KPIs superiores agregados (faturamento, conversão, ticket médio e taxa de cancelamento), Raio-X detalhado de pizzas fracionadas (1/2, 1/3, 1/4) e bordas, observações destacadas em âmbar, atalho de WhatsApp e rota no Google Maps, reimpressão térmica ESC/POS em bobinas de 80mm e 58mm (1 ou 2 vias), fluxo de cancelamento com justificativa obrigatória registrada em `order_status_history` e `audit_logs`, atalhos de teclado (<kbd>F8</kbd>/<kbd>ESC</kbd>) e exportação tabular em CSV compatível nativamente com Excel (BOM UTF-8).
    - **Frente de Caixa (PDV Balcão):** Lançamento ágil de pedidos com atalhos (<kbd>F2</kbd> a <kbd>F8</kbd>), cálculo automático de troco e impressão térmica ESC/POS 80mm/58mm.
    - **Controle de Caixa:** Sangrias, suprimentos e Fechamento Cego de Turno com auditoria de quebra/sobra.
    - **Disponibilidade em 1 Clique:** Pausa instantânea de sabores ou insumos em falta com sincronização imediata no cliente.

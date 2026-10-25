@@ -440,6 +440,125 @@ paths:
           $ref: '#/components/responses/422UnprocessableEntity'
 
   /orders:
+    get:
+      tags:
+        - KDS & Store Operations
+        - Orders (Customer)
+      summary: Consultar histórico e fila de pedidos com filtros avançados e métricas
+      description: |
+        Consulta pedidos do estabelecimento para a Central de Gestão e Histórico (`/pedidos`) ou fila operacional.
+        Suporta filtros por escopo (`scope`), status operacional dos 9 estados (`status`), busca textual sanitizada (`search`),
+        intervalos temporais (`startDate` e `endDate`), modalidade de entrega (`deliveryType`) e paginação (`page`, `limit`).
+        Retorna a relação de pedidos paginada, itens vinculados discriminados e agregação de métricas (KPIs).
+        Requer perfil operacional autenticado (`tenant_admin`, `attendant`, `kitchen`, `courier` ou `superadmin`).
+      operationId: listOrdersHistory
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: tenantId
+          in: query
+          required: false
+          description: Identificador UUID do tenant (para contexto superadmin ou validação multi-tenant).
+          schema:
+            type: string
+            format: uuid
+        - name: scope
+          in: query
+          required: false
+          description: Escopo da consulta. `active` restringe aos pedidos em fluxo ativo (KDS/entregador); `all` consulta o histórico global.
+          schema:
+            type: string
+            enum: [active, all]
+            default: active
+        - name: status
+          in: query
+          required: false
+          description: Filtrar por um dos 9 status do ciclo de vida ou `all` para todos.
+          schema:
+            type: string
+            enum:
+              - all
+              - pending_payment
+              - received
+              - confirmed
+              - preparing
+              - ready_for_pickup
+              - in_transit
+              - delivered
+              - completed
+              - canceled
+        - name: search
+          in: query
+          required: false
+          description: Termo de busca textual aplicado a número do pedido, nome do cliente e telefone.
+          schema:
+            type: string
+            example: 'João'
+        - name: startDate
+          in: query
+          required: false
+          description: Data e hora inicial do intervalo de criação (formato date-time ISO 8601).
+          schema:
+            type: string
+            format: date-time
+            example: '2026-10-01T00:00:00.000Z'
+        - name: endDate
+          in: query
+          required: false
+          description: Data e hora final do intervalo de criação (formato date-time ISO 8601).
+          schema:
+            type: string
+            format: date-time
+            example: '2026-10-25T23:59:59.999Z'
+        - name: deliveryType
+          in: query
+          required: false
+          description: Modalidade de entrega do pedido.
+          schema:
+            type: string
+            enum: [all, delivery, takeaway]
+            default: all
+        - name: sort
+          in: query
+          required: false
+          description: Direção da ordenação cronológica por `created_at`.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          description: Número da página solicitada.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Quantidade máxima de registros retornados por página (máximo 200).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Consulta executada com sucesso. Retorna os pedidos paginados, itens discriminados, KPIs agregados e metadados de paginação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderHistoryResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
     post:
       tags:
         - Orders (Customer)
@@ -1679,8 +1798,17 @@ components:
 
     OrderStatus:
       type: string
-      enum: [received, preparing, in_transit, completed, canceled]
-      description: Ciclo de vida do pedido.
+      enum:
+        - pending_payment
+        - received
+        - confirmed
+        - preparing
+        - ready_for_pickup
+        - in_transit
+        - delivered
+        - completed
+        - canceled
+      description: Ciclo de vida completo do pedido em 9 estados operacionais.
 
     PaymentMethod:
       type: string
@@ -2422,6 +2550,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: 'Justificativa operacional registrada para transições de status (ex: cancelamentos).'
+          example: 'Desistência do cliente'
         createdAt:
           type: string
           format: date-time
@@ -2480,6 +2613,178 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    OrderMetricsSummary:
+      type: object
+      description: Resumo executivo de métricas e KPIs dos pedidos filtrados no painel operacional.
+      required:
+        - totalOrders
+        - grossRevenue
+        - statusCounts
+      properties:
+        totalOrders:
+          type: integer
+          description: Total de pedidos computados no conjunto de filtros ativo.
+          example: 142
+        grossRevenue:
+          type: number
+          format: float
+          description: Faturamento total somado dos pedidos filtrados (R$).
+          example: 12580.50
+        averageTicket:
+          type: number
+          format: float
+          description: Valor médio por pedido (ticket médio) no período filtrado.
+          example: 88.60
+        completedCount:
+          type: integer
+          description: Quantidade de pedidos finalizados com sucesso (entregues ou retirados).
+          example: 130
+        canceledCount:
+          type: integer
+          description: Quantidade de pedidos cancelados na operação.
+          example: 4
+        statusCounts:
+          type: object
+          description: Distribuição de contagem de pedidos por cada um dos 9 status operacionais.
+          required:
+            - pending_payment
+            - received
+            - confirmed
+            - preparing
+            - ready_for_pickup
+            - in_transit
+            - delivered
+            - completed
+            - canceled
+          properties:
+            pending_payment:
+              type: integer
+              example: 3
+            received:
+              type: integer
+              example: 2
+            confirmed:
+              type: integer
+              example: 5
+            preparing:
+              type: integer
+              example: 6
+            ready_for_pickup:
+              type: integer
+              example: 1
+            in_transit:
+              type: integer
+              example: 4
+            delivered:
+              type: integer
+              example: 80
+            completed:
+              type: integer
+              example: 50
+            canceled:
+              type: integer
+              example: 4
+
+    OrderHistoryResponse:
+      type: object
+      description: Resposta estruturada da consulta à Central de Gestão e Histórico de Pedidos.
+      required:
+        - orders
+        - orderItems
+        - metrics
+        - pagination
+      properties:
+        orders:
+          type: array
+          description: Coleção de pedidos correspondentes à página atual.
+          items:
+            $ref: '#/components/schemas/OrderResponse'
+        orderItems:
+          type: array
+          description: Itens discriminados (produtos, tamanhos, fatias, frações de sabores, bordas e observações).
+          items:
+            type: object
+            required:
+              - id
+              - order_id
+              - product_id
+              - quantity
+              - unit_price
+              - subtotal
+            properties:
+              id:
+                type: string
+                format: uuid
+              order_id:
+                type: string
+                format: uuid
+              tenant_id:
+                type: string
+                format: uuid
+              product_id:
+                type: string
+                format: uuid
+              size_id:
+                type: string
+                format: uuid
+                nullable: true
+              quantity:
+                type: integer
+                example: 1
+              unit_price:
+                type: number
+                example: 89.90
+              subtotal:
+                type: number
+                example: 89.90
+              notes:
+                type: string
+                nullable: true
+                example: 'Sem cebola'
+              slices:
+                type: integer
+                nullable: true
+                example: 8
+              crust_id:
+                type: string
+                format: uuid
+                nullable: true
+              flavors_json:
+                type: array
+                items:
+                  type: string
+                example: ['Margherita', 'Quatro Queijos']
+              created_at:
+                type: string
+                format: date-time
+        metrics:
+          $ref: '#/components/schemas/OrderMetricsSummary'
+        pagination:
+          type: object
+          description: Metadados da paginação dos registros.
+          required:
+            - page
+            - limit
+            - total
+            - totalPages
+          properties:
+            page:
+              type: integer
+              description: Página atual (1-based).
+              example: 1
+            limit:
+              type: integer
+              description: Limite de itens por página.
+              example: 50
+            total:
+              type: integer
+              description: Quantidade total de pedidos encontrados com os filtros ativos.
+              example: 142
+            totalPages:
+              type: integer
+              description: Total de páginas disponíveis.
+              example: 3
 
     # --------------------------------------------------------------------------
     # SaaS Backoffice Schemas
