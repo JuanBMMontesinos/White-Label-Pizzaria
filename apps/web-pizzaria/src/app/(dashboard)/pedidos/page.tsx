@@ -3,7 +3,15 @@
 import { useState, useEffect, useCallback, useTransition } from 'react';
 import { OperationalNav } from '../../../components/OperationalNav';
 import { useTenantSession } from '../../../components/providers/TenantSessionProvider';
-import { OrderMetricsSummary, OrderFilterBar, OrderTable } from '../../../components/orders';
+import {
+  OrderMetricsSummary,
+  OrderFilterBar,
+  OrderTable,
+  OrderDetailsModal,
+  OrderThermalTicketModal,
+  OrderCancelModal,
+} from '../../../components/orders';
+import { exportOrdersCsv } from '../../../components/orders/OrderFilterBar';
 import {
   fetchOrdersHistory,
   type OrderFilters,
@@ -31,8 +39,13 @@ export default function PedidosPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedbackMessage, setFeedbackMessage] = useState<{
     text: string;
-    type: 'success' | 'error';
+    type: 'success' | 'error' | 'info';
   } | null>(null);
+
+  // Modal active states
+  const [selectedDetailOrder, setSelectedDetailOrder] = useState<OrderHistoryItem | null>(null);
+  const [selectedThermalOrder, setSelectedThermalOrder] = useState<OrderHistoryItem | null>(null);
+  const [selectedCancelOrder, setSelectedCancelOrder] = useState<OrderHistoryItem | null>(null);
 
   // Load orders matching active filters
   const loadOrders = useCallback(async (currentFilters: OrderFilters) => {
@@ -44,6 +57,10 @@ export default function PedidosPage() {
       setTotalOrders(data.total);
     } catch (err) {
       console.error('Erro ao carregar histórico de pedidos:', err);
+      setFeedbackMessage({
+        type: 'error',
+        text: 'Não foi possível carregar a lista de pedidos. Verifique a conexão.',
+      });
     } finally {
       setIsLoading(false);
     }
@@ -59,6 +76,26 @@ export default function PedidosPage() {
   useEffect(() => {
     loadOrders(filters);
   }, [filters, loadOrders]);
+
+  // Global Keyboard Shortcut: F8 focuses or opens the orders search bar
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F8') {
+        e.preventDefault();
+        const searchInput = document.getElementById(
+          'order-search-input',
+        ) as HTMLInputElement | null;
+        if (searchInput) {
+          searchInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          searchInput.focus();
+          searchInput.select();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Handle filter bar updates
   const handleFilterChange = (newFilters: OrderFilters) => {
@@ -96,6 +133,31 @@ export default function PedidosPage() {
     });
   };
 
+  // Simple CSV export of the visible list
+  const handleExportVisibleCsv = useCallback(() => {
+    if (!orders || orders.length === 0) {
+      setFeedbackMessage({
+        type: 'info',
+        text: 'Nenhum pedido visível para exportação com os filtros atuais.',
+      });
+      setTimeout(() => setFeedbackMessage(null), 4000);
+      return;
+    }
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const safeSlug = tenant.slug || 'pizzaria';
+    exportOrdersCsv(orders, `pedidos_${safeSlug}_${dateStr}.csv`);
+
+    setFeedbackMessage({
+      type: 'success',
+      text: `Exportação gerada: ${orders.length} pedidos baixados em formato CSV com sucesso.`,
+    });
+
+    setTimeout(() => {
+      setFeedbackMessage(null);
+    }, 5000);
+  }, [orders, tenant.slug]);
+
   // Handle cancel callback from modal
   const handleOrderCanceled = (canceledOrder: OrderHistoryItem, reason: string) => {
     setOrders((prev) => prev.map((ord) => (ord.id === canceledOrder.id ? canceledOrder : ord)));
@@ -105,7 +167,7 @@ export default function PedidosPage() {
       text: `Pedido ${canceledOrder.order_number || `#${canceledOrder.id.slice(0, 5)}`} foi cancelado com sucesso. Motivo: "${reason}".`,
     });
 
-    // Refresh after cancel to update metrics
+    // Refresh after cancel to update server metrics
     setTimeout(() => {
       loadOrders(filters);
     }, 1500);
@@ -134,12 +196,23 @@ export default function PedidosPage() {
               Consulta & Histórico de Pedidos
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Raio-X de pedidos, reimpressão de comandas térmicas (80mm/58mm), timeline operacional
-              e cancelamento com auditoria.
+              Raio-X de pedidos, reimpressão de comandas térmicas (80mm/58mm), timeline operacional,
+              cancelamento seguro e exportação tabular.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportVisibleCsv}
+              disabled={isLoading || isPending || orders.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-950/40 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/60 hover:text-emerald-200 disabled:opacity-40 transition-all active:scale-95 shadow-sm"
+              title="Exportar pedidos visíveis para planilha CSV compatível com Excel"
+            >
+              <span>📊</span>
+              <span>Exportar CSV ({orders.length})</span>
+            </button>
+
             <button
               type="button"
               onClick={() => loadOrders(filters)}
@@ -156,14 +229,22 @@ export default function PedidosPage() {
         {/* Feedback Alert Toast */}
         {feedbackMessage && (
           <div
-            className={`rounded-2xl border p-4 text-xs font-semibold flex items-center justify-between gap-3 shadow-lg animate-fadeIn ${
+            className={`rounded-2xl border p-4 text-xs font-semibold flex items-center justify-between gap-3 shadow-lg transition-all ${
               feedbackMessage.type === 'success'
                 ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-950/60 text-rose-200'
+                : feedbackMessage.type === 'info'
+                  ? 'border-sky-500/40 bg-sky-950/60 text-sky-200'
+                  : 'border-rose-500/40 bg-rose-950/60 text-rose-200'
             }`}
           >
             <div className="flex items-center gap-2">
-              <span>{feedbackMessage.type === 'success' ? '✅' : '⚠️'}</span>
+              <span>
+                {feedbackMessage.type === 'success'
+                  ? '✅'
+                  : feedbackMessage.type === 'info'
+                    ? 'ℹ️'
+                    : '⚠️'}
+              </span>
               <span>{feedbackMessage.text}</span>
             </div>
             <button
@@ -187,6 +268,7 @@ export default function PedidosPage() {
             filters={filters}
             onFilterChange={handleFilterChange}
             onResetFilters={handleResetFilters}
+            onExportCsv={handleExportVisibleCsv}
             ordersToExport={orders}
             isLoading={isLoading || isPending}
             totalFiltered={totalOrders}
@@ -204,10 +286,48 @@ export default function PedidosPage() {
             totalPages={Math.ceil(totalOrders / (filters.limit || 50)) || 1}
             totalOrders={totalOrders}
             onPageChange={handlePageChange}
+            onViewOrderDetails={(order) => setSelectedDetailOrder(order)}
+            onReprintOrder={(order) => setSelectedThermalOrder(order)}
+            onCancelOrder={(order) => setSelectedCancelOrder(order)}
             onOrderCanceled={handleOrderCanceled}
           />
         </section>
       </main>
+
+      {/* Modal 1: Raio-X Detalhado do Pedido */}
+      <OrderDetailsModal
+        order={selectedDetailOrder}
+        isOpen={Boolean(selectedDetailOrder)}
+        onClose={() => setSelectedDetailOrder(null)}
+        tenantName={tenant.name}
+        onPrintTicket={(order) => {
+          setSelectedDetailOrder(null);
+          setSelectedThermalOrder(order);
+        }}
+        onCancelOrder={(order) => {
+          setSelectedDetailOrder(null);
+          setSelectedCancelOrder(order);
+        }}
+      />
+
+      {/* Modal 2: Reimpressão Térmica de Comanda (80mm / 58mm) */}
+      <OrderThermalTicketModal
+        order={selectedThermalOrder}
+        tenantName={tenant.name}
+        isOpen={Boolean(selectedThermalOrder)}
+        onClose={() => setSelectedThermalOrder(null)}
+      />
+
+      {/* Modal 3: Cancelamento de Pedido com Auditoria e Justificativa */}
+      <OrderCancelModal
+        order={selectedCancelOrder}
+        isOpen={Boolean(selectedCancelOrder)}
+        onClose={() => setSelectedCancelOrder(null)}
+        onOrderCanceled={(updatedOrder, reason) => {
+          setSelectedCancelOrder(null);
+          handleOrderCanceled(updatedOrder, reason);
+        }}
+      />
     </div>
   );
 }

@@ -1,13 +1,50 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { OperationalNav } from '../components/OperationalNav';
 import { useTenantSession } from '../components/providers/TenantSessionProvider';
 import { getRoleLabel, isRouteAllowedForRole } from '../lib/rbac';
+import {
+  fetchOrdersHistory,
+  formatOrderCurrency,
+  type OrderHistorySummary,
+} from '../lib/orders-history-service';
 
 export default function PizzariaDashboardPage() {
   const { tenant, user } = useTenantSession();
   const role = user?.role || 'tenant_admin';
+
+  const [ordersSummary, setOrdersSummary] = useState<OrderHistorySummary | null>(null);
+  const [isLoadingMetrics, setIsLoadingMetrics] = useState<boolean>(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadQuickMetrics() {
+      setIsLoadingMetrics(true);
+      try {
+        const data = await fetchOrdersHistory({
+          tenantId: tenant.id,
+          limit: 10,
+        });
+        if (isMounted) {
+          setOrdersSummary(data.metrics);
+        }
+      } catch (err) {
+        console.error('Erro ao carregar métricas para o dashboard:', err);
+      } finally {
+        if (isMounted) {
+          setIsLoadingMetrics(false);
+        }
+      }
+    }
+
+    loadQuickMetrics();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [tenant.id]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
@@ -51,6 +88,16 @@ export default function PizzariaDashboardPage() {
                 </Link>
               )}
 
+              {isRouteAllowedForRole('/pedidos', role) && (
+                <Link
+                  href="/pedidos"
+                  className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 text-white font-extrabold px-4 py-3 rounded-2xl text-xs shadow-lg shadow-indigo-950/50 transition-all hover:scale-105 active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-lg">receipt_long</span>
+                  <span>Consulta de Pedidos [F8]</span>
+                </Link>
+              )}
+
               {isRouteAllowedForRole('/kds', role) && (
                 <Link
                   href="/kds"
@@ -76,6 +123,62 @@ export default function PizzariaDashboardPage() {
 
         {/* Modules Grid (Filtered by RBAC Role) */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Card: Consulta & Histórico de Pedidos (Spotlight Destaque) */}
+          {isRouteAllowedForRole('/pedidos', role) && (
+            <Link
+              href="/pedidos"
+              className="group rounded-3xl bg-gradient-to-b from-slate-900/90 to-indigo-950/20 border border-indigo-500/30 p-6 hover:border-indigo-400 hover:shadow-2xl hover:shadow-indigo-950/40 transition-all flex flex-col justify-between relative overflow-hidden"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform shadow-inner">
+                    <span className="material-symbols-outlined text-2xl">receipt_long</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 px-2.5 py-1 text-[11px] font-black text-indigo-300">
+                    Atalho [F8]
+                  </span>
+                </div>
+
+                <h2 className="text-lg font-black text-white group-hover:text-indigo-300 transition-colors flex items-center gap-2">
+                  <span>Consulta & Histórico de Pedidos</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                  Raio-X de cada comanda, timeline operacional, reimpressão térmica (80mm/58mm),
+                  justificativa de cancelamento e exportação rápida em planilha CSV.
+                </p>
+
+                {/* Métricas Rápidas Operacionais */}
+                <div className="mt-4 pt-3 border-t border-slate-800/80 grid grid-cols-2 gap-2 text-left">
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-2.5">
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                      Total de Pedidos
+                    </span>
+                    <span className="text-base font-black text-white mt-0.5 block">
+                      {isLoadingMetrics ? '...' : (ordersSummary?.totalOrders ?? 0)}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800/80 p-2.5">
+                    <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                      Faturamento
+                    </span>
+                    <span className="text-base font-black text-emerald-400 mt-0.5 block">
+                      {isLoadingMetrics
+                        ? '...'
+                        : formatOrderCurrency(ordersSummary?.grossRevenue ?? 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-indigo-400 group-hover:text-indigo-300">
+                <span>Acessar Consulta de Pedidos</span>
+                <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">
+                  arrow_forward
+                </span>
+              </div>
+            </Link>
+          )}
+
           {/* Card 1: PDV Balcão */}
           {isRouteAllowedForRole('/caixa/pdv', role) && (
             <Link

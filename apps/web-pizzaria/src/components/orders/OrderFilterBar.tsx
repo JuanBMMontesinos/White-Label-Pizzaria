@@ -300,10 +300,12 @@ export function OrderFilterBar({
           </div>
 
           <input
+            id="order-search-input"
+            data-testid="order-search-input"
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por pedido #1042, cliente ou telefone..."
+            placeholder="Buscar por pedido #1042, cliente ou telefone... [F8]"
             className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-10 pr-9 text-xs sm:text-sm text-slate-100 placeholder-slate-500 shadow-inner transition-all focus:border-orange-500 focus:bg-slate-900/80 focus:outline-none focus:ring-1 focus:ring-orange-500"
           />
 
