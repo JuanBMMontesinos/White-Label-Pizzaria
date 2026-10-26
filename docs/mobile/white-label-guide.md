@@ -21,7 +21,11 @@
    - 4.2 [Ícone de App no iOS (`AppIcon.appiconset`)](#42-ícone-de-app-no-ios-appiconappiconset)
    - 4.3 [Splash Screen Nativa (Android 12+ e iOS UILaunchScreen)](#43-splash-screen-nativa-android-12-e-ios-uilaunchscreen)
 5. [Customização do Tema e Design Tokens (Cores e Tipografia)](#5-customização-do-tema-e-design-tokens-cores-e-tipografia)
-6. [Automação com Fastlane para Geração de Builds Assinados](#6-automação-com-fastlane-para-geração-de-builds-assinados)
+6. [Automação CI/CD, Fastlane e Backoffice SaaS para Compilações](#6-automação-cicd-fastlane-e-backoffice-saas-para-compilações)
+   - 6.1 [Android Fastlane (`Fastfile`)](#61-android-fastlane-fastfile)
+   - 6.2 [iOS Fastlane (`Fastfile`)](#62-ios-fastlane-fastfile)
+   - 6.3 [Pipeline Automatizado no GitHub Actions](#63-pipeline-automatizado-no-github-actions)
+   - 6.4 [Painel Backoffice SaaS & Acionamento 1-Click (`StorePreviewModal`)](#64-painel-backoffice-saas--acionamento-1-click-storepreviewmodal)
 7. [Passo a Passo Prático: Caso de Uso "Pizzaria Forno Nobre"](#7-passo-a-passo-prático-caso-de-uso-pizzaria-forno-nobre)
 8. [Checklist Pré-Build de Validação White-Label](#8-checklist-pré-build-de-validação-white-label)
 
@@ -472,6 +476,45 @@ gh workflow run mobile-whitelabel-build.yml \
   -f package_format=aab \
   -f auto_publish=true
 ```
+
+### 6.4 Painel Backoffice SaaS & Acionamento 1-Click (`StorePreviewModal`)
+
+Para capacitar operadores de negócio e administradores do SaaS a gerarem e publicarem compilações sem necessidade de linha de comando ou acesso direto ao repositório Git, o módulo [`apps/backoffice-admin`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin) integra um fluxo visual e reativo completo:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Superadmin
+    participant BO as Backoffice UI (StorePreviewModal)
+    participant API as Backoffice API (/api/admin/whitelabel/build)
+    participant SIEM as Trilha Audit SIEM (public.audit_logs)
+    participant GH as GitHub Actions (repository_dispatch)
+    participant Webhook as Webhook (/api/admin/whitelabel/build/status)
+
+    Admin->>BO: Clica em "[🏷️ White-Label & App]"
+    BO->>API: GET /api/admin/whitelabel/build?tenantSlug=forneria-napoletana
+    API-->>BO: Retorna histórico de compilações
+    Admin->>BO: Seleciona Plataforma, Formato e clica "[🚀 Gerar Compilação]"
+    BO->>API: POST /api/admin/whitelabel/build { platform, packageFormat, autoPublish }
+    API->>SIEM: logSecurityAudit("MOBILE_BUILD_TRIGGERED")
+    API->>GH: Dispara dispatch "mobile-whitelabel-build"
+    API-->>BO: Retorna ID da Build em status "QUEUED"
+    Note over GH: Compilação Android (AAB/APK) e iOS (IPA)
+    GH->>Webhook: POST status: "SUCCESS", artifactUrl
+    Webhook->>SIEM: logSecurityAudit("MOBILE_BUILD_STATUS_UPDATED")
+    Webhook-->>BO: Atualiza Badge e Link de Download
+```
+
+1. **Componentes da Interface**:
+   - [`TenantListTable.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantListTable.tsx): Adiciona a ação `[🏷️ White-Label & App]` para cada pizzaria cadastrada.
+   - [`StorePreviewModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/StorePreviewModal.tsx):
+     - **Preview do Ícone com Máscara Squircle**: Exibe o ícone de marca no formato nativo iOS/Android com cantos arredondados padronizados.
+     - **Limitação de 12 Caracteres**: Validador preventivo que avisa o administrador se o nome do app ultrapassar 12 letras para evitar truncamento (`...`) na tela inicial do dispositivo.
+     - **Configuração de Compilação**: Opção de gerar para Android, iOS ou Ambos, com formatos `.aab`, `.apk` ou `.ipa`, e flag de publicação automática nas lojas oficiais.
+2. **Endpoints de Integração**:
+   - `GET /api/admin/whitelabel/build?tenantSlug=<slug>`: Lista o histórico de builds persistido na base.
+   - `POST /api/admin/whitelabel/build`: Recebe os parâmetros de compilação, valida permissões administrativas (`role: 'admin'`), registra evento no SIEM (`MOBILE_BUILD_TRIGGERED`) e dispara o evento `repository_dispatch` para o GitHub Actions.
+   - `POST /api/admin/whitelabel/build/status`: Webhook que recebe callbacks da esteira de CI/CD, atualizando o status do build (`BUILDING`, `PUBLISHING`, `SUCCESS`, `FAILED`) e gravando a URL dos artefatos para download.
 
 ---
 

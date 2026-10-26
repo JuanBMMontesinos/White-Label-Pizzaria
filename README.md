@@ -294,10 +294,19 @@ A **Fase 4** introduziu os aplicativos móveis nativos para consumidores finais 
 2. **`mobile-ios` ([docs/mobile/architecture.md](docs/mobile/architecture.md)):**
    - Construído em **Swift 5.9+** e **SwiftUI** (iOS 17+), arquitetura Clean Architecture com macro `@Observable` e Swift Concurrency (`async/await`).
    - Espelha integralmente todas as regras de negócio do `web-client` e Android: `DynamicPricingEngine` (`enforceFloorPrice`), `PizzaPricingEngine` (`highest` e `weightedAverage`), observações por fração, `cartsByTenant` persistente, `CustomerAccountSheet` ("Minha Conta" com Google OAuth, endereço por tenant e "Pedir Novamente"), matriz antifraude Delivery vs Pickup, `CardBrandIconView` (36×24pt), Apple Pay (`PassKit`) + Pix EMV `CRC16-CCITT` e integração direta com **Apple Push Notification service (APNs)**.
-3. **Provisionamento & White-Label:**
-   - Guia de chaves e certificados APNs/FCM: [`docs/mobile/push-notifications-setup.md`](docs/mobile/push-notifications-setup.md).
-   - Checklist de submissão para App Store e Google Play: [`docs/mobile/store-submission-checklist.md`](docs/mobile/store-submission-checklist.md).
-   - Guia de compilação de novas marcas white-label: [`docs/mobile/white-label-guide.md`](docs/mobile/white-label-guide.md).
+3. **Motor de Compilação White-Label & Publicação em Lojas Separadas:**
+   - **Multi-Target Nativo & Slugs Dinâmicos:** Suporte unificado a aplicativos dedicados por pizzaria (`forneria-napoletana`, `don-corleone-pizzaria`, `pizzaria-teste-online`) e container agregador global (`bella-napoli`).
+   - **Android Product Flavors:** Dimensão `brand` em [`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts) gerando `applicationId` exclusivo (`br.com.fornerianapoletana.app`, `br.com.doncorleonepizzaria.app`, `br.com.pizzariateste.app`), rótulo nativo `${appName}`, host de deep links `${deepLinkHost}` e flags `BuildConfig.DEFAULT_TENANT_SLUG` e `BuildConfig.IS_DEDICATED_APP`.
+   - **iOS Build Configurations (`.xcconfig`):** Arquivos declarativos em [`apps/ios/Configurations/`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/) vinculados a Schemes do Xcode, parametrizando `PRODUCT_BUNDLE_IDENTIFIER`, `APP_DISPLAY_NAME`, `DEFAULT_TENANT_SLUG` e catálogo de ícones `ASSETCATALOG_COMPILER_APPICON_NAME`.
+   - **Motor de Temas Dinâmico (Web $\leftrightarrow$ Mobile):** Paridade visual e cromática 1:1 com os portais Web, derivando dinamicamente paletas primárias, secundárias e superfícies via `PizzariaTheme` (Compose) e `TenantThemeManager` (SwiftUI). Ocultação inteligente de seletores de restaurantes quando `isDedicatedApp == true`.
+   - **Automação Fastlane & GitHub Actions:** Pipelines de compilação parametrizados por tenant slug ([`apps/android/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/android/fastlane/Fastfile), [`apps/ios/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/ios/fastlane/Fastfile) e [`.github/workflows/mobile-whitelabel-build.yml`](file:///.github/workflows/mobile-whitelabel-build.yml)), com injeção segura de segredos de lojas por pizzaria (`PLAY_STORE_JSON_<SLUG>`, `ANDROID_KEYSTORE_BASE64_<SLUG>`, `APP_STORE_KEY_<SLUG>`).
+   - **Integração Backoffice SaaS (1-Click Build):** Modal interativo [`StorePreviewModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/StorePreviewModal.tsx) no portal administrativo, com preview de ícone squircle, validador de nome na tela inicial (máximo de 12 caracteres), disparo de compilações via API (`POST /api/admin/whitelabel/build`), webhooks de progresso em tempo real e trilha de auditoria SIEM (`public.audit_logs`).
+   - **Conformidade Regulatória (Guideline 4.3 Apple & Google Play):** Arquitetura desenhada para distribuição em contas de desenvolvedor corporativas separadas (CNPJ com D-U-N-S Number da pizzaria parceira), eliminando riscos de rejeição por templates duplicados.
+4. **Documentações de Referência Mobile:**
+   - Guia de White-Labeling, Flavors e Backoffice: [`docs/mobile/white-label-guide.md`](file:///d:/IAProjects/Pizzaria/docs/mobile/white-label-guide.md).
+   - Checklist de Submissão, D-U-N-S e Matriz de Contas das Lojas: [`docs/mobile/store-submission-checklist.md`](file:///d:/IAProjects/Pizzaria/docs/mobile/store-submission-checklist.md).
+   - Arquitetura Nativa Compose / SwiftUI: [`docs/mobile/architecture.md`](file:///d:/IAProjects/Pizzaria/docs/mobile/architecture.md).
+   - Setup de Notificações Push FCM e APNs: [`docs/mobile/push-notifications-setup.md`](file:///d:/IAProjects/Pizzaria/docs/mobile/push-notifications-setup.md).
 
 ---
 

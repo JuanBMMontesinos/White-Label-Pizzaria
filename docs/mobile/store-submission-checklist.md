@@ -21,8 +21,13 @@
    - 3.2 [Política de Exclusão de Conta e Dados do Usuário](#32-política-de-exclusão-de-conta-e-dados-do-usuário)
    - 3.3 [Permissões Estritas e Runtime Permissions (Android 13+)](#33-permissões-estritas-e-runtime-permissions-android-13)
    - 3.4 [Requisitos Técnicos de Compilação (Target SDK 34+ e AAB)](#34-requisitos-técnicos-de-compilação-target-sdk-34-e-aab)
-4. [Tabela Mestra: Checklist Pré-Submissão](#4-tabela-mestra-checklist-pré-submissão)
-5. [Plano de Contingência: Como Resolver Rejeições Comuns](#5-plano-de-contingência-como-resolver-rejeições-comuns)
+4. [Matriz de Publicação em Contas Separadas por Pizzaria (Google Play & Apple Developer)](#4-matriz-de-publicação-em-contas-separadas-por-pizzaria-google-play--apple-developer)
+   - 4.1 [Por que Publicar em Contas Separadas? (Guideline 4.3 da Apple)](#41-por-que-publicar-em-contas-separadas-guideline-43-da-apple)
+   - 4.2 [Requisitos Prévios: D-U-N-S Number e Inscrição de Organização](#42-requisitos-prévios-d-u-n-s-number-e-inscrição-de-organização)
+   - 4.3 [Matriz de Credenciais e Nomenclatura de Segredos CI/CD](#43-matriz-de-credenciais-e-nomenclatura-de-segredos-cicd)
+   - 4.4 [Integração e Disparo via Backoffice SaaS (`StorePreviewModal`)](#44-integração-e-disparo-via-backoffice-saas-storepreviewmodal)
+5. [Tabela Mestra: Checklist Pré-Submissão](#5-tabela-mestra-checklist-pré-submissão)
+6. [Plano de Contingência: Como Resolver Rejeições Comuns](#6-plano-de-contingência-como-resolver-rejeições-comuns)
 
 ---
 
@@ -198,7 +203,131 @@ O aplicativo Android ([`apps/android/app/src/main/AndroidManifest.xml`](file:///
 
 ---
 
-## 4. Tabela Mestra: Checklist Pré-Submissão
+## 4. Matriz de Publicação em Contas Separadas por Pizzaria (Google Play & Apple Developer)
+
+A distribuição de múltiplos aplicativos para pizzarias parceiras distintas (White-Label) exige segregação jurídica e operacional nas lojas de aplicativos. Esta seção detalha o fluxo completo para configurar contas dedicadas no Google Play Console e Apple Developer Program, prevenindo sanções e automatizando a publicação através do Backoffice e pipelines CI/CD.
+
+### 4.1 Por que Publicar em Contas Separadas? (Guideline 4.3 da Apple)
+
+Tanto a Apple quanto a Google impõem restrições contra a publicação de aplicativos duplicados ou gerados por modelos ("template apps"):
+
+- **Apple App Store Review Guidelines — Diretriz 4.3 (Spam)**: Estabelece explicitamente que aplicativos gerados a partir de um serviço comercializado ou modelo padronizado devem ser submetidos diretamente sob a conta de desenvolvedor da empresa/restaurante proprietário da marca, e não pela conta da agência ou plataforma de software. Submeter múltiplos apps similares sob a mesma conta resulta em **Rejeição Automática 4.3 (Design Duplicado)** e risco de banimento da conta da plataforma.
+- **Google Play Developer Program Policies**: A publicação sob a conta jurídica do parceiro garante conformidade com a política de representação de marca, evita penalidades de "aplicativos repetitivos" e preserva a propriedade legal da base de clientes e avaliações.
+
+```mermaid
+flowchart TD
+    classDef tenant fill:#FFF3E0,stroke:#E65100,stroke-width:2px;
+    classDef store fill:#E3F2FD,stroke:#1565C0,stroke-width:2px;
+    classDef pipeline fill:#E8F5E9,stroke:#2E7D32,stroke-width:2px;
+
+    subgraph Tenants["Pizzarias Clientes (Pessoas Jurídicas)"]
+        T1["🍕 Forneria Napoletana LTDA<br/>CNPJ + D-U-N-S"]:::tenant
+        T2["🍕 Don Corleone Gourmet ME<br/>CNPJ + D-U-N-S"]:::tenant
+        T3["🍕 Pizzaria Teste EIRELI<br/>CNPJ + D-U-N-S"]:::tenant
+    end
+
+    subgraph Store_Accounts["Contas Dedicadas nas Lojas"]
+        AP_1["Apple Developer: Forneria<br/>App Store Connect API Key"]:::store
+        GP_1["Google Play: Forneria<br/>Service Account JSON"]:::store
+        AP_2["Apple Developer: Don Corleone<br/>App Store Connect API Key"]:::store
+        GP_2["Google Play: Don Corleone<br/>Service Account JSON"]:::store
+    end
+
+    subgraph Engine["Backoffice & CI/CD Fastlane"]
+        BO["Backoffice Admin SaaS<br/>(StorePreviewModal)"]:::pipeline
+        GH["GitHub Actions<br/>mobile-whitelabel-build.yml"]:::pipeline
+        FL["Fastlane Engine<br/>Android & iOS"]:::pipeline
+    end
+
+    T1 --> AP_1 & GP_1
+    T2 --> AP_2 & GP_2
+    BO -->|"Disparo via Webhook / Dispatch"| GH
+    GH -->|"Injeção de Segredos por Slug"| FL
+    FL --> AP_1 & GP_1 & AP_2 & GP_2
+```
+
+---
+
+### 4.2 Requisitos Prévios: D-U-N-S Number e Inscrição de Organização
+
+Para criar as contas corporativas, cada pizzaria parceira deve cumprir os seguintes passos obrigatórios:
+
+1. **Obtenção do Número D-U-N-S (Dun & Bradstreet)**:
+   - O D-U-N-S (Data Universal Numbering System) é um identificador numérico global de 9 dígitos atribuído a pessoas jurídicas.
+   - Tanto a Apple quanto a Google exigem o D-U-N-S para verificar a existência legal e o endereço físico da empresa.
+   - **Como solicitar**: Acesse o portal da [Dun & Bradstreet Brasil](https://www.dnb.com) ou a página oficial de [D-U-N-S Lookup da Apple](https://developer.apple.com/enroll/duns-lookup/).
+   - **Documentos Necessários**: Cartão CNPJ ativo na Receita Federal, Contrato Social consolidado e comprovante de endereço no mesmo nome empresarial.
+   - **Custo e Prazo**: A emissão padrão é gratuita e leva de 2 a 14 dias úteis.
+
+2. **Inscrição no Apple Developer Program (Organização)**:
+   - **Custo**: US$ 99 / ano (faturamento corporativo).
+   - **Requisitos**: Apple ID com e-mail corporativo (`@fornerianapoletana.com.br`), autoridade legal de representação da empresa, D-U-N-S verificado e website institucional ativo com HTTPS.
+   - **Papel da Plataforma**: A pizzaria adiciona a equipe de engenharia da plataforma como membro da equipe no App Store Connect com a função de **App Manager** ou **Admin**, permitindo a gestão técnica sem acesso às informações fiscais ou bancárias.
+
+3. **Inscrição no Google Play Console (Organização)**:
+   - **Custo**: Taxa única de US$ 25.
+   - **Requisitos**: Conta Google corporativa (Google Workspace), D-U-N-S Number, documento de identidade do representante legal e comprovante de endereço.
+   - **Vinculação**: A pizzaria adiciona a conta de serviço (`Service Account`) da plataforma no Google Cloud / Google Play Console com permissão de "Gerenciar versões de produção e testes".
+
+---
+
+### 4.3 Matriz de Credenciais e Nomenclatura de Segredos CI/CD
+
+Para permitir a compilação e publicação automática no GitHub Actions ([`.github/workflows/mobile-whitelabel-build.yml`](file:///.github/workflows/mobile-whitelabel-build.yml)) e Fastlane ([`apps/android/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/android/fastlane/Fastfile) e [`apps/ios/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/ios/fastlane/Fastfile)), os segredos de cada tenant são provisionados nos **Secrets do Repositório GitHub** seguindo o padrão canonizado em caixa alta com o slug da pizzaria:
+
+#### 1. Credenciais Android (Google Play & Keystore)
+
+| Nome do Segredo GitHub             | Descrição / Conteúdo                            | Exemplo de Valor / Origem                                                         |
+| :--------------------------------- | :---------------------------------------------- | :-------------------------------------------------------------------------------- |
+| `PLAY_STORE_JSON_<SLUG>`           | Conteúdo JSON da Service Account do Google Play | JSON gerado no Google Cloud Console com chave de API da Google Play Developer API |
+| `ANDROID_KEYSTORE_BASE64_<SLUG>`   | Keystore JKS de produção codificada em Base64   | `cat release.jks \| base64 -w 0`                                                  |
+| `ANDROID_KEYSTORE_PASSWORD_<SLUG>` | Senha mestra do arquivo Keystore JKS            | Senha gerada com alta entropia no cofre da organização                            |
+| `ANDROID_KEY_ALIAS_<SLUG>`         | Alias da chave privada de assinatura            | Ex: `forneria_release_key`                                                        |
+| `ANDROID_KEY_PASSWORD_<SLUG>`      | Senha da chave privada específica               | Senha do alias no Keystore                                                        |
+
+#### 2. Credenciais iOS (App Store Connect & Signing)
+
+| Nome do Segredo GitHub       | Descrição / Conteúdo                                    | Exemplo de Valor / Origem                            |
+| :--------------------------- | :------------------------------------------------------ | :--------------------------------------------------- |
+| `APP_STORE_KEY_<SLUG>`       | Conteúdo da chave privada `.p8`                         | `AuthKey_ABCD123456.p8` baixada do App Store Connect |
+| `APP_STORE_KEY_ID_<SLUG>`    | ID de 10 caracteres da chave API                        | Ex: `ABCD123456`                                     |
+| `APP_STORE_ISSUER_ID_<SLUG>` | UUID do Emissor (Issuer ID)                             | Ex: `57246542-96fe-1a63-e053-0824d011072a`           |
+| `MATCH_PASSWORD_<SLUG>`      | Senha para decriptografia do repositório Fastlane Match | Senha do cofre de certificados iOS                   |
+| `MATCH_GIT_URL`              | Repositório privado Git de certificados iOS             | Ex: `git@github.com:pizzaria/ios-certificates.git`   |
+
+#### Matriz de Slugs Canônicos e Identificadores das Lojas:
+
+| Tenant Slug             | Slug em Segredos        | Android ApplicationId            | iOS Bundle Identifier            | Status de Conformidade            |
+| :---------------------- | :---------------------- | :------------------------------- | :------------------------------- | :-------------------------------- |
+| `forneria-napoletana`   | `FORNERIA_NAPOLETANA`   | `br.com.fornerianapoletana.app`  | `br.com.fornerianapoletana.app`  | ✅ Conta Dedicada Configurada     |
+| `don-corleone-pizzaria` | `DON_CORLEONE_PIZZARIA` | `br.com.doncorleonepizzaria.app` | `br.com.doncorleonepizzaria.app` | ✅ Conta Dedicada Configurada     |
+| `pizzaria-teste-online` | `PIZZARIA_TESTE_ONLINE` | `br.com.pizzariateste.app`       | `br.com.pizzariateste.app`       | ✅ Conta de Homologação / Staging |
+| `bella-napoli`          | `BELLA_NAPOLI`          | `com.pizzaria.app`               | `com.pizzaria.app`               | ✅ Container Padrão da Plataforma |
+
+---
+
+### 4.4 Integração e Disparo via Backoffice SaaS (`StorePreviewModal`)
+
+O Superadmin da plataforma possui autonomia total para gerar novas versões dos aplicativos e acionar a publicação nas lojas diretamente pelo painel administrativo ([`apps/backoffice-admin`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin)):
+
+1. **Acesso pela Lista de Tenants**:
+   - Na listagem de restaurantes ([`TenantListTable.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantListTable.tsx)), clique no botão **`[🏷️ White-Label & App]`**.
+2. **Navegação na Aba "Aplicativos Mobile Nativos"**:
+   - O modal ([`StorePreviewModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/StorePreviewModal.tsx)) renderiza a prévia visual em tempo real:
+     - **Squircle App Icon**: Exibe o ícone com cantos arredondados nativos iOS/Android (máscara CSS squircle).
+     - **Nome na Tela Inicial (Home)**: Validador em tempo real limitando o nome a no máximo 12 caracteres (ex: `Forneria`), prevenindo que o sistema operacional trunque o título na tela inicial do celular com reticências.
+     - **Seletor de Plataforma**: Android, iOS ou Ambas (compilação paralela).
+     - **Formato do Pacote**: Android App Bundle (`.aab`) para a loja oficial ou `.apk` para instalação direta/sideload; `.ipa` para iOS.
+     - **Tipo de Build**: `Release` (produção com otimização ProGuard/R8) ou `Debug` (testes internos).
+     - **Auto-Publicação**: Checkbox para upload automático na Google Play e TestFlight se os segredos da pizzaria estiverem configurados.
+3. **Disparo e Auditoria**:
+   - Ao acionar **`[🚀 Gerar Compilação dos Aplicativos]`**, o backend do Backoffice invoca `POST /api/admin/whitelabel/build`.
+   - Se configurado com `GITHUB_TOKEN`, o endpoint envia um evento `repository_dispatch` para a esteira do GitHub Actions. Em ambiente de desenvolvimento local, o sistema simula o ciclo completo registrando eventos de auditoria com conformidade SIEM em `public.audit_logs`.
+   - As execuções são reportadas na tabela de **Histórico de Compilações Recentes** com link direto para download dos binários e badges de status atualizados em tempo real via Webhook (`POST /api/admin/whitelabel/build/status`).
+
+---
+
+## 5. Tabela Mestra: Checklist Pré-Submissão
 
 Utilize esta matriz como portão de qualidade (Quality Gate) antes de promover qualquer build para homologação ou produção:
 
@@ -219,7 +348,7 @@ Utilize esta matriz como portão de qualidade (Quality Gate) antes de promover q
 
 ---
 
-## 5. Plano de Contingência: Como Resolver Rejeições Comuns
+## 6. Plano de Contingência: Como Resolver Rejeições Comuns
 
 ### Cenário 1: Rejeição Apple por Diretriz 2.1 (Não foi possível fazer login)
 
