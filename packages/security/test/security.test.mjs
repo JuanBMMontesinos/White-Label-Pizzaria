@@ -353,6 +353,20 @@ describe('@pizzaria/security Test Suite', () => {
       assert.ok(csp.includes('https://*.supabase.co'));
       assert.ok(csp.includes('upgrade-insecure-requests'));
     });
+
+    test('buildStrictCsp allows inline scripts in production when allowInlineScripts is true', () => {
+      const nonce = generateNonce();
+      const csp = buildStrictCsp({ nonce, isProduction: true, allowInlineScripts: true });
+      assert.ok(!csp.includes("'strict-dynamic'"));
+      assert.ok(csp.includes("'unsafe-inline'"));
+      assert.ok(csp.includes("'unsafe-eval'"));
+    });
+
+    test('buildStrictCsp respects contentSecurityPolicy override', () => {
+      const customCsp = "default-src 'self'; script-src 'self'";
+      const csp = buildStrictCsp({ contentSecurityPolicy: customCsp });
+      assert.equal(csp, customCsp);
+    });
   });
 
   describe('5. Rate Limiting & Abuse Prevention Policies', () => {

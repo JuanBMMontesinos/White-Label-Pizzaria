@@ -17,6 +17,11 @@ export interface SecurityHeadersConfig {
    */
   allowFraming?: boolean;
   /**
+   * Whether to allow inline scripts ('unsafe-inline') and eval in production.
+   * Required for Next.js hydration when nonces are not propagated to static page chunks.
+   */
+  allowInlineScripts?: boolean;
+  /**
    * Additional connect-src hosts (e.g. Supabase, payment gateways, analytics).
    */
   extraConnectSources?: string[];
@@ -58,9 +63,14 @@ export function generateNonce(): string {
  * Constructs a strict, modern Content-Security-Policy (CSP) string.
  */
 export function buildStrictCsp(config: SecurityHeadersConfig = {}): string {
+  if (config.contentSecurityPolicy) {
+    return config.contentSecurityPolicy;
+  }
+
   const {
     nonce,
     isProduction = process.env.NODE_ENV === 'production',
+    allowInlineScripts = false,
     extraConnectSources = [],
     extraImageSources = [],
   } = config;
@@ -68,11 +78,11 @@ export function buildStrictCsp(config: SecurityHeadersConfig = {}): string {
   const scriptSrcDirectives = [
     "'self'",
     nonce ? `'nonce-${nonce}'` : '',
-    // In production, 'strict-dynamic' allows scripts loaded by trusted root script
-    isProduction ? "'strict-dynamic'" : "'unsafe-eval'",
+    // In production without inline scripts, 'strict-dynamic' allows scripts loaded by trusted root script
+    isProduction && !allowInlineScripts ? "'strict-dynamic'" : "'unsafe-eval'",
     // Fallback for older browsers
     'https:',
-    isProduction ? '' : "'unsafe-inline'",
+    isProduction && !allowInlineScripts ? '' : "'unsafe-inline'",
   ]
     .filter(Boolean)
     .join(' ');

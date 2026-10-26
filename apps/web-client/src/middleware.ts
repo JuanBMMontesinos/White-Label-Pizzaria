@@ -18,6 +18,7 @@ export async function middleware(request: NextRequest) {
     request,
     {
       securityHeadersConfig: {
+        allowInlineScripts: true,
         extraConnectSources: ['https://viacep.com.br'],
       },
     },

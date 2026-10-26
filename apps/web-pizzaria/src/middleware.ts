@@ -34,6 +34,9 @@ export async function middleware(request: NextRequest) {
   const { responseHeaders, requestHeaders, blockedResponse } = await handleSecurityMiddleware(
     request,
     {
+      securityHeadersConfig: {
+        allowInlineScripts: true,
+      },
       rateLimitRules: [
         {
           pattern: /^\/api\//i,

@@ -114,11 +114,13 @@ export async function handleSecurityMiddleware(
   // 1. Generate unique 128-bit cryptographic nonce for this request
   const nonce = generateNonce();
 
-  // 2. Build strict Content-Security-Policy with the generated nonce
-  const csp = buildStrictCsp({
-    ...securityHeadersConfig,
-    nonce,
-  });
+  // 2. Build Content-Security-Policy (custom override or strict policy with generated nonce)
+  const csp =
+    securityHeadersConfig.contentSecurityPolicy ??
+    buildStrictCsp({
+      ...securityHeadersConfig,
+      nonce,
+    });
 
   const secHeaders = getSecurityHeaders({
     ...securityHeadersConfig,
