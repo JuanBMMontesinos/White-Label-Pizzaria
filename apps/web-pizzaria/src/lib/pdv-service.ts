@@ -400,20 +400,139 @@ export const INITIAL_CRUST_OPTIONS: PdvCrustOption[] = [
 ];
 
 /**
- * Searches customers by phone or name, looking first into Supabase orders & profiles,
- * and falling back to cached / seeded customer directory.
+ * Searches customers by phone or name, looking primarily into the Supabase
+ * tenant_customers table (so that any customer registered in the portal or client
+ * management screen is instantly found), falling back to recent orders and cached contacts.
  */
 export async function searchPdvCustomers(query: string, tenantId: string): Promise<PdvCustomer[]> {
   const cleanQuery = query.trim().toLowerCase();
   const digitsOnly = query.replace(/\D/g, '');
 
+  const supabase = createClient();
+
+  // If query is empty, try to return the latest customers from tenant_customers
   if (!cleanQuery) {
+    try {
+      const { data: recentTenantCustomers } = await supabase
+        .from('tenant_customers')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .order('created_at', { ascending: false })
+        .limit(4);
+
+      if (recentTenantCustomers && recentTenantCustomers.length > 0) {
+        return recentTenantCustomers.map((c) => ({
+          id: c.id,
+          name: c.full_name,
+          phone: c.phone || '',
+          address: c.street
+            ? {
+                street: c.street,
+                number: c.number || '',
+                complement: c.complement || '',
+                neighborhood: c.neighborhood || '',
+                city: c.city || 'São Paulo',
+                postalCode: c.cep || '',
+              }
+            : undefined,
+          ordersCount: 0,
+          lastOrderDate: undefined,
+        }));
+      }
+    } catch {
+      // Ignore and fallback
+    }
     return INITIAL_PDV_CUSTOMERS.slice(0, 4);
   }
 
-  const supabase = createClient();
   try {
-    // 1. Search recent orders for customer phone or name in this tenant
+    // 1. PRIMARY: Consult tenant_customers in Supabase
+    const sanitized = cleanQuery.replace(/[,()%"'\\]/g, ' ').trim();
+    const orFilters: string[] = [];
+    if (sanitized.length > 0) {
+      orFilters.push(`full_name.ilike.%${sanitized}%`);
+      orFilters.push(`phone.ilike.%${sanitized}%`);
+    }
+    if (digitsOnly.length >= 3 && digitsOnly !== sanitized) {
+      orFilters.push(`phone.ilike.%${digitsOnly}%`);
+    }
+
+    let queryBuilder = supabase.from('tenant_customers').select('*').eq('tenant_id', tenantId);
+
+    if (orFilters.length > 0) {
+      queryBuilder = queryBuilder.or(orFilters.join(','));
+    }
+
+    const { data: tenantCustomers, error: tcError } = await queryBuilder.limit(20);
+
+    if (!tcError && tenantCustomers && tenantCustomers.length > 0) {
+      return tenantCustomers.map((c) => ({
+        id: c.id,
+        name: c.full_name,
+        phone: c.phone || '',
+        address: c.street
+          ? {
+              street: c.street,
+              number: c.number || '',
+              complement: c.complement || '',
+              neighborhood: c.neighborhood || '',
+              city: c.city || 'São Paulo',
+              postalCode: c.cep || '',
+            }
+          : undefined,
+        ordersCount: 0,
+        lastOrderDate: undefined,
+      }));
+    }
+
+    // Secondary fallback within tenant_customers via API if client query was empty or filtered by RLS
+    if (typeof window !== 'undefined') {
+      try {
+        const apiUrl = `/api/v1/customers?tenantId=${encodeURIComponent(tenantId)}&search=${encodeURIComponent(cleanQuery)}&limit=15`;
+        const res = await fetch(apiUrl, { headers: { Accept: 'application/json' } });
+        if (res.ok) {
+          const apiJson = (await res.json()) as {
+            success?: boolean;
+            data?: Array<{
+              id: string;
+              fullName: string;
+              phone: string | null;
+              street: string | null;
+              number: string | null;
+              complement: string | null;
+              neighborhood: string | null;
+              city: string;
+              cep: string | null;
+              totalOrders?: number;
+              lastOrderDate?: string | null;
+            }>;
+          };
+          if (apiJson.success && apiJson.data && apiJson.data.length > 0) {
+            return apiJson.data.map((c) => ({
+              id: c.id,
+              name: c.fullName,
+              phone: c.phone || '',
+              address: c.street
+                ? {
+                    street: c.street,
+                    number: c.number || '',
+                    complement: c.complement || '',
+                    neighborhood: c.neighborhood || '',
+                    city: c.city || 'São Paulo',
+                    postalCode: c.cep || '',
+                  }
+                : undefined,
+              ordersCount: c.totalOrders || 0,
+              lastOrderDate: c.lastOrderDate || undefined,
+            }));
+          }
+        }
+      } catch {
+        // Continue to orders fallback
+      }
+    }
+
+    // 2. SECONDARY: Search recent orders for customer phone or name in this tenant
     const { data: recentOrders } = await supabase
       .from('orders')
       .select('customer_name, customer_phone, delivery_address_json, created_at')
@@ -468,7 +587,7 @@ export async function searchPdvCustomers(query: string, tenantId: string): Promi
     console.warn('[PDV Service] Customer search notice, using local index:', err);
   }
 
-  // Fallback to initial realistic customer contacts
+  // 3. TERTIARY: Fallback to initial realistic customer contacts
   return INITIAL_PDV_CUSTOMERS.filter((c) => {
     const cDigits = c.phone.replace(/\D/g, '');
     return (
