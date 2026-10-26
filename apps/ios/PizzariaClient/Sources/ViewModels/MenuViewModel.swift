@@ -39,6 +39,7 @@ public final class MenuViewModel {
     ) {
         self.repository = repository
         self.tenant = initialTenant
+        TenantThemeManager.shared.applyTheme(for: initialTenant)
         let refPrice = ClientMockData.availableSizes[1].basePrice
         self.allFlavors = DynamicPricingEngine.applyDynamicPricingToFlavors(
             ClientMockData.flavors,
@@ -73,6 +74,8 @@ public final class MenuViewModel {
             )
         }
 
+        TenantThemeManager.shared.applyTheme(for: self.tenant)
+
         if let expires = tenant.activeDynamicPricing?.expiresAt {
             self.flashSaleSecondsRemaining = max(0, Int(expires.timeIntervalSinceNow))
         } else {
@@ -84,6 +87,8 @@ public final class MenuViewModel {
     }
 
     public func switchTenant(_ newTenant: TenantBrand) async {
+        self.tenant = newTenant
+        TenantThemeManager.shared.applyTheme(for: newTenant)
         await loadCatalog(for: newTenant.slug)
     }
 

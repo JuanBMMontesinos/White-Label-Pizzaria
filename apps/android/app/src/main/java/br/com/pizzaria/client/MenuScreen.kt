@@ -115,7 +115,8 @@ fun MenuScreen(
     var showAccountDialog by remember { mutableStateOf(false) }
     var showLookupOrderDialog by remember { mutableStateOf(false) }
 
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1E1714)
     val textMain = Color.White
     val textSec = Color(0xFFDCCAC3)
@@ -750,6 +751,7 @@ fun MenuScreen(
                     items(filteredProducts, key = { it.id }) { product ->
                         ProductPizzaCard(
                             product = product,
+                            brandPrimary = brandPrimary,
                             onChoose = { onOpenPizzaBuilder(product.associatedFlavor) }
                         )
                     }
@@ -763,6 +765,7 @@ fun MenuScreen(
     // =========================================================================
     if (showLookupOrderDialog) {
         OrderLookupDialog(
+            tenant = tenant,
             orderHistory = orderHistory,
             activeOrder = activeOrder,
             onDismiss = { showLookupOrderDialog = false },
@@ -802,12 +805,14 @@ fun MenuScreen(
  */
 @Composable
 fun OrderLookupDialog(
+    tenant: TenantBrand = ClientMockData.defaultTenant,
     orderHistory: List<ActiveOrderSummary>,
     activeOrder: ActiveOrderSummary?,
     onDismiss: () -> Unit,
     onSelectOrder: (ActiveOrderSummary) -> Unit
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1E1714)
     val cardBg = Color(0xFF281E1A)
 
@@ -964,7 +969,8 @@ fun CustomerAccountDialog(
     onOpenOrderTracking: (ActiveOrderSummary) -> Unit,
     onReorder: (List<ClientCartItem>) -> Unit
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1B1411)
     val cardBg = Color(0xFF261D19)
     val scope = rememberCoroutineScope()
@@ -1402,9 +1408,9 @@ fun CustomerAccountDialog(
 @Composable
 fun ProductPizzaCard(
     product: PizzaProductItem,
+    brandPrimary: Color = Color(0xFFFA6F29),
     onChoose: () -> Unit
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
     val cardBg = Color(0xFF231A16)
     val textMain = Color.White
     val textSec = Color(0xFFDCCAC3)

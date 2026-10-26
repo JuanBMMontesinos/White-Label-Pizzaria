@@ -289,37 +289,39 @@ public struct MenuView: View {
 
     private var topTenantAndActionsBar: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(viewModel.availableTenants) { tenantOption in
-                        let isSelected = tenantOption.slug == viewModel.tenant.slug
-                        Button {
-                            Task {
-                                HapticFeedback.selection()
-                                await viewModel.switchTenant(tenantOption)
-                                cartViewModel.switchTenant(viewModel.tenant)
+            if !viewModel.tenant.isDedicatedApp {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(viewModel.availableTenants) { tenantOption in
+                            let isSelected = tenantOption.slug == viewModel.tenant.slug
+                            Button {
+                                Task {
+                                    HapticFeedback.selection()
+                                    await viewModel.switchTenant(tenantOption)
+                                    cartViewModel.switchTenant(viewModel.tenant)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "storefront.fill")
+                                        .font(.system(size: 11))
+                                    Text(tenantOption.name)
+                                        .font(Font.Pizzaria.caption)
+                                        .fontWeight(isSelected ? .bold : .medium)
+                                }
+                                .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextSecondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule()
+                                        .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicSurfaceCard)
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder.opacity(0.4), lineWidth: 1)
+                                )
                             }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "storefront.fill")
-                                    .font(.system(size: 11))
-                                Text(tenantOption.name)
-                                    .font(Font.Pizzaria.caption)
-                                    .fontWeight(isSelected ? .bold : .medium)
-                            }
-                            .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextSecondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicSurfaceCard)
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder.opacity(0.4), lineWidth: 1)
-                            )
+                            .buttonStyle(PlainButtonStyle())
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
             }

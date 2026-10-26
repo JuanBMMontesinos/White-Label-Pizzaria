@@ -100,7 +100,8 @@ fun CartScreen(
         discountAmount: Double
     ) -> Unit = { _, _, _ -> }
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1B1411)
     val cardBg = Color(0xFF261D19)
     val textMain = Color.White
@@ -393,6 +394,7 @@ fun CartScreen(
                     items(items, key = { it.id }) { cartItem ->
                         SwipeToDismissItem(
                             item = cartItem,
+                            brandPrimary = brandPrimary,
                             onRemove = { onRemoveItem(cartItem) },
                             onIncrease = { onUpdateQuantity(cartItem.id, cartItem.quantity + 1) },
                             onDecrease = {
@@ -771,6 +773,7 @@ fun CartScreen(
 @Composable
 fun SwipeToDismissItem(
     item: ClientCartItem,
+    brandPrimary: Color = Color(0xFFFA6F29),
     onRemove: () -> Unit,
     onIncrease: () -> Unit,
     onDecrease: () -> Unit
@@ -825,6 +828,7 @@ fun SwipeToDismissItem(
         content = {
             CartItemCard(
                 item = item,
+                brandPrimary = brandPrimary,
                 onIncrease = onIncrease,
                 onDecrease = onDecrease
             )
@@ -838,10 +842,10 @@ fun SwipeToDismissItem(
 @Composable
 fun CartItemCard(
     item: ClientCartItem,
+    brandPrimary: Color = Color(0xFFFA6F29),
     onIncrease: () -> Unit,
     onDecrease: () -> Unit
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
     val cardBg = Color(0xFF261D19)
     val textMain = Color.White
     val textSec = Color(0xFFDCCAC3)

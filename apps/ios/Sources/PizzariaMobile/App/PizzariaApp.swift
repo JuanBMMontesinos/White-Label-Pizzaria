@@ -30,11 +30,13 @@ public struct ClientRootNavigationView: View {
                 .badge(cartViewModel.itemsCount)
                 .tag(1)
 
-            HomeView()
-                .tabItem {
-                    Label("Unidades", systemImage: "building.2")
-                }
-                .tag(2)
+            if !menuViewModel.tenant.isDedicatedApp {
+                HomeView()
+                    .tabItem {
+                        Label("Unidades", systemImage: "building.2")
+                    }
+                    .tag(2)
+            }
         }
         .tint(Color.Pizzaria.primary)
     }

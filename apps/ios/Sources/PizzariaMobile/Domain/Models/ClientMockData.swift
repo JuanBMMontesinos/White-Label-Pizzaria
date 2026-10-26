@@ -35,13 +35,15 @@ public struct ClientMockData {
         TenantBrand(
             id: "22222222-2222-2222-2222-222222222222",
             slug: "forneria-napoletana",
-            name: "Forneria Napoletana",
+            name: "Forneria Napoletana Artesanal LTDA",
             subtitle: "Fermentação natural 48h • Farinha Caputo 00",
             phone: "5511988887777",
             address: "Av. Paulista, 1578 - Bela Vista, São Paulo - SP",
             city: "Sao Paulo",
             pixKey: "pix@fornerianapoletana.com.br",
-            primaryColorHex: "#FA6F29",
+            primaryColorHex: "#C1121F",
+            secondaryColorHex: "#780000",
+            logoUrl: "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80",
             isOpen: true,
             operatingStatusText: "Aberto agora • Fecha às 00:00",
             estimatedDeliveryTime: "30 - 40 min",
@@ -57,18 +59,21 @@ public struct ClientMockData {
                 discountPercent: 15,
                 targetFlavors: ["Calabresa", "Margherita"],
                 expiresAt: Date().addingTimeInterval(15 * 60)
-            )
+            ),
+            isDedicatedApp: true
         ),
         TenantBrand(
             id: "33333333-3333-3333-3333-333333333333",
             slug: "don-corleone-pizzaria",
-            name: "Don Corleone Pizzaria",
+            name: "Don Corleone Pizzaria Gourmet ME",
             subtitle: "Clássicos sicilianos assados na pedra",
             phone: "5511977776666",
             address: "Rua Augusta, 2100 - Cerqueira César, São Paulo - SP",
             city: "Sao Paulo",
             pixKey: "financeiro@doncorleone.com.br",
-            primaryColorHex: "#D35400",
+            primaryColorHex: "#1B4332",
+            secondaryColorHex: "#2D6A4F",
+            logoUrl: "https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&w=400&q=80",
             isOpen: true,
             operatingStatusText: "Aberto agora • Alta Demanda",
             estimatedDeliveryTime: "45 - 60 min",
@@ -83,27 +88,31 @@ public struct ClientMockData {
                 description: "Devido ao alto volume no forno a lenha, aplicamos uma modulação temporária para manter a qualidade artesanal.",
                 peakDeliverySurcharge: 2.0,
                 addedWaitMinutes: 15
-            )
+            ),
+            isDedicatedApp: true
         ),
         TenantBrand(
             id: "44444444-4444-4444-4444-444444444444",
             slug: "pizzaria-teste-online",
-            name: "Pizzaria Teste Online",
-            subtitle: "Unidade Homologação E2E • Entrega Rápida",
+            name: "Pizzaria Teste",
+            subtitle: "Autêntica Pizza Artesanal & Forno a Lenha",
             phone: "5511966665555",
             address: "Rua dos Pinheiros, 498 - Pinheiros, São Paulo - SP",
             city: "Sao Paulo",
             pixKey: "teste@pizzariateste.com.br",
-            primaryColorHex: "#FA6F29",
+            primaryColorHex: "#D97706",
+            secondaryColorHex: "#92400E",
+            logoUrl: "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80",
             isOpen: true,
-            operatingStatusText: "Aberto agora • Fecha às 23:59",
+            operatingStatusText: "Aberto para Pedidos",
             estimatedDeliveryTime: "25 - 35 min",
             deliveryFee: 6.50,
             originalDeliveryFee: nil,
             minimumOrder: 35.0,
             rating: 5.0,
             pricingRule: .weightedAverage,
-            activeDynamicPricing: nil
+            activeDynamicPricing: nil,
+            isDedicatedApp: true
         )
     ]
 
@@ -120,7 +129,10 @@ public struct ClientMockData {
         return TenantBrand(
             id: normalized,
             slug: normalized,
-            name: formattedName.isEmpty ? defaultTenant.name : formattedName
+            name: formattedName.isEmpty ? defaultTenant.name : formattedName,
+            primaryColorHex: "#FA6F29",
+            secondaryColorHex: "#23160F",
+            isDedicatedApp: true
         )
     }
 

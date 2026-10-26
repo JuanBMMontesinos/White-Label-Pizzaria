@@ -273,44 +273,97 @@ Utiliza a chave `UILaunchScreen` declarada no [`Info.plist`](file:///d:/IAProjec
 
 ---
 
-## 5. Customização do Tema e Design Tokens (Cores e Tipografia)
+## 5. Customização do Tema e Design Tokens (Cores e Tipografia Dinâmicas)
 
-Para que o aplicativo reflita a identidade visual da marca parceira, altere os tokens visuais:
+Para que o aplicativo reflita fielmente a identidade visual da pizzaria ativa (com paridade total com o portal web em [`apps/web-client`](file:///d:/IAProjects/Pizzaria/apps/web-client)), os aplicativos mobile em Android e iOS utilizam um **Motor de Temas Dinâmico em Tempo de Execução e Compilação**.
 
-### Android: [`MobileTheme.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/com/pizzaria/app/presentation/theme/MobileTheme.kt)
+### Paletas Canônicas Sincronizadas (Web $\leftrightarrow$ Mobile)
+
+| Tenant Slug             | Nome Comercial                     | Cor Primária | Cor Secundária | Dedicated App |
+| :---------------------- | :--------------------------------- | :----------- | :------------- | :------------ |
+| `forneria-napoletana`   | Forneria Napoletana Artesanal      | `#C1121F`    | `#780000`      | `true`        |
+| `don-corleone-pizzaria` | Don Corleone Pizzaria Gourmet      | `#1B4332`    | `#2D6A4F`      | `true`        |
+| `pizzaria-teste-online` | Pizzaria Teste                     | `#D97706`    | `#92400E`      | `true`        |
+| `bella-napoli`          | Bella Napoli Pizzaria Tradizionale | `#FA6F29`    | `#23160F`      | `false`       |
+
+### 5.1 Android: Jetpack Compose ([`MobileTheme.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/com/pizzaria/app/presentation/theme/MobileTheme.kt))
+
+O tema Android recebe dinamicamente o objeto `tenant: TenantBrand`, derivando os tokens de cores primárias, secundárias, variantes claras/escuras e superfícies:
 
 ```kotlin
-// Sobrescrita de paleta por flavor ou injeção dinâmica
-data class BrandThemeConfig(
-    val primaryColor: Color,
-    val secondaryColor: Color,
-    val surfaceColor: Color
-)
+@Composable
+fun PizzariaTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    tenant: TenantBrand? = null,
+    content: @Composable () -> Unit
+) {
+    val resolvedTenant = tenant ?: ClientMockData.defaultTenant
+    val customPizzaColors = remember(resolvedTenant, darkTheme) {
+        buildCustomPizzaColors(resolvedTenant, darkTheme)
+    }
+    val colorScheme = remember(resolvedTenant, darkTheme) {
+        buildDynamicColorScheme(resolvedTenant, darkTheme)
+    }
 
-val FornoNobreTheme = BrandThemeConfig(
-    primaryColor = Color(0xFFC0392B),   // Vermelho Forno Nobre
-    secondaryColor = Color(0xFFF39C12), // Dourado
-    surfaceColor = Color(0xFF1E1410)    // Fundo escuro amadeirado
-)
+    CompositionLocalProvider(
+        LocalCustomPizzaColors provides customPizzaColors
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = PizzariaTypography,
+            content = content
+        )
+    }
+}
 ```
 
-### iOS: [`MobileTheme.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Presentation/Theme/MobileTheme.swift)
+Extensões utilitárias em [`ClientModels.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/br/com/pizzaria/client/ClientModels.kt):
+
+```kotlin
+fun TenantBrand.primaryColor(): Color = Color(android.graphics.Color.parseColor(primaryColorHex))
+fun TenantBrand.secondaryColor(): Color = Color(android.graphics.Color.parseColor(secondaryColorHex ?: primaryColorHex))
+fun TenantBrand.accentColor(): Color = secondaryColor()
+```
+
+### 5.2 iOS: SwiftUI ([`MobileTheme.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Presentation/Theme/MobileTheme.swift))
+
+No iOS, o `TenantThemeManager` gerencia o estado da paleta de marca e publica atualizações reativas, enquanto `Color.Pizzaria.primary` opera como propriedade computada dinâmica:
 
 ```swift
-public struct BrandThemePalette {
-    public let primary: Color
-    public let secondary: Color
-    public let background: Color
+public final class TenantThemeManager: ObservableObject {
+    public static let shared = TenantThemeManager()
+
+    @Published public private(set) var currentPalette: BrandThemePalette = BrandThemePalette()
+    @Published public private(set) var currentTenantSlug: String = "bella-napoli"
+
+    public func applyTheme(for tenant: TenantBrand) {
+        self.currentTenantSlug = tenant.slug
+        self.currentPalette = BrandThemePalette.fromTenant(
+            primaryHex: tenant.primaryColorHex,
+            secondaryHex: tenant.secondaryColorHex
+        )
+    }
 }
 
-public extension BrandThemePalette {
-    static let fornoNobre = BrandThemePalette(
-        primary: Color(hex: "C0392B"),
-        secondary: Color(hex: "F39C12"),
-        background: Color(hex: "1E1410")
-    )
+public extension Color {
+    struct Pizzaria {
+        public static var primary: Color { TenantThemeManager.shared.currentPalette.primary }
+        public static var primaryDark: Color { TenantThemeManager.shared.currentPalette.primaryDark }
+        public static var primaryLight: Color { TenantThemeManager.shared.currentPalette.primaryLight }
+        public static var primarySubtle: Color { TenantThemeManager.shared.currentPalette.primarySubtle }
+        public static var primaryFiery: Color { TenantThemeManager.shared.currentPalette.primaryFiery }
+        public static var secondary: Color { TenantThemeManager.shared.currentPalette.secondary }
+        public static var accent: Color { TenantThemeManager.shared.currentPalette.accent }
+    }
 }
 ```
+
+### 5.3 Comportamento do Modo White-Label Dedicado (`isDedicatedApp`)
+
+Quando `tenant.isDedicatedApp == true` (aplicativo compilado para uma pizzaria específica):
+
+1. **Ocultação do Seletor Multi-Tenant**: O carrossel de troca de restaurantes no topo de `MenuView`/`MenuScreen` é automaticamente omitido, mantendo apenas os botões de ação rápida ("Acompanhar Pedido" e "Minha Conta").
+2. **Ocultação da Aba de Unidades**: No iOS, a aba "Unidades" em `ClientRootNavigationView` (`TabView`) não é exibida, oferecendo ao consumidor final uma experiência 100% dedicada e imersiva na marca da pizzaria.
 
 ---
 

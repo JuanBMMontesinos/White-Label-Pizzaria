@@ -98,7 +98,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public var city: String
     public var pixKey: String
     public var primaryColorHex: String
+    public var secondaryColorHex: String
+    public var logoUrl: String?
     public var isOpen: Bool
+    public var isSuspended: Bool
+    public var suspensionReason: String?
     public var operatingStatusText: String
     public var estimatedDeliveryTime: String
     public var deliveryFee: Double
@@ -107,6 +111,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public var rating: Double
     public var pricingRule: PricingRuleType
     public var activeDynamicPricing: ActiveDynamicPricingState?
+    public var isDedicatedApp: Bool
 
     public init(
         id: String = "11111111-1111-1111-1111-111111111111",
@@ -118,7 +123,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         city: String = "Sao Paulo",
         pixKey: String = "contato@pizzariabellanapoli.com.br",
         primaryColorHex: String = "#FA6F29",
+        secondaryColorHex: String = "#23160F",
+        logoUrl: String? = "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80",
         isOpen: Bool = true,
+        isSuspended: Bool = false,
+        suspensionReason: String? = nil,
         operatingStatusText: String = "Aberto agora • Fecha às 23:30",
         estimatedDeliveryTime: String = "30 - 45 min",
         deliveryFee: Double = 7.50,
@@ -126,7 +135,8 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         minimumOrder: Double = 40.0,
         rating: Double = 4.9,
         pricingRule: PricingRuleType = .highest,
-        activeDynamicPricing: ActiveDynamicPricingState? = nil
+        activeDynamicPricing: ActiveDynamicPricingState? = nil,
+        isDedicatedApp: Bool = true
     ) {
         self.id = id
         self.slug = slug
@@ -137,7 +147,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         self.city = city
         self.pixKey = pixKey
         self.primaryColorHex = primaryColorHex
+        self.secondaryColorHex = secondaryColorHex
+        self.logoUrl = logoUrl
         self.isOpen = isOpen
+        self.isSuspended = isSuspended
+        self.suspensionReason = suspensionReason
         self.operatingStatusText = operatingStatusText
         self.estimatedDeliveryTime = estimatedDeliveryTime
         self.deliveryFee = deliveryFee
@@ -146,6 +160,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         self.rating = rating
         self.pricingRule = pricingRule
         self.activeDynamicPricing = activeDynamicPricing
+        self.isDedicatedApp = isDedicatedApp
     }
 
     public var peakSurcharge: Double {

@@ -59,11 +59,12 @@ object ClientMockData {
         "bella-napoli" to defaultTenant,
         "forneria-napoletana" to TenantBrand(
             id = "forneria-napoletana",
-            name = "Forneria Napoletana",
+            name = "Forneria Napoletana Artesanal LTDA",
             slug = "forneria-napoletana",
             tagline = "Vera Pizza Napoletana • Fermentação Lenta 48h",
-            primaryColorHex = "#D9381E",
-            secondaryColorHex = "#1F1410",
+            logoUrl = "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80",
+            primaryColorHex = "#C1121F",
+            secondaryColorHex = "#780000",
             accentColorHex = "#E65100",
             isOpen = true,
             statusMessage = "Aberta agora",
@@ -78,16 +79,18 @@ object ClientMockData {
             rating = 4.9,
             reviewsCount = 684,
             pricingRule = PricingRuleType.HIGHEST,
-            activeDynamicPricing = defaultFlashSaleState
+            activeDynamicPricing = defaultFlashSaleState,
+            isDedicatedApp = true
         ),
         "don-corleone-pizzaria" to TenantBrand(
             id = "don-corleone-pizzaria",
-            name = "Don Corleone Pizzaria",
+            name = "Don Corleone Pizzaria Gourmet ME",
             slug = "don-corleone-pizzaria",
             tagline = "A Clássica Pizza Italiana em Família",
-            primaryColorHex = "#B71C1C",
-            secondaryColorHex = "#1A110E",
-            accentColorHex = "#D32F2F",
+            logoUrl = "https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&w=400&q=80",
+            primaryColorHex = "#1B4332",
+            secondaryColorHex = "#2D6A4F",
+            accentColorHex = "#2D6A4F",
             isOpen = true,
             statusMessage = "Aberta agora",
             operatingStatusText = "Aberta agora",
@@ -101,19 +104,21 @@ object ClientMockData {
             rating = 4.8,
             reviewsCount = 390,
             pricingRule = PricingRuleType.WEIGHTED_AVERAGE,
-            activeDynamicPricing = defaultPeakModulationState
+            activeDynamicPricing = defaultPeakModulationState,
+            isDedicatedApp = true
         ),
         "pizzaria-teste-online" to TenantBrand(
             id = "pizzaria-teste-online",
-            name = "Pizzaria Teste Online",
+            name = "Pizzaria Teste",
             slug = "pizzaria-teste-online",
-            tagline = "Ambiente Oficial de Homologação",
-            primaryColorHex = "#FA6F29",
-            secondaryColorHex = "#23160F",
-            accentColorHex = "#F2460D",
+            tagline = "Autêntica Pizza Artesanal & Forno a Lenha",
+            logoUrl = "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80",
+            primaryColorHex = "#D97706",
+            secondaryColorHex = "#92400E",
+            accentColorHex = "#B45309",
             isOpen = true,
             statusMessage = "Aberta agora",
-            operatingStatusText = "Aberta agora",
+            operatingStatusText = "Aberto para Pedidos",
             openingHours = "Segunda a Domingo • 08:00 às 23:59",
             phone = "5511966665555",
             address = "Av. Brigadeiro Faria Lima, 3477 - Itaim Bibi, São Paulo",
@@ -124,9 +129,31 @@ object ClientMockData {
             rating = 5.0,
             reviewsCount = 120,
             pricingRule = PricingRuleType.WEIGHTED_AVERAGE,
-            activeDynamicPricing = defaultFlashSaleState
+            activeDynamicPricing = defaultFlashSaleState,
+            isDedicatedApp = true
         )
     )
+
+    fun getTenant(slug: String): TenantBrand {
+        val normalized = TenantResolver.normalizeTenantSlug(slug)
+        tenantsBySlug[normalized]?.let { return it }
+        val formattedName = normalized
+            .split("-")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                part.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ROOT) else it.toString() }
+            }
+        return TenantBrand(
+            id = normalized,
+            slug = normalized,
+            name = if (formattedName.isBlank()) defaultTenant.name else formattedName,
+            primaryColorHex = "#FA6F29",
+            secondaryColorHex = "#23160F",
+            isDedicatedApp = true
+        )
+    }
+
+    fun tenant(slug: String): TenantBrand = getTenant(slug)
 
     val availableSizes = listOf(
         PizzaSizeOption.BROTO.toPizzaSize(),

@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -18,6 +19,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.pizzaria.client.TenantBrand
+import br.com.pizzaria.client.accentColor
+import br.com.pizzaria.client.primaryColor
+import br.com.pizzaria.client.secondaryColor
 
 // ============================================================================
 // CORES PRIMITIVAS DO DESIGN SYSTEM (STITCH MOBILE & WEB)
@@ -332,17 +337,91 @@ val PizzaShapes = Shapes(
 )
 
 // ============================================================================
-// COMPOSITION LOCALS E THEME PROVIDER
+// COMPOSITION LOCALS E THEME PROVIDER DINÂMICO
 // ============================================================================
 val LocalPizzaColors = staticCompositionLocalOf { LightPizzaColors }
 
+fun darkenColor(color: Color, factor: Float = 0.8f): Color {
+    return Color(
+        red = (color.red * factor).coerceIn(0f, 1f),
+        green = (color.green * factor).coerceIn(0f, 1f),
+        blue = (color.blue * factor).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+}
+
+fun lightenColor(color: Color, factor: Float = 0.25f): Color {
+    return Color(
+        red = (color.red + (1f - color.red) * factor).coerceIn(0f, 1f),
+        green = (color.green + (1f - color.green) * factor).coerceIn(0f, 1f),
+        blue = (color.blue + (1f - color.blue) * factor).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+}
+
+fun buildCustomPizzaColors(
+    tenant: TenantBrand? = null,
+    isDark: Boolean = false
+): CustomPizzaColors {
+    val primary = tenant?.primaryColor() ?: PizzaColorTokens.BrandPrimary
+    val primaryDark = darkenColor(primary, 0.8f)
+    val primaryLight = lightenColor(primary, 0.25f)
+    val primarySubtle = primary.copy(alpha = 0.12f)
+    val primaryFiery = tenant?.accentColor() ?: PizzaColorTokens.BrandPrimaryFiery
+
+    return if (isDark) {
+        DarkPizzaColors.copy(
+            primary = primary,
+            primaryDark = primaryDark,
+            primaryLight = primaryLight,
+            primarySubtle = primarySubtle,
+            primaryFiery = primaryFiery
+        )
+    } else {
+        LightPizzaColors.copy(
+            primary = primary,
+            primaryDark = primaryDark,
+            primaryLight = primaryLight,
+            primarySubtle = primarySubtle,
+            primaryFiery = primaryFiery
+        )
+    }
+}
+
+fun buildDynamicColorScheme(
+    tenant: TenantBrand? = null,
+    isDark: Boolean = false
+): ColorScheme {
+    val primary = tenant?.primaryColor() ?: PizzaColorTokens.BrandPrimary
+    val primaryDark = darkenColor(primary, 0.8f)
+    val primarySubtle = primary.copy(alpha = 0.12f)
+
+    return if (isDark) {
+        DarkColorScheme.copy(
+            primary = primary,
+            primaryContainer = primaryDark
+        )
+    } else {
+        LightColorScheme.copy(
+            primary = primary,
+            primaryContainer = primarySubtle,
+            onPrimaryContainer = primaryDark
+        )
+    }
+}
+
 @Composable
 fun PizzariaTheme(
+    tenant: TenantBrand? = null,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val customColors = if (darkTheme) DarkPizzaColors else LightPizzaColors
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val customColors = remember(tenant, darkTheme) {
+        buildCustomPizzaColors(tenant, darkTheme)
+    }
+    val colorScheme = remember(tenant, darkTheme) {
+        buildDynamicColorScheme(tenant, darkTheme)
+    }
 
     CompositionLocalProvider(
         LocalPizzaColors provides customColors

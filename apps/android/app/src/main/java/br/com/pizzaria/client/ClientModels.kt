@@ -75,8 +75,33 @@ data class TenantBrand(
     val rating: Double = 4.9,
     val reviewsCount: Int = 428,
     val pricingRule: PricingRuleType = PricingRuleType.HIGHEST,
-    val activeDynamicPricing: ActiveDynamicPricingState? = null
+    val activeDynamicPricing: ActiveDynamicPricingState? = null,
+    val isDedicatedApp: Boolean = true
 )
+
+fun TenantBrand.primaryColor(): Color {
+    return try {
+        Color(android.graphics.Color.parseColor(this.primaryColorHex))
+    } catch (_: Exception) {
+        Color(0xFFFA6F29)
+    }
+}
+
+fun TenantBrand.secondaryColor(): Color {
+    return try {
+        Color(android.graphics.Color.parseColor(this.secondaryColorHex))
+    } catch (_: Exception) {
+        Color(0xFF23160F)
+    }
+}
+
+fun TenantBrand.accentColor(): Color {
+    return try {
+        Color(android.graphics.Color.parseColor(this.accentColorHex))
+    } catch (_: Exception) {
+        Color(0xFFF2460D)
+    }
+}
 
 object TenantResolver {
     /**

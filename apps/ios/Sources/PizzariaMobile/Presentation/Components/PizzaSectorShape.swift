@@ -233,7 +233,7 @@ public struct InteractivePizzaPieView: View {
 
                 // Centro decorativo com estilo de corte
                 Circle()
-                    .fill(Color(hex: "#FA6F29").opacity(0.95))
+                    .fill(Color.Pizzaria.primary.opacity(0.95))
                     .frame(width: 32, height: 32)
                     .overlay(
                         Image(systemName: "fork.knife")

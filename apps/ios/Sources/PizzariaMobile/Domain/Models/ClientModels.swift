@@ -111,6 +111,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public var rating: Double
     public var pricingRule: PricingRuleType
     public var activeDynamicPricing: ActiveDynamicPricingState?
+    public var isDedicatedApp: Bool
 
     public init(
         id: String = "11111111-1111-1111-1111-111111111111",
@@ -134,7 +135,8 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         minimumOrder: Double = 40.0,
         rating: Double = 4.9,
         pricingRule: PricingRuleType = .highest,
-        activeDynamicPricing: ActiveDynamicPricingState? = nil
+        activeDynamicPricing: ActiveDynamicPricingState? = nil,
+        isDedicatedApp: Bool = true
     ) {
         self.id = id
         self.slug = slug
@@ -158,6 +160,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         self.rating = rating
         self.pricingRule = pricingRule
         self.activeDynamicPricing = activeDynamicPricing
+        self.isDedicatedApp = isDedicatedApp
     }
 
     public var peakSurcharge: Double {

@@ -214,7 +214,8 @@ fun CheckoutScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1B1411)
     val cardBg = Color(0xFF261D19)
     val textMain = Color.White

@@ -255,4 +255,23 @@ final class ClientModelsTests: XCTestCase {
         XCTAssertEqual(item.flavorsSummary, "1/2 Calabresa Artesanal + 1/2 Margherita Especial")
         XCTAssertEqual(item.observationsSummary, "1/2 (Calabresa Artesanal): Sem cebola; 1/2 (Margherita Especial): Manjericão extra")
     }
+
+    @MainActor
+    func testTenantThemeManagerAndDedicatedAppFlag() {
+        let forneria = ClientMockData.tenant(for: "forneria-napoletana")
+        XCTAssertTrue(forneria.isDedicatedApp)
+        XCTAssertEqual(forneria.primaryColorHex, "#C1121F")
+        XCTAssertEqual(forneria.secondaryColorHex, "#780000")
+
+        TenantThemeManager.shared.applyTheme(for: forneria)
+        XCTAssertEqual(TenantThemeManager.shared.currentTenantSlug, "forneria-napoletana")
+
+        let donCorleone = ClientMockData.tenant(for: "don-corleone-pizzaria")
+        XCTAssertTrue(donCorleone.isDedicatedApp)
+        XCTAssertEqual(donCorleone.primaryColorHex, "#1B4332")
+        XCTAssertEqual(donCorleone.secondaryColorHex, "#2D6A4F")
+
+        TenantThemeManager.shared.applyTheme(for: donCorleone)
+        XCTAssertEqual(TenantThemeManager.shared.currentTenantSlug, "don-corleone-pizzaria")
+    }
 }

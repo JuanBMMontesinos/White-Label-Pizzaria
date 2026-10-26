@@ -521,6 +521,24 @@ Implementado nativamente em [`ClientModels.kt`](file:///d:/IAProjects/Pizzaria/a
 - **Rastreamento em Tempo Real Limpo e Canal WhatsApp Dinâmico**:
   - As telas de rastreamento mobile (`OrderTrackingScreen.kt` e `OrderTrackingView.swift`) não expõem botões de simulação de KDS ao consumidor final, adaptam o rótulo da Etapa 3 para **"Pronto para Retirada"** quando em modo `TAKEAWAY`/`.pickup` e geram link direto `https://wa.me/...` com o telefone e nome oficial do tenant e o número do pedido.
 
+### 10.8 Motor de Temas Dinâmicos e Identidade White-Label (Web $\leftrightarrow$ Mobile)
+
+- **Paridade Visual e Sincronização de Paletas de Marca**:
+  - Total sincronização de cores canônicas entre o portal do cliente (`apps/web-client`), o painel de administração (`apps/backoffice-admin`) e os clientes mobile nativos (`apps/android` e `apps/ios`).
+  - Paletas alinhadas:
+    - `forneria-napoletana`: Primária `#C1121F` (Bordô Napolitano), Secundária `#780000`
+    - `don-corleone-pizzaria`: Primária `#1B4332` (Verde Esmeralda Gourmet), Secundária `#2D6A4F`
+    - `pizzaria-teste-online`: Primária `#D97706` (Âmbar Vibrante), Secundária `#92400E`
+    - `bella-napoli`: Primária `#FA6F29` (Laranja Tradicional), Secundária `#23160F`
+- **Arquitetura de Temas no Android (Jetpack Compose)**:
+  - O tema `PizzariaTheme(tenant: TenantBrand)` calcula dinamicamente variantes (`darkenColor`, `lightenColor`) e provê instâncias contextualizadas de `CustomPizzaColors` e `ColorScheme` para todas as telas.
+  - Eliminação de cores fixas em `MenuScreen.kt`, `PizzaBuilderScreen.kt`, `CartScreen.kt`, `CheckoutScreen.kt`, `OrderTrackingScreen.kt` e `SplashScreen.kt`.
+- **Arquitetura de Temas no iOS (SwiftUI)**:
+  - `TenantThemeManager` gerencia a publicação reativa do tema ativo (`applyTheme(for:)`).
+  - Design tokens em `Color.Pizzaria` (`primary`, `secondary`, `primaryDark`, `primaryLight`, etc.) operam como variáveis computadas dinâmicas, mantendo compatibilidade de código com chamadas existentes.
+- **Isolamento de Compilação Dedicada (`isDedicatedApp`)**:
+  - Quando compilado para uma marca parceira dedicada (`isDedicatedApp == true`), o carrossel seletor de estabelecimentos em `MenuScreen`/`MenuView` e a aba "Unidades" no iOS são automaticamente ocultados.
+
 ---
 
 > **Documento Relacionado**:

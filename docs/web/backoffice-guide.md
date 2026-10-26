@@ -120,3 +120,38 @@ O painel executivo disponibiliza métricas analíticas em gráficos interativos:
 - **Gráfico de Volume de Pedidos por Hora:** Identificação de picos de demanda no horário nobre (19h às 22h) para dimensionamento de infraestrutura.
 - **Mix de Formas de Pagamento:** Percentual de transações em Pix (em média 65-75% de preferência nacional) vs Cartão de Crédito e Pagamento na Entrega.
 - **Health Score do Tenant:** Monitoramento de tempo médio de atendimento da cozinha, índice de cancelamentos e taxa de recompra dos consumidores.
+
+---
+
+## 7. Publicação e Deploy em Produção na Vercel
+
+O **`apps/backoffice-admin`** segue o mesmo padrão de build monorepo Turborepo do `web-client` e `web-pizzaria`:
+
+### 7.1 Configurações do Projeto no Dashboard da Vercel
+
+1. **New Project**: Importe o repositório Git do monorepo.
+2. **Framework Preset**: `Next.js`.
+3. **Root Directory**: `apps/backoffice-admin` (marque a opção _"Include source files outside of the Root Directory in the Build Step"_).
+4. **Build and Output Settings** (ative _Override_ para customizar):
+   - **Build Command**:
+     ```bash
+     cd ../.. && pnpm turbo run build --filter=@pizzaria/backoffice-admin
+     ```
+   - **Install Command**:
+     ```bash
+     pnpm install --frozen-lockfile
+     ```
+   - **Output Directory**: `.next`
+5. **Environment Variables**:
+   - `NEXT_PUBLIC_SUPABASE_URL`: URL do projeto Supabase (ex: `https://seu-projeto.supabase.co`).
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Chave pública anon do Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY`: Chave secreta de serviço do Supabase (necessária para provisionar administradores em `auth.users` e semear o catálogo base).
+   - `NODE_ENV`: `production`.
+
+### 7.2 Configuração de Domínio e Redirect URLs no Supabase
+
+- **Domínio na Vercel**: `https://pizzaria-backoffice-admin.vercel.app` (ou subdomínio corporativo personalizado como `https://admin.suaplataforma.com.br`).
+- **Supabase Auth (`Authentication > URL Configuration > Redirect URLs`)**:
+  - `https://pizzaria-backoffice-admin.vercel.app/**`
+  - `https://pizzaria-backoffice-admin.vercel.app/login`
+- **Permissão de Acesso**: Apenas usuários com `role = 'superadmin'` em `public.profiles` têm permissão de acesso via middleware (`middleware.ts`). Usuários com outros papéis serão redirecionados para `/login?error=unauthorized`.

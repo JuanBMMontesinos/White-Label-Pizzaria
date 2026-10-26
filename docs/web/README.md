@@ -68,7 +68,7 @@ A documentação desta fase foi dividida em guias especializados para atender di
 | :--------------------- | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- | :--------------------------------------------- |
 | **`web-client`**       | `apps/web-client`       | `http://pizzaria-teste-online.localhost:3000`<br>`http://forneria-napoletana.localhost:3000`<br>`http://don-corleone-pizzaria.localhost:3000`<br>`http://<slug>.localhost:3000` | `https://pizzaria-teste-online.vercel.app`<br>`https://forneria-napoletana.vercel.app`<br>`https://don-corleone-pizzaria.vercel.app`                      | Consumidor Final                          | Next.js 15, Zustand, Supabase Realtime, QRCode |
 | **`web-pizzaria`**     | `apps/web-pizzaria`     | `http://pizzaria-teste-online.localhost:3001`<br>`http://forneria-napoletana.localhost:3001`<br>`http://don-corleone-pizzaria.localhost:3001`<br>`http://<slug>.localhost:3001` | `https://pizzaria-teste-online-gestao.vercel.app`<br>`https://forneria-napoletana-gestao.vercel.app`<br>`https://don-corleone-pizzaria-gestao.vercel.app` | Gestor, Atendimento, Cozinha e Entregador | Next.js 15, RBAC Multi-Tenant, Web Audio API   |
-| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002`                                                                                                                                                         | —                                                                                                                                                         | Dono do SaaS (`superadmin`)               | Next.js 15, Recharts, Supabase Auth/RLS        |
+| **`backoffice-admin`** | `apps/backoffice-admin` | `http://localhost:3002`                                                                                                                                                         | `https://pizzaria-backoffice-admin.vercel.app`                                                                                                            | Dono do SaaS (`superadmin`)               | Next.js 15, Recharts, Supabase Auth/RLS        |
 
 ---
 
@@ -106,7 +106,31 @@ Para assegurar uma identidade visual premium nos navegadores, abas e atalhos PWA
 
 ---
 
-## ⚡ 5. Comandos Rápidos de Execução
+## 🌐 5. Publicação do Backoffice SaaS (`apps/backoffice-admin`) na Vercel
+
+O **`apps/backoffice-admin`** é a torre de controle do Superadmin do SaaS e é publicado na Vercel mantendo o mesmo padrão de orquestração Turborepo do monorepo:
+
+### Configuração do Projeto na Vercel (`apps/backoffice-admin`)
+
+- **Framework Preset:** `Next.js`
+- **Root Directory:** `apps/backoffice-admin`
+- **Build Command:** `cd ../.. && pnpm turbo run build --filter=@pizzaria/backoffice-admin`
+- **Install Command:** `pnpm install --frozen-lockfile`
+- **Output Directory:** `.next`
+- **Variáveis de Ambiente:**
+  - `NEXT_PUBLIC_SUPABASE_URL`: Endpoint da instância Supabase
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Chave anônima para requisições de cliente
+  - `SUPABASE_SERVICE_ROLE_KEY`: Chave de serviço necessária para provisionamento administrativo e auditoria
+  - `NODE_ENV`: `production`
+- **Domínios (`Settings > Domains`):**
+  - `pizzaria-backoffice-admin.vercel.app` (ou domínio institucional dedicado `admin.suaplataforma.com.br`)
+- **Supabase Auth (`Authentication > URL Configuration > Redirect URLs`):**
+  - `https://pizzaria-backoffice-admin.vercel.app/**`
+  - `https://pizzaria-backoffice-admin.vercel.app/login`
+
+---
+
+## ⚡ 6. Comandos Rápidos de Execução
 
 ```bash
 # Executar todas as aplicações em paralelo (Turborepo)

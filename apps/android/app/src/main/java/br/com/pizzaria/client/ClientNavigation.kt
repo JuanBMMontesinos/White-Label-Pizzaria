@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.pizzaria.app.presentation.theme.PizzariaTheme
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
@@ -242,12 +243,13 @@ fun ClientAppNavigation(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF140F0D))
-    ) {
-        AnimatedContent(
+    PizzariaTheme(tenant = tenant) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF140F0D))
+        ) {
+            AnimatedContent(
             targetState = currentRoute,
             transitionSpec = {
                 (slideInHorizontally { width -> width / 3 } + fadeIn()) togetherWith
@@ -321,6 +323,7 @@ fun ClientAppNavigation(
                         availableFlavors = ClientMockData.getFlavorsForTenant(tenant),
                         pricingRule = tenant.pricingRule,
                         tenantSlug = normalizedTenantSlug,
+                        tenant = tenant,
                         onBack = {
                             navigateBack()
                         },
@@ -461,9 +464,10 @@ fun ClientAppNavigation(
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 }

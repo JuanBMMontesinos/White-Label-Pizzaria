@@ -112,10 +112,19 @@ fun PizzaBuilderScreen(
     availableFlavors: List<ClientPizzaFlavor> = ClientMockData.flavors,
     pricingRule: PricingRuleType = PricingRuleType.HIGHEST,
     tenantSlug: String = "bella-napoli",
+    tenant: TenantBrand? = null,
     onBack: () -> Unit = {},
     onAddToCart: (ClientCartItem) -> Unit = {}
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
+    val resolvedTenant = remember(tenant, tenantSlug) {
+        tenant ?: ClientMockData.getTenant(tenantSlug)
+    }
+    val brandPrimary = remember(resolvedTenant.primaryColorHex) {
+        resolvedTenant.primaryColor()
+    }
+    val brandSecondary = remember(resolvedTenant.secondaryColorHex) {
+        resolvedTenant.secondaryColor()
+    }
     val surfaceDark = Color(0xFF1B1411)
     val cardBg = Color(0xFF261D19)
     val textMain = Color.White

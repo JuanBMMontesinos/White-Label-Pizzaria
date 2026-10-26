@@ -38,15 +38,148 @@ public extension Color {
     }
 }
 
+#if canImport(UIKit)
+public extension UIColor {
+    convenience init(hexString: String) {
+        let hex = hexString.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&int)
+        let a, r, g, b: UInt64
+        switch hex.count {
+        case 3:
+            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6:
+            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
+        case 8:
+            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+        default:
+            (a, r, g, b) = (255, 250, 111, 41)
+        }
+        self.init(
+            red: CGFloat(r) / 255.0,
+            green: CGFloat(g) / 255.0,
+            blue: CGFloat(b) / 255.0,
+            alpha: CGFloat(a) / 255.0
+        )
+    }
+
+    func darkened(by percentage: CGFloat = 0.15) -> UIColor {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if self.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
+            return UIColor(hue: h, saturation: s, brightness: max(b - percentage, 0.0), alpha: a)
+        }
+        return self
+    }
+
+    func lightened(by percentage: CGFloat = 0.15) -> UIColor {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if self.getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
+            return UIColor(hue: h, saturation: max(s - percentage, 0.0), brightness: min(b + percentage, 1.0), alpha: a)
+        }
+        return self
+    }
+}
+#endif
+
+// MARK: - Dynamic Brand Theming Palette & Manager
+public struct BrandThemePalette: Equatable {
+    public let primary: Color
+    public let primaryDark: Color
+    public let primaryLight: Color
+    public let primarySubtle: Color
+    public let primaryFiery: Color
+    public let secondary: Color
+    public let accent: Color
+
+    public init(
+        primary: Color = Color(hex: "#FA6F29"),
+        primaryDark: Color = Color(hex: "#E05A18"),
+        primaryLight: Color = Color(hex: "#FF8A4C"),
+        primarySubtle: Color = Color(hex: "#FFF0EB"),
+        primaryFiery: Color = Color(hex: "#F2460D"),
+        secondary: Color = Color(hex: "#23160F"),
+        accent: Color = Color(hex: "#FA6F29")
+    ) {
+        self.primary = primary
+        self.primaryDark = primaryDark
+        self.primaryLight = primaryLight
+        self.primarySubtle = primarySubtle
+        self.primaryFiery = primaryFiery
+        self.secondary = secondary
+        self.accent = accent
+    }
+
+    public static func fromTenant(primaryHex: String, secondaryHex: String? = nil) -> BrandThemePalette {
+        let pColor = Color(hex: primaryHex)
+        let sColor = secondaryHex != nil ? Color(hex: secondaryHex!) : pColor
+
+        #if canImport(UIKit)
+        let uiPrimary = UIColor(hexString: primaryHex)
+        let uiSecondary = UIColor(hexString: secondaryHex ?? primaryHex)
+
+        return BrandThemePalette(
+            primary: pColor,
+            primaryDark: Color(uiPrimary.darkened(by: 0.15)),
+            primaryLight: Color(uiPrimary.lightened(by: 0.15)),
+            primarySubtle: pColor.opacity(0.12),
+            primaryFiery: Color(uiPrimary.darkened(by: 0.08)),
+            secondary: Color(uiSecondary),
+            accent: Color(uiSecondary)
+        )
+        #else
+        return BrandThemePalette(
+            primary: pColor,
+            primaryDark: pColor.opacity(0.85),
+            primaryLight: pColor.opacity(0.70),
+            primarySubtle: pColor.opacity(0.12),
+            primaryFiery: pColor,
+            secondary: sColor,
+            accent: sColor
+        )
+        #endif
+    }
+}
+
+public final class TenantThemeManager: ObservableObject {
+    public static let shared = TenantThemeManager()
+
+    @Published public private(set) var currentPalette: BrandThemePalette = BrandThemePalette()
+    @Published public private(set) var currentTenantSlug: String = "bella-napoli"
+
+    private init() {}
+
+    public func applyTheme(for tenant: TenantBrand) {
+        self.currentTenantSlug = tenant.slug
+        self.currentPalette = BrandThemePalette.fromTenant(
+            primaryHex: tenant.primaryColorHex,
+            secondaryHex: tenant.secondaryColorHex
+        )
+    }
+
+    public func applyTheme(primaryHex: String, secondaryHex: String? = nil, slug: String = "") {
+        self.currentTenantSlug = slug
+        self.currentPalette = BrandThemePalette.fromTenant(
+            primaryHex: primaryHex,
+            secondaryHex: secondaryHex
+        )
+    }
+}
+
 // MARK: - Design System Colors
 public extension Color {
     struct Pizzaria {
-        // Brand
-        public static let primary = Color(hex: "#FA6F29")
-        public static let primaryDark = Color(hex: "#E05A18")
-        public static let primaryLight = Color(hex: "#FF8A4C")
-        public static let primarySubtle = Color(hex: "#FFF0EB")
-        public static let primaryFiery = Color(hex: "#F2460D")
+        // Brand (Dinâmico conforme Tenant ativo via TenantThemeManager)
+        public static var primary: Color { TenantThemeManager.shared.currentPalette.primary }
+        public static var primaryDark: Color { TenantThemeManager.shared.currentPalette.primaryDark }
+        public static var primaryLight: Color { TenantThemeManager.shared.currentPalette.primaryLight }
+        public static var primarySubtle: Color { TenantThemeManager.shared.currentPalette.primarySubtle }
+        public static var primaryFiery: Color { TenantThemeManager.shared.currentPalette.primaryFiery }
+        public static var secondary: Color { TenantThemeManager.shared.currentPalette.secondary }
+        public static var accent: Color { TenantThemeManager.shared.currentPalette.accent }
+
+        // Fallbacks Canônicos Padrão
+        public static let defaultPrimary = Color(hex: "#FA6F29")
+        public static let defaultSecondary = Color(hex: "#23160F")
 
         // Primitivos Background & Surface
         public static let backgroundLight = Color(hex: "#F8F6F5")

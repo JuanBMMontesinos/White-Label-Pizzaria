@@ -117,7 +117,8 @@ fun OrderTrackingScreen(
 
     val trackingState by realtimeManager.trackingState.collectAsState()
 
-    val brandPrimary = Color(0xFFFA6F29)
+    val brandPrimary = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val brandSecondary = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
     val surfaceDark = Color(0xFF1B1411)
     val cardBg = Color(0xFF261D19)
     val textMain = Color.White
@@ -299,6 +300,7 @@ fun OrderTrackingScreen(
                                 step = OrderTimelineStep.CONFIRMED,
                                 activeStep = trackingState.currentStep,
                                 deliveryMode = trackingState.deliveryMode,
+                                brandPrimary = brandPrimary,
                                 icon = Icons.Default.CheckCircle,
                                 isLast = false
                             )
@@ -308,6 +310,7 @@ fun OrderTrackingScreen(
                                 step = OrderTimelineStep.KITCHEN,
                                 activeStep = trackingState.currentStep,
                                 deliveryMode = trackingState.deliveryMode,
+                                brandPrimary = brandPrimary,
                                 icon = Icons.Default.LocalFireDepartment,
                                 isLast = false
                             )
@@ -317,6 +320,7 @@ fun OrderTrackingScreen(
                                 step = OrderTimelineStep.IN_TRANSIT,
                                 activeStep = trackingState.currentStep,
                                 deliveryMode = trackingState.deliveryMode,
+                                brandPrimary = brandPrimary,
                                 icon = if (trackingState.deliveryMode == DeliveryMode.TAKEAWAY) {
                                     Icons.Default.Storefront
                                 } else {
@@ -330,6 +334,7 @@ fun OrderTrackingScreen(
                                 step = OrderTimelineStep.DELIVERED,
                                 activeStep = trackingState.currentStep,
                                 deliveryMode = trackingState.deliveryMode,
+                                brandPrimary = brandPrimary,
                                 icon = Icons.Default.Celebration,
                                 isLast = true
                             )
@@ -549,10 +554,10 @@ fun TimelineStepItem(
     step: OrderTimelineStep,
     activeStep: OrderTimelineStep,
     deliveryMode: DeliveryMode = DeliveryMode.DELIVERY,
+    brandPrimary: Color = Color(0xFFFA6F29),
     icon: ImageVector,
     isLast: Boolean
 ) {
-    val brandPrimary = Color(0xFFFA6F29)
     val successColor = Color(0xFF4CAF50)
     val textMain = Color.White
     val textSec = Color(0xFFDCCAC3)

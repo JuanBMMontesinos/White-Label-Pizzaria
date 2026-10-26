@@ -86,13 +86,8 @@ fun SplashScreen(
         label = "glow_alpha"
     )
 
-    val primaryBrandColor = remember(tenant.primaryColorHex) {
-        try {
-            Color(android.graphics.Color.parseColor(tenant.primaryColorHex))
-        } catch (_: Exception) {
-            Color(0xFFFA6F29)
-        }
-    }
+    val primaryBrandColor = remember(tenant.primaryColorHex) { tenant.primaryColor() }
+    val secondaryBrandColor = remember(tenant.secondaryColorHex) { tenant.secondaryColor() }
 
     LaunchedEffect(Unit) {
         // Fase 1: Animação de entrada do logotipo
@@ -169,7 +164,7 @@ fun SplashScreen(
                         .clip(CircleShape)
                         .background(
                             brush = Brush.verticalGradient(
-                                colors = listOf(primaryBrandColor, Color(0xFFD35400))
+                                colors = listOf(primaryBrandColor, secondaryBrandColor)
                             )
                         )
                         .border(3.dp, Color(0xFFFFD1A4), CircleShape),
