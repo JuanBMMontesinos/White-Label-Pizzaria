@@ -2,8 +2,43 @@
 //  PizzariaApp.swift
 //  PizzariaMobile
 //
+//  Ponto de entrada do App iOS com ClientRootNavigationView compartilhando
+//  MenuViewModel, CartViewModel (particionado por tenant), Checkout e Rastreio ao Vivo.
+//
 
 import SwiftUI
+
+public struct ClientRootNavigationView: View {
+    @State private var menuViewModel = MenuViewModel()
+    @State private var cartViewModel = CartViewModel()
+    @State private var selectedTab: Int = 0
+
+    public init() {}
+
+    public var body: some View {
+        TabView(selection: $selectedTab) {
+            MenuView(viewModel: menuViewModel, cartViewModel: cartViewModel)
+                .tabItem {
+                    Label("Cardápio", systemImage: "fork.knife")
+                }
+                .tag(0)
+
+            CartView(viewModel: cartViewModel)
+                .tabItem {
+                    Label("Minha Sacola", systemImage: "bag.fill")
+                }
+                .badge(cartViewModel.itemsCount)
+                .tag(1)
+
+            HomeView()
+                .tabItem {
+                    Label("Unidades", systemImage: "building.2")
+                }
+                .tag(2)
+        }
+        .tint(Color.Pizzaria.primary)
+    }
+}
 
 @main
 public struct PizzariaApp: App {
@@ -14,22 +49,11 @@ public struct PizzariaApp: App {
 
     public var body: some Scene {
         WindowGroup {
-            TabView {
-                MenuView()
-                    .tabItem {
-                        Label("Cardápio", systemImage: "fork.knife")
-                    }
-
-                HomeView()
-                    .tabItem {
-                        Label("Unidades", systemImage: "building.2")
-                    }
-            }
-            .tint(Color.Pizzaria.primary)
-            .environmentObject(pushManager)
-            .onAppear {
-                pushManager.clearBadgeCount()
-            }
+            ClientRootNavigationView()
+                .environmentObject(pushManager)
+                .onAppear {
+                    pushManager.clearBadgeCount()
+                }
         }
     }
 }

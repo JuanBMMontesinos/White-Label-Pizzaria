@@ -1,6 +1,6 @@
 //
 //  ApplePayButton.swift
-//  PizzariaClient
+//  PizzariaMobile
 //
 //  Botão nativo de Apple Pay integrado via PassKit (HIG da Apple)
 //

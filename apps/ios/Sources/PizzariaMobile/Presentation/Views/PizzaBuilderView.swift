@@ -5,9 +5,9 @@
 //  Montador Visual de Pizza Interativo em SwiftUI Moderno
 //  - Componente interativo desenhado com SwiftUI Shapes (Path / Circle fatiado em arcos angulares)
 //  - Picker nativo para escolha de tamanhos com feedback tátil (UIImpactFeedbackGenerator)
-//  - Lista de sabores com cards compactos, tags de preço e fotos de alta resolução
-//  - Seleção de borda e observações em campos formatados
-//  - Exibição transparente da regra de cobrança ("Cobrado pelo sabor de maior valor")
+//  - Lista de sabores com cards compactos, tags de preço, badges de Oferta Relâmpago e fotos de alta resolução
+//  - Seleção de borda e observações individuais por fração + observações gerais
+//  - Exibição transparente da regra de cobrança ("Maior Valor" vs "Média Ponderada")
 //
 
 import SwiftUI
@@ -20,11 +20,19 @@ public struct PizzaBuilderView: View {
     public init(
         initialFlavor: ClientPizzaFlavor? = nil,
         initialSize: PizzaSize? = nil,
+        pricingRule: PricingRuleType = .highest,
+        availableSizes: [PizzaSize] = ClientMockData.availableSizes,
+        availableCrusts: [CrustOption] = ClientMockData.availableCrusts,
+        allFlavors: [ClientPizzaFlavor] = ClientMockData.flavors,
         onAddToCart: @escaping (ClientCartItem) -> Void = { _ in }
     ) {
         self._viewModel = State(initialValue: PizzaBuilderViewModel(
             initialFlavor: initialFlavor,
-            initialSize: initialSize
+            initialSize: initialSize,
+            pricingRule: pricingRule,
+            availableSizes: availableSizes,
+            availableCrusts: availableCrusts,
+            allFlavors: allFlavors
         ))
         self.onAddToCart = onAddToCart
     }
@@ -40,7 +48,7 @@ public struct PizzaBuilderView: View {
                         // 1. Pizza Visual Interativa com Shapes Angulares
                         pizzaVisualSection
 
-                        // 2. Banner Transparente de Regra de Preço
+                        // 2. Banner Transparente de Regra de Preço (Maior Valor vs Média Ponderada)
                         pricingRuleCalloutCard
 
                         // 3. Seletor Nativo de Tamanho com Haptic Feedback
@@ -55,12 +63,12 @@ public struct PizzaBuilderView: View {
                         // 6. Seleção de Borda Recheada
                         crustSelectorSection
 
-                        // 7. Observações e Instruções Especiais
+                        // 7. Observações Individuais por Fração e Instruções Especiais
                         observationsSection
 
                         // Espaçamento inferior para a barra de ação
                         Spacer()
-                            .frame(height: 100)
+                            .frame(height: 110)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -114,35 +122,37 @@ public struct PizzaBuilderView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.7), value: viewModel.selectedCrust)
 
             // Resumo dos Sabores Atuais
-            HStack(spacing: 8) {
-                ForEach(Array(viewModel.slots.enumerated()), id: \.element.id) { idx, slot in
-                    let isCurrent = idx == viewModel.selectedSlotIndex
-                    Button {
-                        viewModel.selectSlot(index: idx)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(slot.flavor?.sliceColor ?? Color.gray)
-                                .frame(width: 10, height: 10)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(viewModel.slots.enumerated()), id: \.element.id) { idx, slot in
+                        let isCurrent = idx == viewModel.selectedSlotIndex
+                        Button {
+                            viewModel.selectSlot(index: idx)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(slot.flavor?.sliceColor ?? Color.gray)
+                                    .frame(width: 10, height: 10)
 
-                            Text("\(slot.fractionLabel): \(slot.flavor?.name ?? "Vazio")")
-                                .font(Font.Pizzaria.caption)
-                                .fontWeight(isCurrent ? .bold : .regular)
-                                .foregroundStyle(isCurrent ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextSecondary)
-                                .lineLimit(1)
+                                Text("\(slot.fractionLabel): \(slot.flavor?.name ?? "Vazio")")
+                                    .font(Font.Pizzaria.caption)
+                                    .fontWeight(isCurrent ? .bold : .regular)
+                                    .foregroundStyle(isCurrent ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextSecondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                    .fill(isCurrent ? Color.Pizzaria.primarySubtle : Color.Pizzaria.dynamicSurfaceCard)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                    .stroke(isCurrent ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+                            )
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                                .fill(isCurrent ? Color.Pizzaria.primarySubtle : Color.Pizzaria.dynamicSurfaceCard)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                                .stroke(isCurrent ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
-                        )
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
             }
         }
@@ -158,32 +168,57 @@ public struct PizzaBuilderView: View {
         .pizzaCardShadow()
     }
 
-    // MARK: - 2. Regra de Cobrança Transparente
+    // MARK: - 2. Regra de Cobrança Transparente (Maior Sabor vs Média Ponderada)
 
     private var pricingRuleCalloutCard: some View {
-        HStack(alignment: .top, spacing: 12) {
+        let isWeighted = viewModel.pricingRule == .weightedAverage
+
+        return HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle()
                     .fill(Color.Pizzaria.primarySubtle)
                     .frame(width: 36, height: 36)
 
-                Image(systemName: "info.circle.fill")
+                Image(systemName: isWeighted ? "scalemass.fill" : "info.circle.fill")
                     .font(.system(size: 18))
                     .foregroundStyle(Color.Pizzaria.primary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Cobrado pelo sabor de maior valor")
-                    .font(Font.Pizzaria.bodyBold)
-                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                HStack(spacing: 6) {
+                    Text(isWeighted ? "Cobrado pela média ponderada dos sabores" : "Cobrado pelo sabor de maior valor")
+                        .font(Font.Pizzaria.bodyBold)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
 
-                Text("Em pizzas meio a meio ou com múltiplos sabores, o adicional cobrado é referente ao sabor mais nobre selecionado.")
-                    .font(Font.Pizzaria.caption)
-                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Text(viewModel.pricingRule.badgeTitle)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.Pizzaria.primary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.Pizzaria.primarySubtle))
+                }
 
-                // Detalhamento do Maior Sabor Atual
-                if let highest = viewModel.highestPricedFlavor {
+                Text(
+                    isWeighted
+                        ? "Em pizzas com múltiplos sabores, o valor adicional é calculado pela média proporcional das frações escolhidas."
+                        : "Em pizzas meio a meio ou com múltiplos sabores, o adicional cobrado é referente ao sabor mais nobre selecionado."
+                )
+                .font(Font.Pizzaria.caption)
+                .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if isWeighted {
+                    HStack(spacing: 4) {
+                        Text("Adicional médio proporcional:")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                        Text(String(format: "+ R$ %.2f", viewModel.flavorAdditionalPrice))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color.Pizzaria.primary)
+                    }
+                    .padding(.top, 2)
+                } else if let highest = viewModel.highestPricedFlavor {
                     HStack(spacing: 4) {
                         Text("Sabor de maior valor:")
                             .font(.system(size: 11, weight: .medium))
@@ -192,6 +227,18 @@ public struct PizzaBuilderView: View {
                         Text("\(highest.name) (+\(String(format: "R$ %.2f", highest.additionalPrice)))")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Color.Pizzaria.primary)
+                    }
+                    .padding(.top, 2)
+                }
+
+                if viewModel.promotionalSavings > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.Pizzaria.warning)
+                        Text(String(format: "Economia Oferta Relâmpago nesta pizza: - R$ %.2f", viewModel.promotionalSavings))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color.Pizzaria.success)
                     }
                     .padding(.top, 2)
                 }
@@ -300,7 +347,7 @@ public struct PizzaBuilderView: View {
                                 }
 
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text("Lado \(slot.fractionLabel)")
+                                    Text("Lado \(slot.fractionLabel) (#\(index + 1))")
                                         .font(Font.Pizzaria.caption)
                                         .fontWeight(.bold)
 
@@ -405,19 +452,37 @@ public struct PizzaBuilderView: View {
                                         .foregroundStyle(Color.Pizzaria.dynamicTextMain)
                                         .lineLimit(1)
 
+                                    if flavor.isFlashSale {
+                                        Text("⚡ -\(Int(flavor.discountPercent))% OFF")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(Color.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Capsule().fill(Color.Pizzaria.warning))
+                                    }
+
                                     Spacer()
 
                                     // Tag de Preço do Sabor
                                     if flavor.additionalPrice > 0 {
-                                        Text(String(format: "+ R$ %.2f", flavor.additionalPrice))
-                                            .font(Font.Pizzaria.badge)
-                                            .foregroundStyle(Color.Pizzaria.primary)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(
-                                                Capsule()
-                                                    .fill(Color.Pizzaria.primarySubtle)
-                                            )
+                                        HStack(spacing: 4) {
+                                            if flavor.isFlashSale, let orig = flavor.originalAdditionalPrice, orig > flavor.additionalPrice {
+                                                Text(String(format: "+ R$ %.2f", orig))
+                                                    .font(.system(size: 10))
+                                                    .strikethrough()
+                                                    .foregroundStyle(Color.Pizzaria.textMutedLight)
+                                            }
+
+                                            Text(String(format: "+ R$ %.2f", flavor.additionalPrice))
+                                                .font(Font.Pizzaria.badge)
+                                                .foregroundStyle(Color.Pizzaria.primary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(
+                                                    Capsule()
+                                                        .fill(Color.Pizzaria.primarySubtle)
+                                                )
+                                        }
                                     } else {
                                         Text("Incluso")
                                             .font(Font.Pizzaria.badge)
@@ -520,15 +585,15 @@ public struct PizzaBuilderView: View {
         }
     }
 
-    // MARK: - 7. Observações e Instruções Formatadas
+    // MARK: - 7. Observações Individuais por Fração e Observações Gerais
 
     private var observationsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Observações para a Cozinha")
                 .font(Font.Pizzaria.h3)
                 .foregroundStyle(Color.Pizzaria.dynamicTextMain)
 
-            // Chips rápidos
+            // Chips rápidos para a fração selecionada
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     quickChipButton(title: "Sem cebola")
@@ -538,21 +603,65 @@ public struct PizzaBuilderView: View {
                 }
             }
 
-            TextField("Ex: sem azeitonas, molho extra, ponto da massa...", text: Binding(
-                get: { viewModel.slots[viewModel.selectedSlotIndex].notes },
-                set: { viewModel.updateNotes(for: viewModel.selectedSlotIndex, notes: $0) }
-            ), axis: .vertical)
-            .lineLimit(3...4)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                    .fill(Color.Pizzaria.dynamicSurfaceCard)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                    .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
-            )
-            .font(Font.Pizzaria.bodyMedium)
+            // Campos individuais por fração (1/2, 1/3, 1/4 ou Inteira)
+            ForEach(Array(viewModel.slots.enumerated()), id: \.element.id) { index, slot in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(slot.flavor?.sliceColor ?? Color.gray)
+                            .frame(width: 8, height: 8)
+
+                        Text("Fração \(slot.fractionLabel) (#\(index + 1)) — \(slot.flavor?.name ?? "Sabor não selecionado")")
+                            .font(Font.Pizzaria.caption)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                    }
+
+                    TextField(
+                        "Ex: tirar cebola desta metade, bem assada...",
+                        text: Binding(
+                            get: { viewModel.slots[index].notes },
+                            set: { viewModel.updateNotes(for: index, notes: $0) }
+                        ),
+                        axis: .vertical
+                    )
+                    .lineLimit(2...3)
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .fill(Color.Pizzaria.dynamicSurfaceCard)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .stroke(
+                                index == viewModel.selectedSlotIndex ? Color.Pizzaria.primary.opacity(0.6) : Color.Pizzaria.dynamicBorder.opacity(0.3),
+                                lineWidth: 1
+                            )
+                    )
+                    .font(Font.Pizzaria.bodyMedium)
+                    .accessibilityIdentifier("slot_observation_\(index)")
+                }
+            }
+
+            // Observação geral da pizza
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Observação Geral da Pizza (Opcional)")
+                    .font(Font.Pizzaria.caption)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                TextField("Ex: cortar em 8 fatias iguais, enviar sachês...", text: $viewModel.generalNotes, axis: .vertical)
+                    .lineLimit(2...3)
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .fill(Color.Pizzaria.dynamicSurfaceCard)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .stroke(Color.Pizzaria.dynamicBorder.opacity(0.3), lineWidth: 1)
+                    )
+                    .font(Font.Pizzaria.bodyMedium)
+            }
         }
     }
 
@@ -622,9 +731,18 @@ public struct PizzaBuilderView: View {
 
                 // Total e Botão de Adição
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Total")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+                    HStack(spacing: 4) {
+                        Text("Total")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                        if viewModel.promotionalSavings > 0 {
+                            Text(String(format: "R$ %.2f", viewModel.originalUnitPrice * Double(viewModel.quantity)))
+                                .font(.system(size: 10))
+                                .strikethrough()
+                                .foregroundStyle(Color.Pizzaria.textMutedLight)
+                        }
+                    }
 
                     Text(String(format: "R$ %.2f", viewModel.totalPrice))
                         .font(Font.Pizzaria.h2)

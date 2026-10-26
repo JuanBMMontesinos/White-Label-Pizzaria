@@ -4,6 +4,32 @@ import androidx.compose.ui.graphics.Color
 
 object ClientMockData {
 
+    val defaultFlashSaleState = ActiveDynamicPricingState(
+        hasActiveEvent = true,
+        eventType = DynamicPricingEventType.FLASH_SALE_IDLE,
+        title = "⚡ Promoção Relâmpago!",
+        description = "Desconto especial de forno aquecido nos sabores selecionados!",
+        discountPercent = 15,
+        deliverySurcharge = 0.0,
+        addedWaitMinutes = 0,
+        targetFlavors = listOf("Calabresa", "Margherita"),
+        expiresAtEpochMs = System.currentTimeMillis() + 900_000L,
+        remainingSeconds = 900
+    )
+
+    val defaultPeakModulationState = ActiveDynamicPricingState(
+        hasActiveEvent = true,
+        eventType = DynamicPricingEventType.PEAK_MODULATION,
+        title = "🔥 Alta Demanda na Cozinha",
+        description = "Alto volume de pedidos no forno a lenha. Aplicamos ajuste temporário para manter a qualidade artesanal.",
+        discountPercent = 0,
+        deliverySurcharge = 3.50,
+        addedWaitMinutes = 15,
+        targetFlavors = emptyList(),
+        expiresAtEpochMs = null,
+        remainingSeconds = 0
+    )
+
     val defaultTenant = TenantBrand(
         id = "bella-napoli",
         name = "Bella Napoli Pizzaria",
@@ -15,48 +41,98 @@ object ClientMockData {
         accentColorHex = "#F2460D",
         isOpen = true,
         statusMessage = "Aberta agora",
+        operatingStatusText = "Aberta agora",
         openingHours = "Terça a Domingo • 18:00 às 23:30",
+        phone = "5511999998888",
         address = "Rua das Laranjeiras, 320 - Jardins, São Paulo",
         deliveryFee = 6.90,
         minOrderValue = 35.00,
+        minimumOrder = 35.00,
         estimatedDeliveryTime = "30 - 45 min",
         rating = 4.9,
-        reviewsCount = 512
+        reviewsCount = 512,
+        pricingRule = PricingRuleType.HIGHEST,
+        activeDynamicPricing = defaultFlashSaleState
+    )
+
+    val tenantsBySlug: Map<String, TenantBrand> = mapOf(
+        "bella-napoli" to defaultTenant,
+        "forneria-napoletana" to TenantBrand(
+            id = "forneria-napoletana",
+            name = "Forneria Napoletana",
+            slug = "forneria-napoletana",
+            tagline = "Vera Pizza Napoletana • Fermentação Lenta 48h",
+            primaryColorHex = "#D9381E",
+            secondaryColorHex = "#1F1410",
+            accentColorHex = "#E65100",
+            isOpen = true,
+            statusMessage = "Aberta agora",
+            operatingStatusText = "Aberta agora",
+            openingHours = "Terça a Domingo • 18:00 às 23:59",
+            phone = "5511988887777",
+            address = "Av. Paulista, 1200 - Bela Vista, São Paulo",
+            deliveryFee = 7.50,
+            minOrderValue = 40.00,
+            minimumOrder = 40.00,
+            estimatedDeliveryTime = "35 - 50 min",
+            rating = 4.9,
+            reviewsCount = 684,
+            pricingRule = PricingRuleType.HIGHEST,
+            activeDynamicPricing = defaultFlashSaleState
+        ),
+        "don-corleone-pizzaria" to TenantBrand(
+            id = "don-corleone-pizzaria",
+            name = "Don Corleone Pizzaria",
+            slug = "don-corleone-pizzaria",
+            tagline = "A Clássica Pizza Italiana em Família",
+            primaryColorHex = "#B71C1C",
+            secondaryColorHex = "#1A110E",
+            accentColorHex = "#D32F2F",
+            isOpen = true,
+            statusMessage = "Aberta agora",
+            operatingStatusText = "Aberta agora",
+            openingHours = "Todos os dias • 18:00 às 00:00",
+            phone = "5511977776666",
+            address = "Rua Augusta, 1500 - Consolação, São Paulo",
+            deliveryFee = 8.90,
+            minOrderValue = 45.00,
+            minimumOrder = 45.00,
+            estimatedDeliveryTime = "40 - 55 min",
+            rating = 4.8,
+            reviewsCount = 390,
+            pricingRule = PricingRuleType.WEIGHTED_AVERAGE,
+            activeDynamicPricing = defaultPeakModulationState
+        ),
+        "pizzaria-teste-online" to TenantBrand(
+            id = "pizzaria-teste-online",
+            name = "Pizzaria Teste Online",
+            slug = "pizzaria-teste-online",
+            tagline = "Ambiente Oficial de Homologação",
+            primaryColorHex = "#FA6F29",
+            secondaryColorHex = "#23160F",
+            accentColorHex = "#F2460D",
+            isOpen = true,
+            statusMessage = "Aberta agora",
+            operatingStatusText = "Aberta agora",
+            openingHours = "Segunda a Domingo • 08:00 às 23:59",
+            phone = "5511966665555",
+            address = "Av. Brigadeiro Faria Lima, 3477 - Itaim Bibi, São Paulo",
+            deliveryFee = 5.00,
+            minOrderValue = 30.00,
+            minimumOrder = 30.00,
+            estimatedDeliveryTime = "25 - 40 min",
+            rating = 5.0,
+            reviewsCount = 120,
+            pricingRule = PricingRuleType.WEIGHTED_AVERAGE,
+            activeDynamicPricing = defaultFlashSaleState
+        )
     )
 
     val availableSizes = listOf(
-        PizzaSize(
-            id = "size-broto",
-            name = "Broto",
-            slices = 4,
-            maxFlavors = 1,
-            basePrice = 39.90,
-            description = "4 fatias • 1 sabor • Ideal para 1 pessoa"
-        ),
-        PizzaSize(
-            id = "size-media",
-            name = "Média",
-            slices = 6,
-            maxFlavors = 2,
-            basePrice = 54.90,
-            description = "6 fatias • até 2 sabores • Ideal para 2 a 3 pessoas"
-        ),
-        PizzaSize(
-            id = "size-grande",
-            name = "Grande",
-            slices = 8,
-            maxFlavors = 3,
-            basePrice = 69.90,
-            description = "8 fatias • até 3 sabores • Ideal para 3 a 4 pessoas"
-        ),
-        PizzaSize(
-            id = "size-gigante",
-            name = "Gigante",
-            slices = 12,
-            maxFlavors = 4,
-            basePrice = 89.90,
-            description = "12 fatias • até 4 sabores • Ideal para 4 a 6 pessoas"
-        )
+        PizzaSizeOption.BROTO.toPizzaSize(),
+        PizzaSizeOption.MEDIA.toPizzaSize(),
+        PizzaSizeOption.GRANDE.toPizzaSize(),
+        PizzaSizeOption.GIGANTE.toPizzaSize()
     )
 
     val availableCrusts = listOf(
@@ -65,28 +141,32 @@ object ClientMockData {
             type = "traditional",
             name = "Massa Tradicional",
             additionalPrice = 0.0,
-            description = "Borda crocante e macia assada no forno a lenha"
+            description = "Borda crocante e macia assada no forno a lenha",
+            isDefault = true
         ),
         CrustOption(
             id = "crust-catupiry",
             type = "catupiry",
             name = "Borda Catupiry Original",
             additionalPrice = 9.90,
-            description = "Recheada com o autêntico requeijão cremoso Catupiry"
+            description = "Recheada com o autêntico requeijão cremoso Catupiry",
+            isDefault = false
         ),
         CrustOption(
             id = "crust-cheddar",
             type = "cheddar",
             name = "Borda Cheddar Cremoso",
             additionalPrice = 9.90,
-            description = "Cheddar derretido encorpado e sabor marcante"
+            description = "Cheddar derretido encorpado e sabor marcante",
+            isDefault = false
         ),
         CrustOption(
             id = "crust-chocolate",
             type = "chocolate",
             name = "Borda Chocolate ao Leite",
             additionalPrice = 12.90,
-            description = "Borda doce com chocolate nobre e textura aveludada"
+            description = "Borda doce com chocolate nobre e textura aveludada",
+            isDefault = false
         )
     )
 
@@ -101,7 +181,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Molho San Marzano", "Calabresa Defumada", "Cebola Roxa", "Orégano", "Azeitonas"),
             isPopular = true,
-            sliceColor = Color(0xFFC0392B) // Vermelho calabresa
+            sliceColor = Color(0xFFC0392B),
+            minCostPrice = 32.0
         ),
         ClientPizzaFlavor(
             id = "flavor-margherita",
@@ -112,7 +193,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Molho Italiano", "Muçarela de Búfala", "Tomates", "Manjericão Fresco", "Azeite"),
             isPopular = true,
-            sliceColor = Color(0xFFE67E22) // Dourado queijo & molho
+            sliceColor = Color(0xFFE67E22),
+            minCostPrice = 32.0
         ),
         ClientPizzaFlavor(
             id = "flavor-frango-catupiry",
@@ -123,7 +205,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Peito de Frango Desfiado", "Catupiry Original", "Molho de Tomate", "Milho Doce"),
             isPopular = true,
-            sliceColor = Color(0xFFF1C40F) // Amarelo cremoso Catupiry
+            sliceColor = Color(0xFFF1C40F),
+            minCostPrice = 32.0
         ),
         ClientPizzaFlavor(
             id = "flavor-quatro-queijos",
@@ -134,7 +217,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1573821663912-569905455b1c?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Muçarela", "Provolone", "Parmesão D.O.P.", "Gorgonzola Cremoso"),
             isPopular = false,
-            sliceColor = Color(0xFFF39C12) // Âmbar rico queijos
+            sliceColor = Color(0xFFF39C12),
+            minCostPrice = 34.0
         ),
         ClientPizzaFlavor(
             id = "flavor-portuguesa",
@@ -145,7 +229,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Presunto Nobre", "Ovos Cozidos", "Cebola", "Ervilhas Frescas", "Muçarela"),
             isPopular = false,
-            sliceColor = Color(0xFFD35400) // Laranja escuro
+            sliceColor = Color(0xFFD35400),
+            minCostPrice = 32.0
         ),
 
         // ESPECIAIS
@@ -158,7 +243,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Pepperoni Curado", "Muçarela de Alta Fusão", "Molho Rústico", "Parmesão"),
             isPopular = true,
-            sliceColor = Color(0xFF962D3E) // Vinho pepperoni
+            sliceColor = Color(0xFF962D3E),
+            minCostPrice = 36.0
         ),
         ClientPizzaFlavor(
             id = "flavor-parma-rucula",
@@ -169,7 +255,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Presunto de Parma", "Rúcula Selvagem", "Grana Padano", "Redução Balsâmica"),
             isPopular = true,
-            sliceColor = Color(0xFF27AE60) // Verde rúcula fresco
+            sliceColor = Color(0xFF27AE60),
+            minCostPrice = 38.0
         ),
         ClientPizzaFlavor(
             id = "flavor-costela-bbq",
@@ -180,7 +267,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Costela 12h", "Molho Barbecue Artesanal", "Cebola Crispy", "Muçarela"),
             isPopular = false,
-            sliceColor = Color(0xFF78281F) // Marrom churrasco BBQ
+            sliceColor = Color(0xFF78281F),
+            minCostPrice = 37.0
         ),
 
         // DOCES
@@ -193,7 +281,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Brigadeiro Artesanal", "Morangos Frescos", "Granulado Belga"),
             isPopular = true,
-            sliceColor = Color(0xFF4A235A) // Cacau profundo
+            sliceColor = Color(0xFF4A235A),
+            minCostPrice = 32.0
         ),
         ClientPizzaFlavor(
             id = "flavor-romeu-julieta",
@@ -204,7 +293,8 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Goiabada Cascão", "Queijo Meia Cura Canastra", "Crocante de Castanhas"),
             isPopular = false,
-            sliceColor = Color(0xFFC2185B) // Rosa goiabada
+            sliceColor = Color(0xFFC2185B),
+            minCostPrice = 32.0
         ),
         ClientPizzaFlavor(
             id = "flavor-banana-canela",
@@ -215,22 +305,114 @@ object ClientMockData {
             imageUrl = "https://images.unsplash.com/photo-1573821663912-569905455b1c?auto=format&fit=crop&w=600&q=80",
             ingredients = listOf("Banana Caramelizada", "Doce de Leite Viçosa", "Canela Polvilhada"),
             isPopular = false,
-            sliceColor = Color(0xFFD4AC0D) // Ouro caramelo banana
+            sliceColor = Color(0xFFD4AC0D),
+            minCostPrice = 32.0
         )
     )
 
-    val menuProducts: List<PizzaProductItem> by lazy {
-        flavors.map { flavor ->
+    fun getFlavorsForTenant(tenant: TenantBrand = defaultTenant): List<ClientPizzaFlavor> {
+        return DynamicPricingEngine.applyDynamicPricingToFlavors(
+            flavors = flavors,
+            pricingState = tenant.activeDynamicPricing,
+            referenceSize = PizzaSizeOption.MEDIA
+        )
+    }
+
+    fun getMenuProductsForTenant(tenant: TenantBrand = defaultTenant): List<PizzaProductItem> {
+        val pricedFlavors = getFlavorsForTenant(tenant)
+        return pricedFlavors.map { flavor ->
+            val origPrice = DynamicPricingEngine.roundCurrency(54.90 + flavor.additionalPrice)
+            val finalPrice = if (flavor.isFlashSale && flavor.discountPercent > 0) {
+                DynamicPricingEngine.enforceFloorPrice(origPrice, flavor.discountPercent.toDouble(), flavor.minCostPrice).finalPrice
+            } else {
+                origPrice
+            }
+            val savings = DynamicPricingEngine.roundCurrency((origPrice - finalPrice).coerceAtLeast(0.0))
             PizzaProductItem(
                 id = "prod-${flavor.id}",
                 name = flavor.name,
                 category = flavor.category,
                 description = flavor.description,
-                basePrice = 54.90 + flavor.additionalPrice,
+                basePrice = finalPrice,
+                originalPrice = origPrice,
                 imageUrl = flavor.imageUrl,
                 isPopular = flavor.isPopular,
+                isFlashSale = flavor.isFlashSale,
+                discountPercent = flavor.discountPercent,
+                savingsAmount = savings,
                 associatedFlavor = flavor
             )
         }
+    }
+
+    val menuProducts: List<PizzaProductItem> by lazy {
+        getMenuProductsForTenant(defaultTenant)
+    }
+
+    val defaultCustomerProfile = CustomerProfile(
+        fullName = "Cliente VIP",
+        phone = "(11) 99876-5432",
+        email = "cliente@pizzaria.com.br",
+        cep = "01310-100",
+        street = "Avenida Paulista",
+        number = "1578",
+        complement = "Apto 42",
+        neighborhood = "Bela Vista",
+        city = "São Paulo",
+        state = "SP",
+        referencePoint = "Próximo ao MASP",
+        isGoogleAuthenticated = false
+    )
+
+    val mockOrderHistory: List<ActiveOrderSummary> by lazy {
+        val f1 = flavors[0] // Calabresa
+        val f2 = flavors[1] // Margherita
+        val sizeGrande = availableSizes[2]
+        val crustCatupiry = availableCrusts[1]
+
+        val sampleItem = ClientCartItem(
+            id = "hist-item-1",
+            tenantSlug = defaultTenant.slug,
+            title = "Pizza Grande (1/2 ${f1.name} + 1/2 ${f2.name})",
+            size = sizeGrande,
+            crust = crustCatupiry,
+            fractions = listOf(
+                FractionSlot(0, "1/2", 0.5f, f1, "Sem cebola"),
+                FractionSlot(1, "1/2", 0.5f, f2, "Bastante manjericão")
+            ),
+            quantity = 1,
+            unitPrice = 79.80,
+            originalUnitPrice = 79.80,
+            imageUrl = f1.imageUrl
+        )
+
+        listOf(
+            ActiveOrderSummary(
+                orderId = "ord-active-1045",
+                orderNumber = "#1045",
+                tenantSlug = defaultTenant.slug,
+                tenantName = defaultTenant.name,
+                status = "preparing",
+                totalAmount = 86.70,
+                deliveryMode = DeliveryMode.DELIVERY,
+                paymentMethodId = "pix",
+                customerPhone = "11998765432",
+                createdAtFormatted = "Hoje • 20:15",
+                items = listOf(sampleItem)
+            ),
+            ActiveOrderSummary(
+                orderId = "ord-hist-1012",
+                orderNumber = "#1012",
+                tenantSlug = defaultTenant.slug,
+                tenantName = defaultTenant.name,
+                status = "delivered",
+                totalAmount = 79.80,
+                deliveryMode = DeliveryMode.TAKEAWAY,
+                paymentMethodId = "credit_card",
+                customerPhone = "11998765432",
+                createdAtFormatted = "Semana passada",
+                items = listOf(sampleItem)
+            )
+        )
     }
 }

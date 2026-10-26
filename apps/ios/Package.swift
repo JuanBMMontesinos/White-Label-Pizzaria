@@ -4,7 +4,8 @@ import PackageDescription
 let package = Package(
     name: "PizzariaMobile",
     platforms: [
-        .iOS(.v17)
+        .iOS(.v17),
+        .macOS(.v14)
     ],
     products: [
         .library(
@@ -21,7 +22,10 @@ let package = Package(
             dependencies: [
                 .product(name: "Supabase", package: "supabase-swift")
             ],
-            path: "Sources/PizzariaMobile"
+            path: "Sources/PizzariaMobile",
+            exclude: [
+                "App/Info.plist"
+            ]
         ),
         .testTarget(
             name: "PizzariaMobileTests",

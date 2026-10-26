@@ -7,12 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Teste unitário de interface e regras de negócio do PizzaBuilderScreen.
- *
- * Cenário validado:
- * 1. Simulação da seleção de 2 sabores de pizza para frações 1/2.
- * 2. Verificação de que o preço calculado é baseado no maior valor (regra do maior sabor adicional).
- * 3. Habilitação do CTA e clique em "Adicionar ao Carrinho" com validação do payload gerado.
+ * Teste unitário de regras de negócio do PizzaBuilderScreen:
+ * 1. Seleção de 2 sabores para frações 1/2.
+ * 2. Cálculo de preço tanto pela regra do Maior Sabor (HIGHEST) quanto pela Média Ponderada (WEIGHTED_AVERAGE).
+ * 3. Propagação de observações individuais por fração (`fractionObservations`) e observação geral (`generalNotes`).
  */
 class PizzaBuilderScreenTest {
 
@@ -22,11 +20,10 @@ class PizzaBuilderScreenTest {
         val availableCrusts = ClientMockData.availableCrusts
         val availableFlavors = ClientMockData.flavors
 
-        // 1. Simulação do estado inicial do montador: Tamanho Grande (base R$ 69,90), Borda Tradicional (R$ 0,00)
+        // 1. Estado inicial do montador: Tamanho Grande (base R$ 69,90), Borda Tradicional (R$ 0,00)
         val selectedSize = availableSizes.first { it.name == "Grande" }
         val selectedCrust = availableCrusts.first { it.type == "traditional" }
 
-        // Inicialmente com 2 fatias vazias
         val flavorCount = 2
         val fractionLabel = "1/2"
         val fractionValue = 1f / flavorCount
@@ -43,40 +40,44 @@ class PizzaBuilderScreenTest {
             )
         }
 
-        // Estado do botão de adicionar ao carrinho
         fun isAllFlavorsSelected(): Boolean = slots.isNotEmpty() && slots.all { it.flavor != null }
 
-        fun calculatePrice(): Double {
-            val base = selectedSize.basePrice
-            val maxFlavorExtra = slots.mapNotNull { it.flavor?.additionalPrice }.maxOrNull() ?: 0.0
-            val crustExtra = selectedCrust.additionalPrice
-            return base + maxFlavorExtra + crustExtra
+        fun calculatePrice(rule: PricingRuleType = PricingRuleType.HIGHEST): Double {
+            val selectedFlavors = slots.mapNotNull { it.flavor }
+            return PizzaPricingEngine.calculateTotalUnitPrice(
+                size = selectedSize,
+                selectedFlavors = selectedFlavors,
+                crust = selectedCrust,
+                pricingRule = rule
+            )
         }
 
         // Verificação inicial: botão desabilitado
         assertFalse("Botão de checkout deve iniciar desabilitado", isAllFlavorsSelected())
         assertEquals(69.90, calculatePrice(), 0.001)
 
-        // 2. Simula seleção do 1º sabor: "Calabresa Artesanal" (adicional R$ 0,00)
+        // 2. Simula seleção do 1º sabor: "Calabresa Artesanal" (R$ 69,90) com observação na fração 1
         val flavor1 = availableFlavors.first { it.name.contains("Calabresa") }
-        slots[0] = slots[0].copy(flavor = flavor1)
+        slots[0] = slots[0].copy(flavor = flavor1, notes = "Sem cebola na metade calabresa")
 
-        // Botão ainda desabilitado pois falta a 2ª fração
         assertFalse("Com apenas 1 sabor selecionado, o checkout deve continuar desabilitado", isAllFlavorsSelected())
 
-        // 3. Simula seleção do 2º sabor: "Parma com Rúcula & Grana" (adicional R$ 8,50)
+        // 3. Simula seleção do 2º sabor: "Parma com Rúcula & Grana" (R$ 78,40) com observação na fração 2
         val flavor2 = availableFlavors.first { it.name.contains("Parma") }
-        slots[1] = slots[1].copy(flavor = flavor2)
+        slots[1] = slots[1].copy(flavor = flavor2, notes = "Rúcula enviada separada")
 
         // 4. Verificação de ativação do botão
         assertTrue("Com os 2 sabores selecionados, o botão deve estar habilitado", isAllFlavorsSelected())
 
-        // 5. Verificação da regra do MAIOR VALOR:
-        // Base Grande: R$ 69,90 + max(R$ 0,00, R$ 8,50) = R$ 78,40
-        val finalPrice = calculatePrice()
-        assertEquals(78.40, finalPrice, 0.001)
+        // 5. Verificação da regra do MAIOR VALOR (HIGHEST): max(69,90, 78,40) = R$ 78,40
+        val highestPrice = calculatePrice(PricingRuleType.HIGHEST)
+        assertEquals(78.40, highestPrice, 0.001)
 
-        // 6. Simulação do clique em "Adicionar ao Carrinho"
+        // 6. Verificação da regra da MÉDIA PONDERADA (WEIGHTED_AVERAGE): (69,90 + 78,40) / 2 = R$ 74,15
+        val weightedAveragePrice = calculatePrice(PricingRuleType.WEIGHTED_AVERAGE)
+        assertEquals(74.15, weightedAveragePrice, 0.001)
+
+        // 7. Simulação do clique em "Adicionar ao Carrinho" com observações por fração e geral
         var addedCartItem: ClientCartItem? = null
         val onAddToCart: (ClientCartItem) -> Unit = { item ->
             addedCartItem = item
@@ -86,19 +87,25 @@ class PizzaBuilderScreenTest {
             val flavorSummary = slots.joinToString(" + ") {
                 "${if (slots.size > 1) "${it.fractionLabel} " else ""}${it.flavor?.name}"
             }
+            val fractionObsMap = slots.mapIndexedNotNull { idx, slot ->
+                slot.notes.trim().takeIf { it.isNotEmpty() }?.let { idx to it }
+            }.toMap()
+
             val cartItem = ClientCartItem(
                 title = "Pizza ${selectedSize.name} ($flavorSummary)",
                 size = selectedSize,
                 crust = selectedCrust,
                 fractions = slots.toList(),
+                fractionObservations = fractionObsMap,
+                generalNotes = "Massa bem assada",
                 quantity = 1,
-                unitPrice = finalPrice,
+                unitPrice = highestPrice,
                 imageUrl = slots.firstOrNull()?.flavor?.imageUrl ?: ""
             )
             onAddToCart(cartItem)
         }
 
-        // 7. Asserções do item adicionado ao carrinho
+        // 8. Asserções do item adicionado ao carrinho
         assertNotNull("Item do carrinho deve ter sido gerado com sucesso", addedCartItem)
         val item = addedCartItem!!
         assertEquals("Grande", item.size.name)
@@ -106,7 +113,10 @@ class PizzaBuilderScreenTest {
         assertEquals(2, item.fractions.size)
         assertEquals("Calabresa Artesanal", item.fractions[0].flavor?.name)
         assertEquals("Parma com Rúcula & Grana", item.fractions[1].flavor?.name)
-        assertTrue(item.title.contains("Calabresa Artesanal"))
-        assertTrue(item.title.contains("Parma com Rúcula & Grana"))
+        assertEquals("Sem cebola na metade calabresa", item.fractionObservations[0])
+        assertEquals("Rúcula enviada separada", item.fractionObservations[1])
+        assertEquals("Massa bem assada", item.generalNotes)
+        assertTrue(item.observationsSummary.contains("Sem cebola na metade calabresa"))
+        assertTrue(item.observationsSummary.contains("Geral: Massa bem assada"))
     }
 }

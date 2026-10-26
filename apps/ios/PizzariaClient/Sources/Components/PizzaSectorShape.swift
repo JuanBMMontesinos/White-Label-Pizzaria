@@ -1,6 +1,6 @@
 //
 //  PizzaSectorShape.swift
-//  PizzariaClient
+//  PizzariaMobile
 //
 //  Componente interativo desenhado com SwiftUI Shapes (Path / Circle fatiado em arcos angulares)
 //  representando visualmente as fatias selecionadas da pizza.

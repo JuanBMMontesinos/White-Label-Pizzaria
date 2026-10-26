@@ -282,17 +282,18 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
 
 ---
 
-## 📱 9. Aplicativos Móveis Nativos & Push Notifications (Fase 4)
+## 📱 9. Aplicativos Móveis Nativos & Push Notifications (Fase 4 — Paridade Total com `web-client`)
 
-A **Fase 4** introduziu os aplicativos móveis nativos para consumidores finais, proporcionando experiência premium com 60/120 FPS e push notifications em tempo real:
+A **Fase 4** introduziu os aplicativos móveis nativos para consumidores finais com **paridade funcional 1:1 com o `apps/web-client`**, proporcionando experiência premium com 60/120 FPS e push notifications em tempo real:
 
 1. **`mobile-android` ([docs/mobile/architecture.md](docs/mobile/architecture.md)):**
-   - Construído em **Kotlin 1.9+** e **Jetpack Compose**, arquitetura Clean MVVM com Unidirectional Data Flow (StateFlow).
-   - Suporte nativo a **Firebase Cloud Messaging (FCM)** para notificações de avanço de status de pedido e marketing.
-   - Cache offline resiliente com detecção de perda de conectividade.
+   - Construído em **Kotlin 1.9+** e **Jetpack Compose**, arquitetura Clean MVVM com Unidirectional Data Flow (`StateFlow`) e `BackHandler` nativo na jornada completa (`Menu` $\rightarrow$ `PizzaBuilder` $\rightarrow$ `Cart` $\rightarrow$ `Checkout` $\rightarrow$ `OrderTracking`).
+   - **Motor de Precificação Dinâmica (`DynamicPricingEngine`)**: suporte completo a **Promoção Relâmpago (`FLASH_SALE_IDLE`)** com cronômetro regressivo ao vivo (`MM:SS`), **Modulação de Pico (`PEAK_MODULATION`)** com sobretaxa de entrega, normalização fonética de sabores e **Floor Price Guardrail** (`enforceFloorPrice`).
+   - **Montador Fracionado e Sacola Multi-Tenant**: cálculo configurável por tenant (`HIGHEST` vs `WEIGHTED_AVERAGE`), descontos proporcionais em pizzas meio-a-meio, observações individuais por fração, carrinho particionado por estabelecimento (`cartsByTenant`), trava de pedido mínimo e cupons (`PIZZA10`, `PRIMEIRACOMPRA`, `FRETEGRATIS`).
+   - **Área "Minha Conta", Checkout Antifraude & Rastreamento**: login Google OAuth 2.0 (PKCE), edição de dados/endereço isolados por pizzaria (`tenant_customers`) com busca ViaCEP, histórico de compras com **"Pedir Novamente"**, ocultação automática de pagamento presencial no modo **Retirar na Loja (`TAKEAWAY`)**, submenu de Maquininha vs Troco em Dinheiro, ícone vetorial `CardBrandIcon` (36×24dp), geração Pix EMV `CRC16-CCITT`, barra de recuperação de pedido ativo, suporte a **Firebase Cloud Messaging (FCM)** e canal de WhatsApp dinâmico.
 2. **`mobile-ios` ([docs/mobile/architecture.md](docs/mobile/architecture.md)):**
-   - Construído em **Swift 5.9+** e **SwiftUI** (iOS 17+), arquitetura Clean Architecture com Swift Concurrency (`async/await`).
-   - Integração direta com **Apple Push Notification service (APNs)** para push instantâneo de entrega.
+   - Construído em **Swift 5.9+** e **SwiftUI** (iOS 17+), arquitetura Clean Architecture com macro `@Observable` e Swift Concurrency (`async/await`).
+   - Espelha integralmente todas as regras de negócio do `web-client` e Android: `DynamicPricingEngine` (`enforceFloorPrice`), `PizzaPricingEngine` (`highest` e `weightedAverage`), observações por fração, `cartsByTenant` persistente, `CustomerAccountSheet` ("Minha Conta" com Google OAuth, endereço por tenant e "Pedir Novamente"), matriz antifraude Delivery vs Pickup, `CardBrandIconView` (36×24pt), Apple Pay (`PassKit`) + Pix EMV `CRC16-CCITT` e integração direta com **Apple Push Notification service (APNs)**.
 3. **Provisionamento & White-Label:**
    - Guia de chaves e certificados APNs/FCM: [`docs/mobile/push-notifications-setup.md`](docs/mobile/push-notifications-setup.md).
    - Checklist de submissão para App Store e Google Play: [`docs/mobile/store-submission-checklist.md`](docs/mobile/store-submission-checklist.md).

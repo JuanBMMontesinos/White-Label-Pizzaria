@@ -2,7 +2,13 @@
 //  CheckoutView.swift
 //  PizzariaMobile
 //
-//  Tela de Checkout Nativo com Pix Dinâmico, Cartão de Crédito e Apple Pay
+//  Tela de Checkout Nativo com:
+//  - Seletor Entrega (Delivery) vs Retirar na Loja (.pickup) com trava antifraude de pagamento presencial
+//  - Identificação do Cliente e Endereço completo com consulta ViaCEP real e cálculo dinâmico de frete
+//  - Pix Dinâmico (BR Code EMV CRC16-CCITT e cronômetro de 15 min)
+//  - Cartão de Crédito com CardBrandIconView vetorial (36×24pt, padding esquerdo fixo 56pt), Luhn e parcelamento 1x..3x
+//  - Apple Pay nativo via PassKit
+//  - Pagamento na Entrega (Maquininha Débito/Crédito/VR ou Dinheiro em Espécie com cálculo de troco)
 //
 
 import SwiftUI
@@ -15,26 +21,50 @@ public struct CheckoutView: View {
     public let cartItems: [ClientCartItem]
     public let totalAmount: Double
     public let deliveryFee: Double
+    public let discountAmount: Double
     public let tenant: TenantBrand
     public let orderId: String
     public let orderNumber: String
     public var onPaymentCompleted: (String, String) -> Void
 
-    @State private var selectedMethod: PaymentMethodType = .pix
+    @State private var deliveryMode: DeliveryMode
+    @State private var selectedMethod: PaymentMethodType
+    @State private var pickupWarningMessage: String? = nil
     @State private var isProcessing: Bool = false
     @State private var errorMessage: String? = nil
+    @State private var idempotencyKey: String = UUID().uuidString
+
+    // --- DADOS DE IDENTIFICAÇÃO E ENDEREÇO (VIACEP) ---
+    @State private var customerName: String = ""
+    @State private var customerPhone: String = ""
+    @State private var customerEmail: String = ""
+    @State private var customerCep: String = ""
+    @State private var customerStreet: String = ""
+    @State private var customerNumber: String = ""
+    @State private var customerComplement: String = ""
+    @State private var customerNeighborhood: String = ""
+    @State private var customerCity: String = ""
+    @State private var customerState: String = ""
+    @State private var isFetchingCep: Bool = false
+    @State private var calculatedFreight: DeliveryFreightResult? = nil
 
     // --- ESTADO DO FLUXO PIX DINÂMICO ---
     @State private var pixCode: String = ""
     @State private var pixCopied: Bool = false
     @State private var secondsRemaining: Int = 900 // 15 minutos
-    @State private var timerActive: Bool = true
 
     // --- ESTADO DO CARTÃO DE CRÉDITO ---
     @State private var cardNumber: String = ""
     @State private var cardExpiry: String = ""
     @State private var cardCvv: String = ""
     @State private var cardHolderName: String = ""
+    @State private var selectedInstallments: Int = 1
+
+    // --- ESTADO DO PAGAMENTO NA ENTREGA ---
+    @State private var onDeliverySubMethod: OnDeliverySubMethod = .cardMachine
+    @State private var cardMachineType: CardMachineType = .credit
+    @State private var needsChange: Bool = false
+    @State private var changeForInput: String = ""
 
     public enum CardField: Hashable {
         case number
@@ -44,28 +74,53 @@ public struct CheckoutView: View {
     }
 
     @FocusState private var focusedField: CardField?
-
     @Environment(\.dismiss) private var dismiss
 
     public init(
         cartItems: [ClientCartItem],
         totalAmount: Double,
         deliveryFee: Double = 7.50,
+        discountAmount: Double = 0.0,
         tenant: TenantBrand = ClientMockData.defaultTenant,
         orderId: String = UUID().uuidString,
         orderNumber: String = "#\(Int.random(in: 1000...9999))",
-        onPaymentCompleted: @escaping (String, String) -> Void = { _, _ -> }
+        initialDeliveryMode: DeliveryMode = .delivery,
+        initialPaymentMethod: PaymentMethodType = .pix,
+        onPaymentCompleted: @escaping (String, String) -> Void = { _, _ in }
     ) {
         self.cartItems = cartItems
         self.totalAmount = totalAmount
         self.deliveryFee = deliveryFee
+        self.discountAmount = discountAmount
         self.tenant = tenant
         self.orderId = orderId
         self.orderNumber = orderNumber
         self.onPaymentCompleted = onPaymentCompleted
 
+        let resolvedMethod: PaymentMethodType
+        if initialDeliveryMode == .pickup && initialPaymentMethod == .cashOnDelivery {
+            resolvedMethod = .pix
+        } else {
+            resolvedMethod = initialPaymentMethod
+        }
+
+        _deliveryMode = State(initialValue: initialDeliveryMode)
+        _selectedMethod = State(initialValue: resolvedMethod)
+
+        let savedProfile = PizzariaRepository.shared.loadCustomerProfile(for: tenant.slug)
+        _customerName = State(initialValue: savedProfile.name)
+        _customerPhone = State(initialValue: savedProfile.phone)
+        _customerEmail = State(initialValue: savedProfile.email)
+        _customerCep = State(initialValue: savedProfile.cep)
+        _customerStreet = State(initialValue: savedProfile.street)
+        _customerNumber = State(initialValue: savedProfile.number)
+        _customerComplement = State(initialValue: savedProfile.complement)
+        _customerNeighborhood = State(initialValue: savedProfile.neighborhood)
+        _customerCity = State(initialValue: savedProfile.city)
+        _customerState = State(initialValue: savedProfile.state)
+
         _pixCode = State(initialValue: PaymentValidationUtils.generatePixBrCode(
-            pixKey = "contato@pizzariabellanapoli.com.br",
+            pixKey: "contato@pizzariabellanapoli.com.br",
             amount: totalAmount > 0 ? totalAmount : 89.90,
             merchantName: tenant.name,
             merchantCity: "Sao Paulo",
@@ -73,7 +128,33 @@ public struct CheckoutView: View {
         ))
     }
 
-    // Cálculos Reativos
+    // MARK: - Cálculos Financeiros e Validações Reativas
+
+    private var subtotalAmount: Double {
+        let sum = cartItems.reduce(0.0) { $0 + $1.subtotal }
+        return sum > 0 ? DynamicPricingEngine.roundCurrency(sum) : max(0.0, totalAmount - deliveryFee + discountAmount)
+    }
+
+    private var effectiveDeliveryFee: Double {
+        if deliveryMode == .pickup {
+            return 0.0
+        }
+        if let freight = calculatedFreight {
+            return freight.fee
+        }
+        return deliveryFee
+    }
+
+    private var effectiveTotalAmount: Double {
+        max(0.0, DynamicPricingEngine.roundCurrency(subtotalAmount - discountAmount + effectiveDeliveryFee))
+    }
+
+    private var allowedPaymentMethods: [PaymentMethodType] {
+        PaymentMethodType.allCases.filter {
+            PaymentValidationUtils.isPaymentMethodAllowed($0, for: deliveryMode)
+        }
+    }
+
     private var detectedBrand: CardBrand {
         PaymentValidationUtils.detectCardBrand(cardNumber)
     }
@@ -87,7 +168,7 @@ public struct CheckoutView: View {
     }
 
     private var isCvvValid: Bool {
-        cardCvv.count >= 3 && cardCvv.count <= 4
+        PaymentValidationUtils.isValidCvv(cardCvv, brand: detectedBrand)
     }
 
     private var isHolderValid: Bool {
@@ -96,6 +177,49 @@ public struct CheckoutView: View {
 
     private var isCreditCardValid: Bool {
         isCardNumberValid && isExpiryValid && isCvvValid && isHolderValid
+    }
+
+    private var parsedChangeForAmount: Double {
+        let normalized = changeForInput
+            .replacingOccurrences(of: "R$", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(normalized) ?? 0.0
+    }
+
+    private var isCashChangeValid: Bool {
+        guard selectedMethod == .cashOnDelivery && onDeliverySubMethod == .cash && needsChange else {
+            return true
+        }
+        return parsedChangeForAmount >= effectiveTotalAmount
+    }
+
+    private var changeToReturnAmount: Double {
+        max(0.0, DynamicPricingEngine.roundCurrency(parsedChangeForAmount - effectiveTotalAmount))
+    }
+
+    private var isCustomerFormValid: Bool {
+        let hasName = customerName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
+        let cleanPhone = customerPhone.filter { $0.isNumber }
+        let hasPhone = cleanPhone.count >= 10
+        if deliveryMode == .pickup {
+            return hasName && hasPhone
+        }
+        let hasStreet = customerStreet.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3
+        let hasNumber = !customerNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasName && hasPhone && hasStreet && hasNumber
+    }
+
+    private var canSubmitOrder: Bool {
+        guard !isProcessing && isCustomerFormValid else { return false }
+        switch selectedMethod {
+        case .pix, .applePay:
+            return true
+        case .creditCard:
+            return isCreditCardValid
+        case .cashOnDelivery:
+            return deliveryMode == .delivery && isCashChangeValid
+        }
     }
 
     private var formattedCountdown: String {
@@ -111,14 +235,32 @@ public struct CheckoutView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: 20) {
-                        // Card Resumo Financeiro
+                    VStack(spacing: 18) {
+                        // 1. Card Resumo Financeiro
                         orderSummaryCard
 
-                        // Seletor de Método de Pagamento
+                        // 2. Seletor de Modo de Entrega (Entrega vs Retirar na Loja)
+                        deliveryModeSection
+
+                        // Aviso Antifraude quando Retirar na Loja
+                        if let warning = pickupWarningMessage {
+                            pickupWarningBanner(message: warning)
+                        }
+
+                        // 3. Dados de Identificação do Cliente
+                        customerIdentificationSection
+
+                        // 4. Endereço de Entrega com ViaCEP (ou Endereço de Retirada)
+                        if deliveryMode == .delivery {
+                            deliveryAddressViaCepSection
+                        } else {
+                            pickupStoreInfoSection
+                        }
+
+                        // 5. Seletor de Método de Pagamento
                         paymentMethodSelector
 
-                        // Conteúdo Específico do Método
+                        // 6. Conteúdo Específico do Método
                         switch selectedMethod {
                         case .pix:
                             pixSection
@@ -126,6 +268,8 @@ public struct CheckoutView: View {
                             creditCardSection
                         case .applePay:
                             applePaySection
+                        case .cashOnDelivery:
+                            cashOnDeliverySection
                         }
 
                         if let error = errorMessage {
@@ -135,7 +279,8 @@ public struct CheckoutView: View {
                                 .padding(.horizontal, 16)
                         }
 
-                        Spacer(modifier: Modifier.height(20))
+                        Spacer()
+                            .frame(height: 110)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -147,7 +292,7 @@ public struct CheckoutView: View {
                     bottomActionBar
                 }
             }
-            .navigationTitle("Checkout Nativo")
+            .navigationTitle("Checkout Seguro")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -160,20 +305,22 @@ public struct CheckoutView: View {
             }
             .onAppear {
                 startTimer()
+                refreshPixCode()
             }
         }
     }
 
-    // MARK: - Resumo do Pedido
+    // MARK: - 1. Resumo do Pedido
+
     private var orderSummaryCard: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Total do Pedido")
+                    Text("Total a Pagar")
                         .font(Font.Pizzaria.caption)
                         .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
 
-                    Text(String(format: "R$ %.2f", totalAmount))
+                    Text(String(format: "R$ %.2f", effectiveTotalAmount))
                         .font(Font.Pizzaria.h1)
                         .foregroundStyle(Color.Pizzaria.primary)
                 }
@@ -190,8 +337,24 @@ public struct CheckoutView: View {
                         .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
                 }
             }
+
+            Divider()
+
+            HStack {
+                Text(deliveryMode == .pickup ? "Modalidade: Retirada na Loja (Sem Frete)" : String(format: "Modalidade: Entrega (Frete: R$ %.2f)", effectiveDeliveryFee))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                Spacer()
+
+                if let freight = calculatedFreight, deliveryMode == .delivery {
+                    Text("~\(freight.estimatedMinutes) min (\(freight.zoneName))")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.Pizzaria.primary)
+                }
+            }
         }
-        .padding(18)
+        .padding(16)
         .background(
             RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
                 .fill(Color.Pizzaria.dynamicSurfaceCard)
@@ -202,17 +365,353 @@ public struct CheckoutView: View {
         )
     }
 
-    // MARK: - Seletor de Método de Pagamento
+    // MARK: - 2. Seletor Entrega vs Retirar na Loja
+
+    private var deliveryModeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Como deseja receber?")
+                .font(Font.Pizzaria.h3)
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+            HStack(spacing: 10) {
+                ForEach(DeliveryMode.allCases) { mode in
+                    let isSelected = deliveryMode == mode
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                            selectDeliveryMode(mode)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: mode.iconName)
+                                .font(.system(size: 14, weight: .bold))
+                            Text(mode.shortTitle)
+                                .font(Font.Pizzaria.bodyBold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextMain)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                                .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicSurfaceCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
+                                .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+    }
+
+    private func selectDeliveryMode(_ mode: DeliveryMode) {
+        deliveryMode = mode
+        HapticFeedback.selection()
+        if mode == .pickup && selectedMethod == .cashOnDelivery {
+            selectedMethod = .pix
+            pickupWarningMessage = "Por segurança operacional, pagamentos na entrega são desabilitados para Retirada na Loja. Alteramos automaticamente para Pix."
+        } else if mode == .delivery {
+            pickupWarningMessage = nil
+        }
+        refreshPixCode()
+    }
+
+    private func pickupWarningBanner(message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "shield.lefthalf.filled")
+                .foregroundStyle(Color.Pizzaria.warning)
+            Text(message)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+            Spacer()
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                .fill(Color.Pizzaria.warning.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                .stroke(Color.Pizzaria.warning.opacity(0.45), lineWidth: 1)
+        )
+    }
+
+    // MARK: - 3. Identificação do Cliente
+
+    private var customerIdentificationSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Seus Dados de Contato")
+                .font(Font.Pizzaria.h3)
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+            VStack(spacing: 10) {
+                checkoutTextField(
+                    label: "Nome Completo *",
+                    placeholder: "Seu nome",
+                    text: $customerName,
+                    icon: "person.fill"
+                )
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("WhatsApp / Telefone *")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                        HStack(spacing: 8) {
+                            Image(systemName: "phone.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.Pizzaria.primary)
+
+                            TextField("(11) 99999-9999", text: $customerPhone)
+                                .keyboardType(.numberPad)
+                                .font(Font.Pizzaria.bodyMedium)
+                                .onChange(of: customerPhone) { _, newValue in
+                                    customerPhone = PaymentValidationUtils.formatPhone(newValue)
+                                }
+                        }
+                        .padding(11)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .fill(Color.Pizzaria.dynamicBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                        )
+                    }
+
+                    checkoutTextField(
+                        label: "E-mail (Recibo)",
+                        placeholder: "voce@email.com",
+                        text: $customerEmail,
+                        icon: "envelope.fill",
+                        keyboardType: .emailAddress
+                    )
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+        )
+    }
+
+    // MARK: - 4. Endereço de Entrega com Consulta ViaCEP
+
+    private var deliveryAddressViaCepSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Endereço de Entrega")
+                    .font(Font.Pizzaria.h3)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                Spacer()
+
+                if isFetchingCep {
+                    HStack(spacing: 4) {
+                        ProgressView()
+                            .scaleEffect(0.75)
+                        Text("Consultando ViaCEP...")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.Pizzaria.primary)
+                    }
+                }
+            }
+
+            // CEP + Botão Buscar CEP
+            HStack(alignment: .bottom, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CEP *")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "location.magnifyingglass")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.Pizzaria.primary)
+
+                        TextField("00000-000", text: $customerCep)
+                            .keyboardType(.numberPad)
+                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                            .onChange(of: customerCep) { _, newValue in
+                                let formatted = PaymentValidationUtils.formatCep(newValue)
+                                customerCep = formatted
+                                let digits = formatted.filter { $0.isNumber }
+                                if digits.count == 8 {
+                                    lookupCepAndCalculateFreight(cep: digits)
+                                }
+                            }
+                    }
+                    .padding(11)
+                    .background(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .fill(Color.Pizzaria.dynamicBackground)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                            .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                    )
+                }
+
+                Button {
+                    lookupCepAndCalculateFreight(cep: customerCep)
+                } label: {
+                    Text("Buscar CEP")
+                        .font(Font.Pizzaria.caption)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .fill(Color.Pizzaria.primary)
+                        )
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            checkoutTextField(
+                label: "Rua / Logradouro *",
+                placeholder: "Ex: Rua das Laranjeiras",
+                text: $customerStreet,
+                icon: "road.lanes"
+            )
+
+            HStack(spacing: 10) {
+                checkoutTextField(
+                    label: "Número *",
+                    placeholder: "123",
+                    text: $customerNumber,
+                    icon: "number"
+                )
+
+                checkoutTextField(
+                    label: "Complemento",
+                    placeholder: "Apto / Bloco",
+                    text: $customerComplement,
+                    icon: "building.2"
+                )
+            }
+
+            HStack(spacing: 10) {
+                checkoutTextField(
+                    label: "Bairro",
+                    placeholder: "Jardins",
+                    text: $customerNeighborhood,
+                    icon: "map"
+                )
+
+                checkoutTextField(
+                    label: "Cidade / UF",
+                    placeholder: "São Paulo",
+                    text: $customerCity,
+                    icon: "building.columns"
+                )
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+        )
+    }
+
+    private var pickupStoreInfoSection: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "storefront.fill")
+                .font(.system(size: 24))
+                .foregroundStyle(Color.Pizzaria.success)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Retirada Presencial no Balcão")
+                    .font(Font.Pizzaria.bodyBold)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                Text(tenant.name)
+                    .font(Font.Pizzaria.caption)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color.Pizzaria.primary)
+
+                Text(tenant.address)
+                    .font(Font.Pizzaria.caption)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+            }
+
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.success.opacity(0.4), lineWidth: 1)
+        )
+    }
+
+    private func checkoutTextField(
+        label: String,
+        placeholder: String,
+        text: Binding<String>,
+        icon: String,
+        keyboardType: UIKeyboardType = .default
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.Pizzaria.primary)
+
+                TextField(placeholder, text: text)
+                    .keyboardType(keyboardType)
+                    .font(Font.Pizzaria.bodyMedium)
+            }
+            .padding(11)
+            .background(
+                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                    .fill(Color.Pizzaria.dynamicBackground)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                    .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+            )
+        }
+    }
+
+    // MARK: - 5. Seletor de Método de Pagamento
+
     private var paymentMethodSelector: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Forma de Pagamento")
                 .font(Font.Pizzaria.h3)
                 .foregroundStyle(Color.Pizzaria.dynamicTextMain)
 
-            HStack(spacing: 10) {
-                methodOptionTab(method: .pix, title: "Pix", icon: "bolt.shield.fill")
-                methodOptionTab(method: .creditCard, title: "Cartão", icon: "creditcard.fill")
-                methodOptionTab(method: .applePay, title: "Apple Pay", icon: "apple.logo")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(allowedPaymentMethods) { method in
+                        methodOptionTab(
+                            method: method,
+                            title: method == .cashOnDelivery ? "Na Entrega" : method == .creditCard ? "Cartão" : method == .pix ? "Pix" : "Apple Pay",
+                            icon: method.iconName
+                        )
+                    }
+                }
             }
         }
     }
@@ -228,15 +727,17 @@ public struct CheckoutView: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextSecondary)
 
                 Text(title)
-                    .font(Font.Pizzaria.bodyBold)
+                    .font(Font.Pizzaria.caption)
+                    .fontWeight(.bold)
                     .foregroundStyle(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextMain)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
+            .frame(minWidth: 84)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
                     .fill(isSelected ? Color.Pizzaria.primary.opacity(0.12) : Color.Pizzaria.dynamicSurfaceCard)
@@ -246,12 +747,13 @@ public struct CheckoutView: View {
                     .stroke(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder, lineWidth: isSelected ? 2 : 1)
             )
         }
+        .buttonStyle(PlainButtonStyle())
     }
 
-    // MARK: - Seção Pix Dinâmico
+    // MARK: - 6A. Seção Pix Dinâmico
+
     private var pixSection: some View {
         VStack(spacing: 16) {
-            // Cronômetro Regressivo de 15 Minutos em Destaque
             HStack(spacing: 8) {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.system(size: 16, weight: .bold))
@@ -276,7 +778,6 @@ public struct CheckoutView: View {
                     .stroke(Color.Pizzaria.primary.opacity(0.4), lineWidth: 1)
             )
 
-            // Moldura do QR Code
             ZStack {
                 RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
                     .fill(Color.white)
@@ -289,12 +790,11 @@ public struct CheckoutView: View {
             }
             .padding(.vertical, 6)
 
-            Text("Abra o app do seu banco ou copie o código abaixo")
+            Text("Abra o app do seu banco ou copie o código Pix Copia e Cola abaixo")
                 .font(Font.Pizzaria.caption)
                 .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
                 .multilineTextAlignment(.center)
 
-            // Caixa do Código Pix
             HStack {
                 Text(pixCode)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -314,7 +814,6 @@ public struct CheckoutView: View {
                     .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
             )
 
-            // Botão Destacado "Copiar Código Pix"
             Button {
                 UIPasteboard.general.string = pixCode
                 withAnimation {
@@ -338,7 +837,6 @@ public struct CheckoutView: View {
                 )
             }
 
-            // Botão "Abrir App do meu Banco" (visível após copiar ou sempre acessível)
             if pixCopied {
                 Button {
                     openBankingApp()
@@ -376,10 +874,10 @@ public struct CheckoutView: View {
         )
     }
 
-    // MARK: - Seção Cartão de Crédito Nativo
+    // MARK: - 6B. Seção Cartão de Crédito com CardBrandIconView (36×24pt e pl-[56pt])
+
     private var creditCardSection: some View {
         VStack(spacing: 16) {
-            // Bandeira Detectada
             HStack {
                 Text("Dados do Cartão")
                     .font(Font.Pizzaria.h3)
@@ -388,51 +886,50 @@ public struct CheckoutView: View {
                 Spacer()
 
                 HStack(spacing: 6) {
-                    Image(systemName: detectedBrand.iconName)
-                        .font(.system(size: 14))
+                    CardBrandIconView(brand: detectedBrand)
 
                     Text(detectedBrand.brandName)
                         .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(detectedBrand.brandColor)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule().fill(detectedBrand.brandColor.opacity(0.18))
-                )
-                .foregroundStyle(detectedBrand.brandColor)
             }
 
-            // Campo: Número do Cartão
+            // Campo: Número do Cartão com CardBrandIconView (36x24pt) e espaçamento interno esquerdo fixo de 56pt
             VStack(alignment: .leading, spacing: 6) {
                 Text("Número do Cartão")
                     .font(Font.Pizzaria.caption)
                     .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
 
-                HStack {
-                    Image(systemName: "creditcard")
-                        .foregroundStyle(isCardNumberValid ? Color.Pizzaria.success : Color.Pizzaria.primary)
+                ZStack(alignment: .leading) {
+                    // Ícone vetorial compacto padronizado 36×24pt posicionado à esquerda
+                    CardBrandIconView(brand: detectedBrand)
+                        .padding(.leading, 12)
 
-                    TextField("0000 0000 0000 0000", text: $cardNumber)
-                        .keyboardType(.numberPad)
-                        .focused($focusedField, equals: .number)
-                        .font(.system(size: 16, weight: .medium, design: .monospaced))
-                        .onChange(of: cardNumber) { _, newValue in
-                            let formatted = PaymentValidationUtils.formatCardNumber(newValue)
-                            cardNumber = formatted
-                            let digits = formatted.filter { $0.isNumber }
-                            // Auto-focus para validade quando completar 16 dígitos
-                            if digits.count == 16 {
-                                focusedField = .expiry
-                                HapticFeedback.selection()
+                    HStack {
+                        TextField("0000 0000 0000 0000", text: $cardNumber)
+                            .keyboardType(.numberPad)
+                            .focused($focusedField, equals: .number)
+                            .font(.system(size: 16, weight: .medium, design: .monospaced))
+                            .padding(.leading, 56) // Espaçamento interno fixo pl-[56px] para evitar layout shift
+                            .onChange(of: cardNumber) { _, newValue in
+                                let formatted = PaymentValidationUtils.formatCardNumber(newValue)
+                                cardNumber = formatted
+                                let digits = formatted.filter { $0.isNumber }
+                                let targetDigits = detectedBrand == .amex ? 15 : 16
+                                if digits.count == targetDigits {
+                                    focusedField = .expiry
+                                    HapticFeedback.selection()
+                                }
                             }
-                        }
 
-                    if cardNumber.filter({ $0.isNumber }).count >= 13 {
-                        Image(systemName: isCardNumberValid ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(isCardNumberValid ? Color.Pizzaria.success : Color.Pizzaria.danger)
+                        if cardNumber.filter({ $0.isNumber }).count >= 13 {
+                            Image(systemName: isCardNumberValid ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .foregroundStyle(isCardNumberValid ? Color.Pizzaria.success : Color.Pizzaria.danger)
+                                .padding(.trailing, 12)
+                        }
                     }
+                    .padding(.vertical, 14)
                 }
-                .padding(14)
                 .background(
                     RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
                         .fill(Color.Pizzaria.dynamicBackground)
@@ -441,16 +938,15 @@ public struct CheckoutView: View {
                     RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
                         .stroke(
                             isCardNumberValid ? Color.Pizzaria.success :
-                            cardNumber.filter({ $0.isNumber }).count == 16 ? Color.Pizzaria.danger :
+                            cardNumber.filter({ $0.isNumber }).count >= 15 ? Color.Pizzaria.danger :
                             Color.Pizzaria.dynamicBorder,
                             lineWidth: 1
                         )
                 )
             }
 
-            // Linha: Validade e CVV com Auto-Focus
+            // Linha: Validade e CVV
             HStack(spacing: 12) {
-                // Validade (MM/YY)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Validade (MM/AA)")
                         .font(Font.Pizzaria.caption)
@@ -463,7 +959,6 @@ public struct CheckoutView: View {
                         .onChange(of: cardExpiry) { _, newValue in
                             let formatted = PaymentValidationUtils.formatExpiryDate(newValue)
                             cardExpiry = formatted
-                            // Auto-focus para CVV quando completar 4 dígitos (MM/YY)
                             if formatted.filter({ $0.isNumber }).count == 4 {
                                 focusedField = .cvv
                                 HapticFeedback.selection()
@@ -480,21 +975,20 @@ public struct CheckoutView: View {
                         )
                 }
 
-                // CVV
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("CVV")
+                    Text(detectedBrand == .amex ? "CVV (4 dígitos)" : "CVV (3 dígitos)")
                         .font(Font.Pizzaria.caption)
                         .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
 
-                    SecureField("123", text: $cardCvv)
+                    SecureField(detectedBrand == .amex ? "1234" : "123", text: $cardCvv)
                         .keyboardType(.numberPad)
                         .focused($focusedField, equals: .cvv)
                         .font(.system(size: 16, weight: .medium, design: .monospaced))
                         .onChange(of: cardCvv) { _, newValue in
-                            let clean = String(newValue.filter { $0.isNumber }.prefix(4))
+                            let maxCvv = detectedBrand.expectedCvvLength
+                            let clean = String(newValue.filter { $0.isNumber }.prefix(maxCvv))
                             cardCvv = clean
-                            // Auto-focus para Nome do Titular quando atingir 3 ou 4 dígitos
-                            if clean.count >= 3 {
+                            if clean.count == maxCvv {
                                 focusedField = .holder
                                 HapticFeedback.selection()
                             }
@@ -537,6 +1031,43 @@ public struct CheckoutView: View {
                 )
             }
 
+            // Parcelamento 1x a 3x sem juros
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Parcelamento Sem Juros")
+                    .font(Font.Pizzaria.caption)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                HStack(spacing: 8) {
+                    ForEach(1...3, id: \.self) { count in
+                        let isSelected = selectedInstallments == count
+                        let installmentValue = effectiveTotalAmount / Double(count)
+                        Button {
+                            selectedInstallments = count
+                            HapticFeedback.selection()
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text("\(count)x sem juros")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(String(format: "R$ %.2f", installmentValue))
+                                    .font(.system(size: 10))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextMain)
+                            .background(
+                                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                    .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBackground)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                    .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+            }
+
             HStack(spacing: 8) {
                 Image(systemName: "lock.shield.fill")
                     .foregroundStyle(Color.Pizzaria.success)
@@ -557,7 +1088,8 @@ public struct CheckoutView: View {
         )
     }
 
-    // MARK: - Seção Apple Pay
+    // MARK: - 6C. Seção Apple Pay
+
     private var applePaySection: some View {
         VStack(spacing: 16) {
             Image(systemName: "apple.logo")
@@ -590,7 +1122,133 @@ public struct CheckoutView: View {
         )
     }
 
+    // MARK: - 6D. Seção Pagamento na Entrega (Maquininha ou Dinheiro com Troco)
+
+    private var cashOnDeliverySection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Pagamento Presencial ao Entregador")
+                .font(Font.Pizzaria.h3)
+                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+            // Sub-seletor: Maquininha vs Dinheiro em Espécie
+            HStack(spacing: 10) {
+                ForEach(OnDeliverySubMethod.allCases) { subMethod in
+                    let isSelected = onDeliverySubMethod == subMethod
+                    Button {
+                        withAnimation(.spring()) {
+                            onDeliverySubMethod = subMethod
+                            HapticFeedback.selection()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: subMethod.iconName)
+                                .font(.system(size: 14, weight: .bold))
+                            Text(subMethod.displayName)
+                                .font(Font.Pizzaria.caption)
+                                .fontWeight(.bold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundStyle(isSelected ? Color.white : Color.Pizzaria.dynamicTextMain)
+                        .background(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .fill(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                .stroke(isSelected ? Color.clear : Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+
+            if onDeliverySubMethod == .cardMachine {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Qual modalidade da maquininha o entregador deve levar?")
+                        .font(Font.Pizzaria.caption)
+                        .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                    HStack(spacing: 8) {
+                        ForEach(CardMachineType.allCases) { machineType in
+                            let isSelected = cardMachineType == machineType
+                            Button {
+                                cardMachineType = machineType
+                                HapticFeedback.selection()
+                            } label: {
+                                Text(machineType.displayName)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .foregroundStyle(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicTextMain)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                            .fill(isSelected ? Color.Pizzaria.primarySubtle : Color.Pizzaria.dynamicBackground)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                            .stroke(isSelected ? Color.Pizzaria.primary : Color.Pizzaria.dynamicBorder, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(isOn: $needsChange) {
+                        Text("Precisa de troco?")
+                            .font(Font.Pizzaria.bodyBold)
+                            .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                    }
+                    .tint(Color.Pizzaria.primary)
+
+                    if needsChange {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Troco para quanto? (R$)")
+                                .font(Font.Pizzaria.caption)
+                                .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+
+                            TextField(String(format: "Ex: %.2f", ceil(effectiveTotalAmount / 10.0) * 10.0 + 10.0), text: $changeForInput)
+                                .keyboardType(.decimalPad)
+                                .font(.system(size: 16, weight: .bold, design: .monospaced))
+                                .padding(12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                        .fill(Color.Pizzaria.dynamicBackground)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
+                                        .stroke(isCashChangeValid ? Color.Pizzaria.success : Color.Pizzaria.danger, lineWidth: 1)
+                                )
+
+                            if !isCashChangeValid {
+                                Text(String(format: "O valor para troco deve ser maior ou igual ao total do pedido (R$ %.2f).", effectiveTotalAmount))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.Pizzaria.danger)
+                            } else if parsedChangeForAmount > effectiveTotalAmount {
+                                Text(String(format: "Troco a devolver pelo entregador: R$ %.2f", changeToReturnAmount))
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(Color.Pizzaria.success)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .fill(Color.Pizzaria.dynamicSurfaceCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PizzaCornerRadius.xl)
+                .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
+        )
+    }
+
     // MARK: - Barra de Ação Inferior
+
     private var bottomActionBar: some View {
         VStack(spacing: 8) {
             if selectedMethod != .applePay {
@@ -601,13 +1259,19 @@ public struct CheckoutView: View {
                         if isProcessing {
                             ProgressView()
                                 .tint(Color.white)
-                            Text("Processando pagamento...")
+                            Text("Confirmando pedido...")
                                 .font(Font.Pizzaria.bodyBold)
                         } else {
-                            Image(systemName: selectedMethod == .pix ? "qrcode" : "creditcard")
-                            Text(selectedMethod == .pix ? "Confirmar Pagamento Pix" : "Pagar com Cartão")
-                                .font(Font.Pizzaria.bodyBold)
-                            Text(String(format: "• R$ %.2f", totalAmount))
+                            Image(systemName: selectedMethod.iconName)
+                            Text(
+                                selectedMethod == .pix
+                                    ? "Confirmar Pagamento Pix"
+                                    : selectedMethod == .cashOnDelivery
+                                        ? "Confirmar Pedido na Entrega"
+                                        : "Pagar em \(selectedInstallments)x no Cartão"
+                            )
+                            .font(Font.Pizzaria.bodyBold)
+                            Text(String(format: "• R$ %.2f", effectiveTotalAmount))
                                 .font(Font.Pizzaria.bodyBold)
                         }
                     }
@@ -616,14 +1280,10 @@ public struct CheckoutView: View {
                     .padding(.vertical, 16)
                     .background(
                         RoundedRectangle(cornerRadius: PizzaCornerRadius.lg)
-                            .fill(
-                                isProcessing ? Color.Pizzaria.textMutedLight :
-                                selectedMethod == .creditCard && !isCreditCardValid ? Color.Pizzaria.textMutedLight :
-                                Color.Pizzaria.primary
-                            )
+                            .fill(canSubmitOrder ? Color.Pizzaria.primary : Color.Pizzaria.textMutedLight)
                     )
                 }
-                .disabled(isProcessing || (selectedMethod == .creditCard && !isCreditCardValid))
+                .disabled(!canSubmitOrder)
             }
         }
         .padding(16)
@@ -634,7 +1294,58 @@ public struct CheckoutView: View {
         .pizzaBottomSheetShadow()
     }
 
-    // MARK: - Ações e Lógica
+    // MARK: - Ações, ViaCEP e Submissão Idempotente
+
+    private func lookupCepAndCalculateFreight(cep: String) {
+        let digits = cep.filter { $0.isNumber }
+        guard digits.count == 8 else { return }
+
+        calculatedFreight = PaymentValidationUtils.calculateDeliveryFreight(
+            cep: digits,
+            subtotal: subtotalAmount,
+            baseFee: tenant.deliveryFee,
+            freeShippingThreshold: 120.0,
+            peakSurcharge: tenant.peakSurcharge
+        )
+        refreshPixCode()
+
+        isFetchingCep = true
+        Task {
+            if let address = await PizzariaRepository.shared.fetchAddressByCep(digits) {
+                await MainActor.run {
+                    if !address.logradouro.isEmpty {
+                        customerStreet = address.logradouro
+                    }
+                    if !address.bairro.isEmpty {
+                        customerNeighborhood = address.bairro
+                    }
+                    if !address.localidade.isEmpty {
+                        customerCity = address.localidade
+                    }
+                    if !address.uf.isEmpty {
+                        customerState = address.uf
+                    }
+                    isFetchingCep = false
+                    HapticFeedback.selection()
+                }
+            } else {
+                await MainActor.run {
+                    isFetchingCep = false
+                }
+            }
+        }
+    }
+
+    private func refreshPixCode() {
+        pixCode = PaymentValidationUtils.generatePixBrCode(
+            pixKey: "contato@pizzariabellanapoli.com.br",
+            amount: effectiveTotalAmount > 0 ? effectiveTotalAmount : 89.90,
+            merchantName: tenant.name,
+            merchantCity: "Sao Paulo",
+            txId: orderNumber.replacingOccurrences(of: "#", with: "")
+        )
+    }
+
     private func startTimer() {
         Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
             if secondsRemaining > 0 {
@@ -653,33 +1364,81 @@ public struct CheckoutView: View {
         }
     }
 
+    private func buildPaymentNotes() -> String? {
+        if selectedMethod == .cashOnDelivery {
+            if onDeliverySubMethod == .cardMachine {
+                return "Pagamento na Entrega: Maquininha (\(cardMachineType.displayName))"
+            } else if needsChange {
+                return String(format: "Pagamento em Dinheiro: Troco para R$ %.2f (Devolver R$ %.2f)", parsedChangeForAmount, changeToReturnAmount)
+            } else {
+                return "Pagamento em Dinheiro (Sem necessidade de troco)"
+            }
+        } else if selectedMethod == .creditCard && selectedInstallments > 1 {
+            return "Cartão de Crédito (\(detectedBrand.brandName)) em \(selectedInstallments)x sem juros"
+        }
+        return nil
+    }
+
     private func processCheckout() {
+        guard canSubmitOrder else {
+            errorMessage = "Verifique os dados obrigatórios de identificação, endereço e pagamento."
+            return
+        }
+
         isProcessing = true
         errorMessage = nil
 
+        let profile = CustomerProfile(
+            name: customerName,
+            phone: customerPhone,
+            email: customerEmail,
+            cep: customerCep,
+            street: customerStreet,
+            number: customerNumber,
+            complement: customerComplement,
+            neighborhood: customerNeighborhood,
+            city: customerCity,
+            state: customerState
+        )
+
         Task {
-            // Simula autorização e split no backend (POST /api/v1/payments/charge)
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            await PizzariaRepository.shared.saveCustomerProfile(profile, for: tenant.slug)
+            let summary = await PizzariaRepository.shared.submitOrder(
+                idempotencyKey: idempotencyKey,
+                orderId: orderId,
+                orderNumber: orderNumber,
+                tenant: tenant,
+                customer: profile,
+                deliveryMode: deliveryMode,
+                items: cartItems,
+                subtotal: subtotalAmount,
+                discount: discountAmount,
+                deliveryFee: effectiveDeliveryFee,
+                total: effectiveTotalAmount,
+                paymentMethod: selectedMethod,
+                pixCode: selectedMethod == .pix ? pixCode : nil,
+                customerNotes: buildPaymentNotes()
+            )
+
+            try? await Task.sleep(nanoseconds: 600_000_000)
             await MainActor.run {
                 isProcessing = false
                 HapticFeedback.notification(type: .success)
-                onPaymentCompleted(orderId, orderNumber)
+                onPaymentCompleted(summary.id, summary.orderNumber)
             }
         }
     }
 
     private func triggerApplePay() {
         ApplePayManager.shared.startApplePay(
-            totalAmount: totalAmount,
-            deliveryFee: deliveryFee,
+            totalAmount: effectiveTotalAmount,
+            deliveryFee: effectiveDeliveryFee,
             orderId: orderId,
             merchantName: tenant.name
         ) { result in
             switch result {
-            case .success(let token):
-                print("Apple Pay token recebido com sucesso: \(token.prefix(20))...")
-                HapticFeedback.notification(type: .success)
-                onPaymentCompleted(orderId, orderNumber)
+            case .success:
+                processCheckout()
             case .failure(let error):
                 self.errorMessage = error.localizedDescription
                 HapticFeedback.notification(type: .error)
@@ -688,9 +1447,74 @@ public struct CheckoutView: View {
     }
 }
 
+// MARK: - Ícone Vetorial Padronizado de Bandeira de Cartão (36×24pt)
+
+public struct CardBrandIconView: View {
+    public let brand: CardBrand
+
+    public init(brand: CardBrand) {
+        self.brand = brand
+    }
+
+    public var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(brand.brandColor.opacity(0.15))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(brand.brandColor.opacity(0.45), lineWidth: 1)
+                )
+
+            switch brand {
+            case .visa:
+                Text("VISA")
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .italic()
+                    .foregroundStyle(Color(hex: "#1A1F71"))
+            case .mastercard:
+                HStack(spacing: -5) {
+                    Circle()
+                        .fill(Color(hex: "#EB001B"))
+                        .frame(width: 12, height: 12)
+                    Circle()
+                        .fill(Color(hex: "#F79E1B").opacity(0.9))
+                        .frame(width: 12, height: 12)
+                }
+            case .elo:
+                HStack(spacing: 1) {
+                    Circle()
+                        .fill(Color(hex: "#FFCB05"))
+                        .frame(width: 6, height: 6)
+                    Text("elo")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+                }
+            case .amex:
+                Text("AMEX")
+                    .font(.system(size: 8, weight: .black, design: .monospaced))
+                    .foregroundStyle(Color(hex: "#006FCF"))
+            case .hipercard:
+                Text("HIPER")
+                    .font(.system(size: 7.5, weight: .black, design: .rounded))
+                    .foregroundStyle(Color(hex: "#B3131B"))
+            case .unknown:
+                Image(systemName: "creditcard.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+            }
+        }
+        .frame(width: 36, height: 24)
+    }
+}
+
 // MARK: - QR Code Canvas Nativo para SwiftUI
+
 public struct PixQrCodeShape: Shape {
     public let payload: String
+
+    public init(payload: String) {
+        self.payload = payload
+    }
 
     public func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -699,7 +1523,6 @@ public struct PixQrCodeShape: Shape {
         let cellSize = size / gridCount
 
         func drawFinder(col: CGFloat, row: CGFloat) {
-            // Quadrado externo 7x7
             path.addRect(CGRect(x: col * cellSize, y: row * cellSize, width: 7 * cellSize, height: 7 * cellSize))
         }
 

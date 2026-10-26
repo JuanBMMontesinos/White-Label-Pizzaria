@@ -1,6 +1,6 @@
 //
 //  MobileTheme.swift
-//  PizzariaClient
+//  PizzariaMobile
 //
 //  Design Tokens em SwiftUI integrados da Fase 1 (Cores, Tipografia, Raios, Sombras e Componentes).
 //
@@ -116,6 +116,7 @@ public extension Color {
         public static let success = Color(hex: "#22C55E")
         public static let warning = Color(hex: "#F59E0B")
         public static let error = Color(hex: "#EF4444")
+        public static let danger = error
         public static let info = Color(hex: "#3B82F6")
 
         // Dynamic Semantic Colors (Suporte nativo a Light/Dark Mode)

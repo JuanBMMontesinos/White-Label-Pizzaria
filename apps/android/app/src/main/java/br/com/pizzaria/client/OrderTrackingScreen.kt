@@ -7,15 +7,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,19 +32,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Moped
-import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,7 +57,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -70,7 +64,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -82,10 +75,10 @@ import java.nio.charset.StandardCharsets
  * Tela 6: Rastreamento de Pedido ao Vivo (OrderTrackingScreen.kt)
  *
  * Conectado nativamente ao Supabase Realtime via WebSockets:
- * - Linha do tempo animada com 4 etapas visuais.
- * - Alerta háptico no celular ao mudar de status (especialmente Fase 3 - Saiu para Entrega).
- * - Exibição de foto e dados do entregador quando em trânsito.
- * - Botão direto para contato via WhatsApp.
+ * - Linha do tempo animada com 4 etapas visuais (adaptada para Delivery ou Retirada no Balcão).
+ * - Alerta háptico no celular ao mudar de status (especialmente Fase 3 - Saiu para Entrega / Pronto para Retirada).
+ * - Exibição de foto e dados do entregador quando em trânsito (modo Delivery).
+ * - Botão direto para contato via WhatsApp dinâmico com o telefone do tenant.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,15 +86,26 @@ fun OrderTrackingScreen(
     orderId: String,
     orderNumber: String = "#1042",
     tenant: TenantBrand = ClientMockData.defaultTenant,
+    deliveryMode: DeliveryMode = DeliveryMode.DELIVERY,
+    deliveryAddress: String = "",
     onBackToMenu: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val resolvedAddress = deliveryAddress.ifBlank {
+        if (deliveryMode == DeliveryMode.TAKEAWAY) {
+            "Retirada no Balcão • ${tenant.address}"
+        } else {
+            "Rua das Laranjeiras, 320 - Jardins"
+        }
+    }
 
-    val realtimeManager = remember(orderId) {
+    val realtimeManager = remember(orderId, deliveryMode) {
         OrderTrackingRealtimeManager(
             context = context,
             orderId = orderId,
-            initialOrderNumber = orderNumber
+            initialOrderNumber = orderNumber,
+            initialAddress = resolvedAddress,
+            initialDeliveryMode = deliveryMode
         )
     }
 
@@ -176,7 +180,7 @@ fun OrderTrackingScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color(0xFF18331E),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, successColor.copy(alpha = 0.6f))
+                    border = BorderStroke(1.dp, successColor.copy(alpha = 0.6f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -212,13 +216,13 @@ fun OrderTrackingScreen(
             ) {
                 item { Spacer(modifier = Modifier.height(4.dp)) }
 
-                // Card de Previsão de Entrega
+                // Card de Previsão de Entrega / Retirada
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         color = cardBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3B2D26))
+                        border = BorderStroke(1.dp, Color(0xFF3B2D26))
                     ) {
                         Row(
                             modifier = Modifier
@@ -229,7 +233,11 @@ fun OrderTrackingScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = "Previsão de Entrega",
+                                    text = if (trackingState.deliveryMode == DeliveryMode.TAKEAWAY) {
+                                        "Previsão para Retirada no Balcão"
+                                    } else {
+                                        "Previsão de Entrega"
+                                    },
                                     fontSize = 13.sp,
                                     color = textSec
                                 )
@@ -272,7 +280,7 @@ fun OrderTrackingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         color = cardBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3B2D26))
+                        border = BorderStroke(1.dp, Color(0xFF3B2D26))
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
@@ -290,6 +298,7 @@ fun OrderTrackingScreen(
                             TimelineStepItem(
                                 step = OrderTimelineStep.CONFIRMED,
                                 activeStep = trackingState.currentStep,
+                                deliveryMode = trackingState.deliveryMode,
                                 icon = Icons.Default.CheckCircle,
                                 isLast = false
                             )
@@ -298,22 +307,29 @@ fun OrderTrackingScreen(
                             TimelineStepItem(
                                 step = OrderTimelineStep.KITCHEN,
                                 activeStep = trackingState.currentStep,
+                                deliveryMode = trackingState.deliveryMode,
                                 icon = Icons.Default.LocalFireDepartment,
                                 isLast = false
                             )
 
-                            // Etapa 3: Saiu para Entrega
+                            // Etapa 3: Saiu para Entrega OU Pronto para Retirada
                             TimelineStepItem(
                                 step = OrderTimelineStep.IN_TRANSIT,
                                 activeStep = trackingState.currentStep,
-                                icon = Icons.Default.DeliveryDining,
+                                deliveryMode = trackingState.deliveryMode,
+                                icon = if (trackingState.deliveryMode == DeliveryMode.TAKEAWAY) {
+                                    Icons.Default.Storefront
+                                } else {
+                                    Icons.Default.DeliveryDining
+                                },
                                 isLast = false
                             )
 
-                            // Etapa 4: Pedido Entregue
+                            // Etapa 4: Pedido Entregue OU Pedido Retirado
                             TimelineStepItem(
                                 step = OrderTimelineStep.DELIVERED,
                                 activeStep = trackingState.currentStep,
+                                deliveryMode = trackingState.deliveryMode,
                                 icon = Icons.Default.Celebration,
                                 isLast = true
                             )
@@ -321,10 +337,11 @@ fun OrderTrackingScreen(
                     }
                 }
 
-                // Card do Entregador (Aparece se courier estiver disponível ou a partir da etapa Saiu para Entrega)
+                // Card do Entregador (Somente em Delivery, quando courier estiver disponível ou a partir da etapa Saiu para Entrega)
                 item {
                     val courier = trackingState.courier
-                    val showCourier = trackingState.currentStep.stepIndex >= OrderTimelineStep.IN_TRANSIT.stepIndex
+                    val showCourier = trackingState.deliveryMode == DeliveryMode.DELIVERY &&
+                        trackingState.currentStep.stepIndex >= OrderTimelineStep.IN_TRANSIT.stepIndex
 
                     AnimatedVisibility(
                         visible = showCourier,
@@ -335,14 +352,13 @@ fun OrderTrackingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
                             color = Color(0xFF2C221D),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, brandPrimary.copy(alpha = 0.5f))
+                            border = BorderStroke(1.dp, brandPrimary.copy(alpha = 0.5f))
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // Foto do Entregador com Coil
                                     val photoUrl = courier?.photoUrl
                                         ?: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80"
 
@@ -402,7 +418,7 @@ fun OrderTrackingScreen(
                                                         data = Uri.parse("tel:$phone")
                                                     }
                                                     context.startActivity(callIntent)
-                                                } catch (e: Exception) {
+                                                } catch (_: Exception) {
                                                     // Silencioso
                                                 }
                                             }
@@ -429,20 +445,24 @@ fun OrderTrackingScreen(
                     }
                 }
 
-                // Endereço de Entrega
+                // Endereço de Entrega ou Local de Retirada
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = cardBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3B2D26))
+                        border = BorderStroke(1.dp, Color(0xFF3B2D26))
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.LocationOn,
+                                imageVector = if (trackingState.deliveryMode == DeliveryMode.TAKEAWAY) {
+                                    Icons.Default.Storefront
+                                } else {
+                                    Icons.Default.LocationOn
+                                },
                                 contentDescription = "Localização",
                                 tint = brandPrimary,
                                 modifier = Modifier.size(24.dp)
@@ -450,7 +470,11 @@ fun OrderTrackingScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Destino da Entrega",
+                                    text = if (trackingState.deliveryMode == DeliveryMode.TAKEAWAY) {
+                                        "Local de Retirada no Balcão"
+                                    } else {
+                                        "Destino da Entrega"
+                                    },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = textMain
@@ -465,21 +489,25 @@ fun OrderTrackingScreen(
                     }
                 }
 
-                // Botão de Contato com a Pizzaria via WhatsApp
+                // Botão de Contato com a Pizzaria via WhatsApp Dinâmico
                 item {
                     Button(
                         onClick = {
+                            val cleanPhone = tenant.phone.replace("\\D".toRegex(), "").let { digits ->
+                                if (digits.isEmpty()) "5511999998888"
+                                else if (digits.startsWith("55")) digits
+                                else "55$digits"
+                            }
                             val message = "Olá! Gostaria de falar sobre o meu pedido ${trackingState.orderNumber} feito na ${tenant.name}."
                             val encodedMessage = URLEncoder.encode(message, StandardCharsets.UTF_8.toString())
-                            val whatsappUrl = "https://wa.me/5511999998888?text=$encodedMessage"
+                            val whatsappUrl = "https://wa.me/$cleanPhone?text=$encodedMessage"
                             try {
                                 val intent = Intent(Intent.ACTION_VIEW).apply {
                                     data = Uri.parse(whatsappUrl)
                                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                                 }
                                 context.startActivity(intent)
-                            } catch (e: Exception) {
-                                // Fallback para navegador
+                            } catch (_: Exception) {
                                 val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(whatsappUrl))
                                 context.startActivity(webIntent)
                             }
@@ -507,58 +535,6 @@ fun OrderTrackingScreen(
                     }
                 }
 
-                // Card de Demonstração / Teste de KDS em tempo real
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF1F1815),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF382922))
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Simulador KDS (Demonstração)",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textSec
-                                )
-
-                                Button(
-                                    onClick = { realtimeManager.advanceSimulation() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = brandPrimary),
-                                    modifier = Modifier.height(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Avançar Etapa",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Clique para simular a mudança instantânea no KDS da cozinha e testar a vibração háptica no celular.",
-                                fontSize = 10.sp,
-                                color = Color(0xFFA8958E)
-                            )
-                        }
-                    }
-                }
-
                 item { Spacer(modifier = Modifier.height(20.dp)) }
             }
         }
@@ -572,6 +548,7 @@ fun OrderTrackingScreen(
 fun TimelineStepItem(
     step: OrderTimelineStep,
     activeStep: OrderTimelineStep,
+    deliveryMode: DeliveryMode = DeliveryMode.DELIVERY,
     icon: ImageVector,
     isLast: Boolean
 ) {
@@ -583,7 +560,6 @@ fun TimelineStepItem(
 
     val isPassed = activeStep.stepIndex > step.stepIndex
     val isCurrent = activeStep.stepIndex == step.stepIndex
-    val isPending = activeStep.stepIndex < step.stepIndex
 
     val iconBgColor by animateColorAsState(
         targetValue = when {
@@ -637,7 +613,7 @@ fun TimelineStepItem(
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        // Textos da Etapa
+        // Textos da Etapa (adaptados ao modo de entrega: Delivery vs Retirada no Balcão)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -645,7 +621,7 @@ fun TimelineStepItem(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = step.title,
+                    text = step.titleForMode(deliveryMode),
                     fontSize = 15.sp,
                     fontWeight = if (isCurrent) FontWeight.Black else FontWeight.Bold,
                     color = if (isCurrent) brandPrimary else if (isPassed) successColor else textMain
@@ -656,7 +632,7 @@ fun TimelineStepItem(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = brandPrimary.copy(alpha = 0.2f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, brandPrimary)
+                        border = BorderStroke(1.dp, brandPrimary)
                     ) {
                         Text(
                             text = "EM ANDAMENTO",
@@ -672,7 +648,7 @@ fun TimelineStepItem(
             Spacer(modifier = Modifier.height(2.dp))
 
             Text(
-                text = step.subtitle,
+                text = step.subtitleForMode(deliveryMode),
                 fontSize = 12.sp,
                 color = textSec
             )

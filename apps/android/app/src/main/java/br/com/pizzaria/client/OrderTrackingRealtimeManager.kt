@@ -2,7 +2,6 @@ package br.com.pizzaria.client
 
 import android.content.Context
 import android.os.Build
-import android.os.CombinedVibration
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -15,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,24 +21,24 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Gerenciador nativo de Rastreamento em Tempo Real via Supabase Realtime SDK.
  *
  * Funcionalidades:
- * 1. Assina o canal WebSocket `order:{orderId}:tracking` para eventos `STATUS_CHANGED` e `COURIER_ASSIGNED`.
- * 2. Emite alerta háptico/vibração física no aparelho celular ao atingir o status "Saiu para Entrega" (Fase 3) ou outras etapas.
+ * 1. Assina o canal WebSocket `order:{orderId}:tracking` para eventos `STATUS_CHANGED`, `COURIER_ASSIGNED` e `PIX_PAID`.
+ * 2. Emite alerta háptico/vibração física no aparelho celular ao atingir o status "Saiu para Entrega" / "Pronto para Retirada" (Fase 3) ou outras etapas.
  * 3. Expõe StateFlow reativo com o estado atualizado do pedido para consumo em Jetpack Compose.
- * 4. Disponibiliza método `advanceSimulation()` para testar a progressão de etapas no KDS sem necessidade de backend ativo.
+ * 4. Disponibiliza método `advanceSimulation()` para testar a progressão de etapas em suítes de testes unitários sem necessidade de backend ativo.
  */
 class OrderTrackingRealtimeManager(
     private val context: Context,
     val orderId: String,
     initialOrderNumber: String = "#1042",
     initialTotal: Double = 89.90,
-    initialAddress: String = "Rua das Laranjeiras, 320 - Jardins"
+    initialAddress: String = "Rua das Laranjeiras, 320 - Jardins",
+    val initialDeliveryMode: DeliveryMode = DeliveryMode.DELIVERY
 ) {
     companion object {
         private const val TAG = "OrderTrackingRealtime"
@@ -56,8 +54,9 @@ class OrderTrackingRealtimeManager(
             orderNumber = initialOrderNumber,
             status = "confirmed",
             currentStep = OrderTimelineStep.CONFIRMED,
+            deliveryMode = initialDeliveryMode,
             courier = null,
-            estimatedMinutes = 35,
+            estimatedMinutes = if (initialDeliveryMode == DeliveryMode.TAKEAWAY) 25 else 35,
             totalAmount = initialTotal,
             deliveryAddress = initialAddress,
             isLive = true,
@@ -109,6 +108,18 @@ class OrderTrackingRealtimeManager(
                     }
                 }
 
+                // Observa confirmação de pagamento Pix em tempo real
+                launch {
+                    try {
+                        channel.broadcastFlow<JsonObject>("PIX_PAID").collect { payload ->
+                            Log.d(TAG, "Evento PIX_PAID recebido: $payload")
+                            updateOrderStatus("confirmed")
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Erro ao escutar broadcast PIX_PAID", e)
+                    }
+                }
+
                 channel.subscribe()
                 Log.i(TAG, "Inscrito com sucesso no canal $channelName")
                 _trackingState.value = _trackingState.value.copy(isLive = true)
@@ -121,7 +132,8 @@ class OrderTrackingRealtimeManager(
 
     private fun handleStatusChangedPayload(payload: JsonObject) {
         val newStatus = payload["status"]?.jsonPrimitive?.contentOrNull ?: "confirmed"
-        val estimatedMin = payload["estimatedDeliveryMinutes"]?.jsonPrimitive?.intOrNull ?: 35
+        val estimatedMin = payload["estimatedDeliveryMinutes"]?.jsonPrimitive?.intOrNull
+            ?: _trackingState.value.estimatedMinutes
         val courierJson = payload["courier"]?.let {
             if (it is JsonObject) it else null
         }
@@ -157,24 +169,45 @@ class OrderTrackingRealtimeManager(
     /**
      * Atualiza o estado da etapa e dispara a vibração háptica
      */
-    fun updateOrderStatus(newStatus: String, estimatedMinutes: Int? = null, courier: CourierDetails? = null) {
+    fun updateOrderStatus(
+        newStatus: String,
+        estimatedMinutes: Int? = null,
+        courier: CourierDetails? = null
+    ) {
         val newStep = OrderTimelineStep.fromStatusString(newStatus)
         val previousStep = _trackingState.value.currentStep
+        val mode = _trackingState.value.deliveryMode
 
-        val resolvedCourier = courier ?: _trackingState.value.courier ?: if (newStep == OrderTimelineStep.IN_TRANSIT) {
-            CourierDetails(
-                name = "Carlos Silva",
-                phone = "(11) 98765-4321",
-                vehicle = "Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)",
-                photoUrl = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80"
-            )
-        } else null
+        val resolvedCourier = if (mode == DeliveryMode.TAKEAWAY) {
+            null
+        } else {
+            courier ?: _trackingState.value.courier ?: if (newStep == OrderTimelineStep.IN_TRANSIT) {
+                CourierDetails(
+                    name = "Carlos Silva",
+                    phone = "(11) 98765-4321",
+                    vehicle = "Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)",
+                    photoUrl = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80"
+                )
+            } else null
+        }
 
         val message = when (newStep) {
             OrderTimelineStep.CONFIRMED -> "Pedido confirmado"
             OrderTimelineStep.KITCHEN -> "Pedido no forno a lenha"
-            OrderTimelineStep.IN_TRANSIT -> "Saiu para entrega com ${resolvedCourier?.name ?: "o entregador"}"
-            OrderTimelineStep.DELIVERED -> "Pedido entregue com sucesso"
+            OrderTimelineStep.IN_TRANSIT -> {
+                if (mode == DeliveryMode.TAKEAWAY) {
+                    "Pronto para retirada no balcão da loja"
+                } else {
+                    "Saiu para entrega com ${resolvedCourier?.name ?: "o entregador"}"
+                }
+            }
+            OrderTimelineStep.DELIVERED -> {
+                if (mode == DeliveryMode.TAKEAWAY) {
+                    "Pedido retirado no balcão com sucesso"
+                } else {
+                    "Pedido entregue com sucesso"
+                }
+            }
         }
 
         _trackingState.value = _trackingState.value.copy(
@@ -193,7 +226,7 @@ class OrderTrackingRealtimeManager(
 
     /**
      * Emite vibração no dispositivo móvel.
-     * Quando atinge a Fase 3 ("Saiu para Entrega"), dispara um padrão de pulso duplo mais proeminente.
+     * Quando atinge a Fase 3 ("Saiu para Entrega" / "Pronto para Retirada"), dispara um padrão de pulso duplo mais proeminente.
      */
     fun triggerHapticAlert(step: OrderTimelineStep) {
         try {
@@ -202,7 +235,6 @@ class OrderTrackingRealtimeManager(
                 val vibrator = vibratorManager?.defaultVibrator
                 if (vibrator?.hasVibrator() == true) {
                     if (step == OrderTimelineStep.IN_TRANSIT) {
-                        // Pulso duplo distintivo para 'Saiu para Entrega'
                         val timings = longArrayOf(0, 150, 100, 250)
                         val amplitudes = intArrayOf(0, 200, 0, 255)
                         val effect = VibrationEffect.createWaveform(timings, amplitudes, -1)
@@ -237,12 +269,14 @@ class OrderTrackingRealtimeManager(
     }
 
     /**
-     * Avança a simulação da esteira para demonstração interativa ou testes
+     * Avança a simulação da esteira para verificação em testes unitários
      */
     fun advanceSimulation() {
         val next = when (_trackingState.value.currentStep) {
             OrderTimelineStep.CONFIRMED -> "preparing"
-            OrderTimelineStep.KITCHEN -> "in_transit"
+            OrderTimelineStep.KITCHEN -> {
+                if (_trackingState.value.deliveryMode == DeliveryMode.TAKEAWAY) "ready_for_pickup" else "in_transit"
+            }
             OrderTimelineStep.IN_TRANSIT -> "delivered"
             OrderTimelineStep.DELIVERED -> "confirmed"
         }
@@ -254,7 +288,7 @@ class OrderTrackingRealtimeManager(
         scope.launch(Dispatchers.IO) {
             try {
                 trackingChannel?.unsubscribe()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Silencioso
             }
         }

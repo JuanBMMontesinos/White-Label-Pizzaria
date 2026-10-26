@@ -2,12 +2,115 @@
 //  ClientMockData.swift
 //  PizzariaMobile
 //
-//  Dados e catálogos mock para a experiência de compra nativa iOS
+//  Dados e catálogos de referência / fallback offline para a experiência de compra nativa iOS
 //
 
 import Foundation
 
 public struct ClientMockData {
+
+    public static let defaultTenant = TenantBrand(
+        id: "11111111-1111-1111-1111-111111111111",
+        slug: "bella-napoli",
+        name: "Bella Napoli Pizzaria",
+        subtitle: "Forno a lenha • Tradição Napolitana",
+        phone: "5511999998888",
+        address: "Rua das Laranjeiras, 320 - Jardins, São Paulo - SP",
+        city: "Sao Paulo",
+        pixKey: "contato@pizzariabellanapoli.com.br",
+        primaryColorHex: "#FA6F29",
+        isOpen: true,
+        operatingStatusText: "Aberto agora • Fecha às 23:30",
+        estimatedDeliveryTime: "30 - 45 min",
+        deliveryFee: 7.50,
+        originalDeliveryFee: nil,
+        minimumOrder: 40.0,
+        rating: 4.9,
+        pricingRule: .highest,
+        activeDynamicPricing: nil
+    )
+
+    public static let tenants: [TenantBrand] = [
+        defaultTenant,
+        TenantBrand(
+            id: "22222222-2222-2222-2222-222222222222",
+            slug: "forneria-napoletana",
+            name: "Forneria Napoletana",
+            subtitle: "Fermentação natural 48h • Farinha Caputo 00",
+            phone: "5511988887777",
+            address: "Av. Paulista, 1578 - Bela Vista, São Paulo - SP",
+            city: "Sao Paulo",
+            pixKey: "pix@fornerianapoletana.com.br",
+            primaryColorHex: "#FA6F29",
+            isOpen: true,
+            operatingStatusText: "Aberto agora • Fecha às 00:00",
+            estimatedDeliveryTime: "30 - 40 min",
+            deliveryFee: 8.90,
+            originalDeliveryFee: nil,
+            minimumOrder: 45.0,
+            rating: 4.9,
+            pricingRule: .weightedAverage,
+            activeDynamicPricing: ActiveDynamicPricingState(
+                type: .flashSaleIdle,
+                title: "⚡ Promoção Relâmpago!",
+                description: "15% OFF nos sabores Calabresa e Margherita por tempo limitado!",
+                discountPercent: 15,
+                targetFlavors: ["Calabresa", "Margherita"],
+                expiresAt: Date().addingTimeInterval(15 * 60)
+            )
+        ),
+        TenantBrand(
+            id: "33333333-3333-3333-3333-333333333333",
+            slug: "don-corleone-pizzaria",
+            name: "Don Corleone Pizzaria",
+            subtitle: "Clássicos sicilianos assados na pedra",
+            phone: "5511977776666",
+            address: "Rua Augusta, 2100 - Cerqueira César, São Paulo - SP",
+            city: "Sao Paulo",
+            pixKey: "financeiro@doncorleone.com.br",
+            primaryColorHex: "#D35400",
+            isOpen: true,
+            operatingStatusText: "Aberto agora • Alta Demanda",
+            estimatedDeliveryTime: "45 - 60 min",
+            deliveryFee: 9.50,
+            originalDeliveryFee: 7.50,
+            minimumOrder: 50.0,
+            rating: 4.8,
+            pricingRule: .highest,
+            activeDynamicPricing: ActiveDynamicPricingState(
+                type: .peakModulation,
+                title: "🔥 Alta Demanda na Cozinha",
+                description: "Devido ao alto volume no forno a lenha, aplicamos uma modulação temporária para manter a qualidade artesanal.",
+                peakDeliverySurcharge: 2.0,
+                addedWaitMinutes: 15
+            )
+        ),
+        TenantBrand(
+            id: "44444444-4444-4444-4444-444444444444",
+            slug: "pizzaria-teste-online",
+            name: "Pizzaria Teste Online",
+            subtitle: "Unidade Homologação E2E • Entrega Rápida",
+            phone: "5511966665555",
+            address: "Rua dos Pinheiros, 498 - Pinheiros, São Paulo - SP",
+            city: "Sao Paulo",
+            pixKey: "teste@pizzariateste.com.br",
+            primaryColorHex: "#FA6F29",
+            isOpen: true,
+            operatingStatusText: "Aberto agora • Fecha às 23:59",
+            estimatedDeliveryTime: "25 - 35 min",
+            deliveryFee: 6.50,
+            originalDeliveryFee: nil,
+            minimumOrder: 35.0,
+            rating: 5.0,
+            pricingRule: .weightedAverage,
+            activeDynamicPricing: nil
+        )
+    ]
+
+    public static func tenant(for slug: String) -> TenantBrand {
+        let normalized = TenantResolver.normalizeTenantSlug(slug)
+        return tenants.first(where: { $0.slug == normalized }) ?? defaultTenant
+    }
 
     public static let availableSizes: [PizzaSize] = [
         PizzaSize(
@@ -48,30 +151,34 @@ public struct ClientMockData {
         CrustOption(
             id: "crust-traditional",
             type: "traditional",
-            name = "Massa Tradicional",
+            name: "Massa Tradicional",
             additionalPrice: 0.0,
-            description: "Borda rústica crocante e macia assada no forno a lenha"
+            description: "Borda rústica crocante e macia assada no forno a lenha",
+            isDefault: true
         ),
         CrustOption(
             id: "crust-catupiry",
             type: "catupiry",
             name: "Borda Catupiry Original",
             additionalPrice: 9.90,
-            description: "Recheada com o autêntico requeijão cremoso Catupiry"
+            description: "Recheada com o autêntico requeijão cremoso Catupiry",
+            isDefault: false
         ),
         CrustOption(
             id: "crust-cheddar",
             type: "cheddar",
             name: "Borda Cheddar Cremoso",
             additionalPrice: 9.90,
-            description: "Cheddar derretido encorpado e marcante"
+            description: "Cheddar derretido encorpado e marcante",
+            isDefault: false
         ),
         CrustOption(
             id: "crust-chocolate",
             type: "chocolate",
             name: "Borda Chocolate ao Leite",
             additionalPrice: 12.90,
-            description: "Borda doce com chocolate nobre e textura aveludada"
+            description: "Borda doce com chocolate nobre e textura aveludada",
+            isDefault: false
         )
     ]
 
@@ -86,7 +193,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Molho San Marzano", "Calabresa Defumada", "Cebola Roxa", "Orégano", "Azeitonas"],
             isPopular: true,
-            hexColor: "#C0392B"
+            hexColor: "#C0392B",
+            minCostPrice: 32.0
         ),
         ClientPizzaFlavor(
             id: "flavor-margherita",
@@ -97,7 +205,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Molho Italiano", "Muçarela de Búfala", "Tomates", "Manjericão Fresco", "Azeite"],
             isPopular: true,
-            hexColor: "#E67E22"
+            hexColor: "#E67E22",
+            minCostPrice: 32.0
         ),
         ClientPizzaFlavor(
             id: "flavor-frango-catupiry",
@@ -108,7 +217,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Peito de Frango Desfiado", "Catupiry Original", "Molho de Tomate", "Milho Doce"],
             isPopular: true,
-            hexColor: "#F1C40F"
+            hexColor: "#F1C40F",
+            minCostPrice: 32.0
         ),
         ClientPizzaFlavor(
             id: "flavor-quatro-queijos",
@@ -119,7 +229,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1573821663912-569905455b1c?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Muçarela", "Provolone", "Parmesão D.O.P.", "Gorgonzola Cremoso"],
             isPopular: false,
-            hexColor: "#F39C12"
+            hexColor: "#F39C12",
+            minCostPrice: 35.0
         ),
         ClientPizzaFlavor(
             id: "flavor-portuguesa",
@@ -130,7 +241,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Presunto Nobre", "Ovos Cozidos", "Cebola", "Ervilhas Frescas", "Muçarela"],
             isPopular: false,
-            hexColor: "#D35400"
+            hexColor: "#D35400",
+            minCostPrice: 32.0
         ),
 
         // ESPECIAIS
@@ -143,7 +255,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Pepperoni Curado", "Muçarela de Alta Fusão", "Molho Rústico", "Parmesão"],
             isPopular: true,
-            hexColor: "#962D3E"
+            hexColor: "#962D3E",
+            minCostPrice: 38.0
         ),
         ClientPizzaFlavor(
             id: "flavor-parma-rucula",
@@ -154,7 +267,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Presunto de Parma", "Rúcula Selvagem", "Grana Padano", "Redução Balsâmica"],
             isPopular: true,
-            hexColor: "#27AE60"
+            hexColor: "#27AE60",
+            minCostPrice: 42.0
         ),
         ClientPizzaFlavor(
             id: "flavor-costela-bbq",
@@ -165,7 +279,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Costela 12h", "Molho Barbecue Artesanal", "Cebola Crispy", "Muçarela"],
             isPopular: false,
-            hexColor: "#78281F"
+            hexColor: "#78281F",
+            minCostPrice: 40.0
         ),
 
         // DOCES
@@ -178,7 +293,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Brigadeiro Artesanal", "Morangos Frescos", "Granulado Belga"],
             isPopular: true,
-            hexColor: "#4A235A"
+            hexColor: "#4A235A",
+            minCostPrice: 34.0
         ),
         ClientPizzaFlavor(
             id: "flavor-romeu-julieta",
@@ -189,7 +305,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Goiabada Cascão", "Queijo Meia Cura Canastra", "Crocante de Castanhas"],
             isPopular: false,
-            hexColor: "#C2185B"
+            hexColor: "#C2185B",
+            minCostPrice: 34.0
         ),
         ClientPizzaFlavor(
             id: "flavor-banana-canela",
@@ -200,7 +317,8 @@ public struct ClientMockData {
             imageUrl: "https://images.unsplash.com/photo-1573821663912-569905455b1c?auto=format&fit=crop&w=600&q=80",
             ingredients: ["Banana Caramelizada", "Doce de Leite Viçosa", "Canela Polvilhada"],
             isPopular: false,
-            hexColor: "#D4AC0D"
+            hexColor: "#D4AC0D",
+            minCostPrice: 32.0
         )
     ]
 

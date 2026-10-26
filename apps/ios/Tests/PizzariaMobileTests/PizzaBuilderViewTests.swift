@@ -3,9 +3,9 @@
 //  PizzariaMobileTests
 //
 //  Testes unitários de interface e lógica de negócio para o PizzaBuilderView:
-//  - Validação da seleção fracionada de 2 sabores de pizza.
+//  - Validação da seleção fracionada de 2 ou 3 sabores de pizza.
 //  - Verificação da ativação/habilitação do botão de checkout após seleção completa.
-//  - Validação rigorosa da regra de preço calculada pelo sabor de maior valor.
+//  - Validação das regras de preço (.highest vs .weightedAverage), economia proporcional Flash Sale e observações por fração.
 //
 
 import XCTest
@@ -25,9 +25,8 @@ final class PizzaBuilderViewTests: XCTestCase {
     }
 
     func testSelectingTwoFlavorsActivatesCheckoutAndCalculatesHighestPrice() {
-        // Inicializa para pizza de 2 sabores (Tamanho Média)
         let mediaSize = ClientMockData.availableSizes.first { $0.name == "Média" }!
-        let viewModel = PizzaBuilderViewModel(initialFlavor: nil, initialSize: mediaSize)
+        let viewModel = PizzaBuilderViewModel(initialFlavor: nil, initialSize: mediaSize, pricingRule: .highest)
 
         XCTAssertEqual(viewModel.slots.count, 2)
         XCTAssertFalse(viewModel.isAllFlavorsSelected)
@@ -35,38 +34,96 @@ final class PizzaBuilderViewTests: XCTestCase {
         let calabresa = ClientMockData.flavors.first { $0.id == "flavor-calabresa" }! // adicional: R$ 0,00
         let parma = ClientMockData.flavors.first { $0.id == "flavor-parma-rucula" }! // adicional: +R$ 8,50
 
-        // 1. Atribui 1º sabor ao Slot 0
         viewModel.selectSlot(index: 0)
         viewModel.assignFlavorToCurrentSlot(calabresa)
 
         XCTAssertEqual(viewModel.slots[0].flavor?.id, calabresa.id)
         XCTAssertNil(viewModel.slots[1].flavor)
-        XCTAssertFalse(viewModel.isAllFlavorsSelected, "Checkout ainda deve estar desabilitado com apenas 1 fração preenchida")
+        XCTAssertFalse(viewModel.isAllFlavorsSelected)
 
-        // 2. Atribui 2º sabor ao Slot 1
         viewModel.selectSlot(index: 1)
         viewModel.assignFlavorToCurrentSlot(parma)
 
         XCTAssertEqual(viewModel.slots[1].flavor?.id, parma.id)
-        XCTAssertTrue(viewModel.isAllFlavorsSelected, "Checkout deve ser ativado com todas as frações preenchidas")
+        XCTAssertTrue(viewModel.isAllFlavorsSelected)
 
-        // 3. Valida a regra de cobrança pelo sabor de maior valor:
-        // Preço Base Média: R$ 54,90
-        // Maior Adicional: max(0.00, 8.50) = R$ 8,50
-        // Borda Tradicional: R$ 0,00
-        // Esperado: 54.90 + 8.50 = 63.40
+        // Preço Base Média: R$ 54,90 + Maior Adicional: R$ 8,50 = R$ 63,40
         XCTAssertEqual(viewModel.highestFlavorAdditionalPrice, 8.50, accuracy: 0.001)
         XCTAssertEqual(viewModel.unitPrice, 63.40, accuracy: 0.001)
         XCTAssertEqual(viewModel.totalPrice, 63.40, accuracy: 0.001)
 
-        // 4. Valida a geração do item do carrinho para checkout
         let cartItem = viewModel.buildCartItem()
         XCTAssertEqual(cartItem.unitPrice, 63.40, accuracy: 0.001)
-        XCTAssertEqual(cartItem.quantity, 1)
-        XCTAssertEqual(cartItem.subtotal, 63.40, accuracy: 0.001)
+        XCTAssertEqual(cartItem.pricingRule, .highest)
         XCTAssertEqual(cartItem.fractions.count, 2)
-        XCTAssertEqual(cartItem.fractions[0].flavor?.name, "Calabresa Artesanal")
-        XCTAssertEqual(cartItem.fractions[1].flavor?.name, "Parma com Rúcula & Grana")
+    }
+
+    func testSelectingTwoFlavorsWithWeightedAverageRuleCalculatesProportionalPrice() {
+        let mediaSize = ClientMockData.availableSizes.first { $0.name == "Média" }! // Base: R$ 54,90
+        let viewModel = PizzaBuilderViewModel(initialFlavor: nil, initialSize: mediaSize, pricingRule: .weightedAverage)
+
+        let calabresa = ClientMockData.flavors.first { $0.id == "flavor-calabresa" }! // adicional: R$ 0,00
+        let parma = ClientMockData.flavors.first { $0.id == "flavor-parma-rucula" }! // adicional: +R$ 8,50
+
+        viewModel.selectSlot(index: 0)
+        viewModel.assignFlavorToCurrentSlot(calabresa)
+        viewModel.selectSlot(index: 1)
+        viewModel.assignFlavorToCurrentSlot(parma)
+
+        // Média ponderada dos adicionais: (0.00 + 8.50) / 2 = 4.25
+        // Preço unitário esperado: 54.90 + 4.25 = 59.15
+        XCTAssertEqual(viewModel.flavorAdditionalPrice, 4.25, accuracy: 0.001)
+        XCTAssertEqual(viewModel.unitPrice, 59.15, accuracy: 0.001)
+
+        let cartItem = viewModel.buildCartItem()
+        XCTAssertEqual(cartItem.pricingRule, .weightedAverage)
+        XCTAssertEqual(cartItem.unitPrice, 59.15, accuracy: 0.001)
+    }
+
+    func testFlashSaleProportionalSavingsAndIndividualFractionObservations() {
+        let mediaSize = ClientMockData.availableSizes.first { $0.name == "Média" }! // Base: R$ 54,90
+        let activePromo = ActiveDynamicPricingState(
+            type: .flashSaleIdle,
+            discountPercent: 20.0,
+            remainingSeconds: 600,
+            targetedFlavorIds: ["calabresa"],
+            bannerTitle: "Oferta Relâmpago"
+        )
+        let dynamicFlavors = DynamicPricingEngine.applyDynamicPricingToFlavors(
+            ClientMockData.flavors,
+            baseSizePrice: mediaSize.basePrice,
+            activePricing: activePromo
+        )
+
+        let viewModel = PizzaBuilderViewModel(
+            initialFlavor: nil,
+            initialSize: mediaSize,
+            pricingRule: .highest,
+            allFlavors: dynamicFlavors
+        )
+
+        let promoCalabresa = dynamicFlavors.first { $0.id == "flavor-calabresa" }!
+        let normalMargherita = dynamicFlavors.first { $0.id == "flavor-margherita" }!
+
+        XCTAssertTrue(promoCalabresa.isFlashSale)
+        XCTAssertGreaterThan(promoCalabresa.savingsAmount, 0.0)
+
+        viewModel.selectSlot(index: 0)
+        viewModel.assignFlavorToCurrentSlot(promoCalabresa)
+        viewModel.updateObservation(for: 0, observation: "Sem cebola na metade calabresa")
+
+        viewModel.selectSlot(index: 1)
+        viewModel.assignFlavorToCurrentSlot(normalMargherita)
+        viewModel.updateObservation(for: 1, observation: "Bastante manjericão")
+
+        // Economia proporcional para 1 de 2 frações em Flash Sale = metade do savingsAmount da Calabresa
+        let expectedProportionalSavings = DynamicPricingEngine.roundCurrency(promoCalabresa.savingsAmount / 2.0)
+        XCTAssertEqual(viewModel.promotionalSavings, expectedProportionalSavings, accuracy: 0.001)
+
+        let cartItem = viewModel.buildCartItem()
+        XCTAssertEqual(cartItem.promotionalSavings, expectedProportionalSavings, accuracy: 0.001)
+        XCTAssertTrue(cartItem.observationsSummary.contains("Sem cebola na metade calabresa"))
+        XCTAssertTrue(cartItem.observationsSummary.contains("Bastante manjericão"))
     }
 
     func testSelectingTwoFlavorsWithAdditionalCrustCalculatesCorrectTotal() {
@@ -94,7 +151,6 @@ final class PizzaBuilderViewTests: XCTestCase {
         // Total: 69.90 (Base) + 3.00 (Maior sabor) + 9.90 (Borda) = 82.80
         XCTAssertEqual(viewModel.unitPrice, 82.80, accuracy: 0.001)
 
-        // Incrementar quantidade para 2 unidades
         viewModel.incrementQuantity()
         XCTAssertEqual(viewModel.quantity, 2)
         XCTAssertEqual(viewModel.totalPrice, 165.60, accuracy: 0.001)

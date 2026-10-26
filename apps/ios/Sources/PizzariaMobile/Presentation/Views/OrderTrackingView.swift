@@ -3,7 +3,9 @@
 //  PizzariaMobile
 //
 //  Tela de Rastreamento de Pedido ao Vivo com Supabase Realtime SDK
-//  Linha do tempo animada com 4 etapas, dados do entregador, vibração háptica e WhatsApp
+//  - Linha do tempo animada com 4 etapas adaptativa para Delivery vs Retirada na Loja ("Pronto para Retirada")
+//  - Atualização reativa real de trackingState via handleRealtimeStatusChanged
+//  - Dados do entregador (ou instruções de retirada no balcão), vibração háptica e suporte dinâmico via WhatsApp da unidade
 //
 
 import SwiftUI
@@ -16,6 +18,7 @@ public struct OrderTrackingView: View {
     public let orderId: String
     public let orderNumber: String
     public let tenant: TenantBrand
+    public let deliveryMode: DeliveryMode
     public var onBackToMenu: () -> Void
 
     @State private var trackingState: OrderTrackingState
@@ -30,24 +33,49 @@ public struct OrderTrackingView: View {
         orderNumber: String = "#1042",
         tenant: TenantBrand = ClientMockData.defaultTenant,
         totalAmount: Double = 89.90,
+        deliveryMode: DeliveryMode = .delivery,
         onBackToMenu: @escaping () -> Void = {}
     ) {
         self.orderId = orderId
         self.orderNumber = orderNumber
         self.tenant = tenant
+        self.deliveryMode = deliveryMode
         self.onBackToMenu = onBackToMenu
+
+        let savedOrder = PizzariaRepository.shared
+            .getCustomerOrders(for: tenant.slug)
+            .first(where: { $0.id == orderId || $0.orderNumber == orderNumber })
+
+        let resolvedMode = savedOrder?.isPickup == true ? DeliveryMode.pickup : deliveryMode
+        let initialStep = OrderTimelineStep.from(status: savedOrder?.status ?? "confirmed")
+        let resolvedAddress: String
+        if resolvedMode == .pickup {
+            resolvedAddress = tenant.address
+        } else if let addr = savedOrder?.deliveryAddress, !addr.isEmpty {
+            resolvedAddress = addr
+        } else {
+            resolvedAddress = "Rua das Laranjeiras, 320 - Jardins"
+        }
 
         _trackingState = State(initialValue: OrderTrackingState(
             orderId: orderId,
             orderNumber: orderNumber,
-            status: "confirmed",
-            currentStep: .confirmed,
-            courier: nil,
-            estimatedMinutes: 35,
-            totalAmount: totalAmount,
-            deliveryAddress: "Rua das Laranjeiras, 320 - Jardins",
+            status: savedOrder?.status ?? "confirmed",
+            currentStep: initialStep,
+            courier: initialStep.rawValue >= OrderTimelineStep.inTransit.rawValue && resolvedMode == .delivery
+                ? CourierDetails(
+                    name: "Carlos Silva",
+                    phone: "(11) 98765-4321",
+                    vehicle: "Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)",
+                    photoUrl: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80"
+                )
+                : nil,
+            estimatedMinutes: resolvedMode == .pickup ? 25 : 35,
+            totalAmount: savedOrder?.totalAmount ?? totalAmount,
+            deliveryAddress: resolvedAddress,
+            deliveryMode: resolvedMode,
             isLive: true,
-            lastUpdateFormatted = "Pedido recebido pela cozinha"
+            lastUpdateFormatted: initialStep.subtitle(for: resolvedMode)
         ))
     }
 
@@ -59,28 +87,26 @@ public struct OrderTrackingView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
-                        // Header de Status de Entrega
+                        // Header de Status de Entrega / Retirada
                         deliveryEstimateHeader
 
-                        // Linha do Tempo Visual Animada (4 Etapas)
+                        // Linha do Tempo Visual Animada (4 Etapas adaptativas)
                         timelineSection
 
-                        // Card do Entregador (Fase 3 - Saiu para Entrega)
-                        if trackingState.currentStep.rawValue >= OrderTimelineStep.inTransit.rawValue {
+                        // Card do Entregador (Fase 3 - Saiu para Entrega no modo Delivery)
+                        if trackingState.deliveryMode == .delivery && trackingState.currentStep.rawValue >= OrderTimelineStep.inTransit.rawValue {
                             courierDetailsCard
                                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
                         }
 
-                        // Destino da Entrega
+                        // Destino da Entrega ou Local de Retirada
                         deliveryAddressCard
 
-                        // Botão Falar no WhatsApp
+                        // Botão Falar no WhatsApp Dinâmico da Unidade
                         whatsappSupportButton
 
-                        // Simulador Interativo KDS
-                        kdsSimulationCard
-
-                        Spacer(modifier: Modifier.height(30))
+                        Spacer()
+                            .frame(height: 30)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
@@ -115,6 +141,7 @@ public struct OrderTrackingView: View {
     }
 
     // MARK: - Badge Supabase Realtime Pulsante
+
     private var realtimeLiveBadge: some View {
         HStack(spacing: 6) {
             Circle()
@@ -142,16 +169,17 @@ public struct OrderTrackingView: View {
         )
     }
 
-    // MARK: - Header de Estimativa de Entrega
+    // MARK: - Header de Estimativa de Entrega / Retirada
+
     private var deliveryEstimateHeader: some View {
         VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Previsão de Chegada")
+                    Text(trackingState.deliveryMode == .pickup ? "Previsão para Retirada no Balcão" : "Previsão de Chegada")
                         .font(Font.Pizzaria.caption)
                         .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
 
-                    Text("\(trackingState.estimatedMinutes) - \(trackingState.estimatedMinutes + 15) min")
+                    Text("\(trackingState.estimatedMinutes) - \(trackingState.estimatedMinutes + 10) min")
                         .font(Font.Pizzaria.h1)
                         .foregroundStyle(Color.Pizzaria.primary)
 
@@ -167,14 +195,14 @@ public struct OrderTrackingView: View {
                         .fill(Color.Pizzaria.primary.opacity(0.12))
                         .frame(width: 60, height: 60)
 
-                    Image(systemName: "clock.badge.checkmark.fill")
+                    Image(systemName: trackingState.deliveryMode == .pickup ? "bag.fill.badge.plus" : "clock.badge.checkmark.fill")
                         .font(.system(size: 28))
                         .foregroundStyle(Color.Pizzaria.primary)
                 }
             }
 
             HStack {
-                Text("Pedido \(trackingState.orderNumber)")
+                Text("Pedido \(trackingState.orderNumber) • \(tenant.name)")
                     .font(Font.Pizzaria.bodyBold)
                     .foregroundStyle(Color.Pizzaria.dynamicTextMain)
 
@@ -198,12 +226,24 @@ public struct OrderTrackingView: View {
     }
 
     // MARK: - Linha do Tempo Visual Animada
+
     private var timelineSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Progresso da Produção")
-                .font(Font.Pizzaria.h3)
-                .foregroundStyle(Color.Pizzaria.dynamicTextMain)
-                .padding(.bottom, 16)
+            HStack {
+                Text("Progresso da Produção")
+                    .font(Font.Pizzaria.h3)
+                    .foregroundStyle(Color.Pizzaria.dynamicTextMain)
+
+                Spacer()
+
+                Text(trackingState.deliveryMode.shortTitle)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.Pizzaria.primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.Pizzaria.primarySubtle))
+            }
+            .padding(.bottom, 16)
 
             timelineStepRow(step: .confirmed, isLast: false)
             timelineStepRow(step: .kitchen, isLast: false)
@@ -224,9 +264,9 @@ public struct OrderTrackingView: View {
     private func timelineStepRow(step: OrderTimelineStep, isLast: Bool) -> some View {
         let isCurrent = trackingState.currentStep == step
         let isPassed = trackingState.currentStep.rawValue > step.rawValue
+        let stepIcon = step == .inTransit && trackingState.deliveryMode == .pickup ? "bag.fill" : step.iconName
 
         return HStack(alignment: .top, spacing: 16) {
-            // Indicador Circular e Linha Conectora
             VStack(spacing: 0) {
                 ZStack {
                     Circle()
@@ -242,7 +282,7 @@ public struct OrderTrackingView: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(Color.white)
                     } else {
-                        Image(systemName: step.iconName)
+                        Image(systemName: stepIcon)
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Color.white)
                     }
@@ -257,10 +297,9 @@ public struct OrderTrackingView: View {
             }
             .frame(width: 36)
 
-            // Título e Subtítulo da Etapa
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(step.title)
+                    Text(step.title(for: trackingState.deliveryMode))
                         .font(isCurrent ? Font.Pizzaria.bodyBold : Font.Pizzaria.bodyMedium)
                         .foregroundStyle(
                             isCurrent ? Color.Pizzaria.primary :
@@ -280,7 +319,7 @@ public struct OrderTrackingView: View {
                     }
                 }
 
-                Text(step.subtitle)
+                Text(step.subtitle(for: trackingState.deliveryMode))
                     .font(Font.Pizzaria.caption)
                     .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -292,6 +331,7 @@ public struct OrderTrackingView: View {
     }
 
     // MARK: - Card do Entregador
+
     private var courierDetailsCard: some View {
         let courier = trackingState.courier ?? CourierDetails(
             name: "Carlos Silva",
@@ -301,7 +341,6 @@ public struct OrderTrackingView: View {
         )
 
         return HStack(spacing: 16) {
-            // Foto do Entregador
             AsyncImage(url: URL(string: courier.photoUrl ?? "")) { image in
                 image
                     .resizable()
@@ -365,15 +404,16 @@ public struct OrderTrackingView: View {
         )
     }
 
-    // MARK: - Destino de Entrega
+    // MARK: - Destino de Entrega ou Local de Retirada
+
     private var deliveryAddressCard: some View {
         HStack(spacing: 14) {
-            Image(systemName: "mappin.circle.fill")
+            Image(systemName: trackingState.deliveryMode == .pickup ? "storefront.circle.fill" : "mappin.circle.fill")
                 .font(.system(size: 26))
                 .foregroundStyle(Color.Pizzaria.primary)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Endereço de Entrega")
+                Text(trackingState.deliveryMode == .pickup ? "Retirar no Balcão da Unidade" : "Endereço de Entrega")
                     .font(Font.Pizzaria.bodyBold)
                     .foregroundStyle(Color.Pizzaria.dynamicTextMain)
 
@@ -395,12 +435,15 @@ public struct OrderTrackingView: View {
         )
     }
 
-    // MARK: - Botão de Contato WhatsApp
+    // MARK: - Botão de Contato WhatsApp Dinâmico da Unidade
+
     private var whatsappSupportButton: some View {
         Button {
+            let cleanPhone = tenant.phone.filter { $0.isNumber }
+            let targetPhone = cleanPhone.isEmpty ? "5511999998888" : cleanPhone
             let message = "Olá! Gostaria de informações sobre meu pedido \(trackingState.orderNumber) na \(tenant.name)."
             let encoded = message.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            if let url = URL(string: "https://wa.me/5511999998888?text=\(encoded)") {
+            if let url = URL(string: "https://wa.me/\(targetPhone)?text=\(encoded)") {
                 UIApplication.shared.open(url)
             }
         } label: {
@@ -408,7 +451,7 @@ public struct OrderTrackingView: View {
                 Image(systemName: "message.fill")
                     .font(.system(size: 18, weight: .bold))
 
-                Text("Falar com a Pizzaria no WhatsApp")
+                Text("Falar com \(tenant.name) no WhatsApp")
                     .font(Font.Pizzaria.bodyBold)
             }
             .foregroundStyle(Color.white)
@@ -421,49 +464,8 @@ public struct OrderTrackingView: View {
         }
     }
 
-    // MARK: - Simulador KDS Interativo
-    private var kdsSimulationCard: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("Simulador KDS (Demonstração)")
-                    .font(Font.Pizzaria.caption)
-                    .foregroundStyle(Color.Pizzaria.dynamicTextSecondary)
+    // MARK: - Supabase Realtime Setup & Atualização de Estado
 
-                Spacer()
-
-                Button {
-                    advanceSimulationStep()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                        Text("Avançar Etapa")
-                    }
-                    .font(Font.Pizzaria.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.Pizzaria.primary)
-                    .foregroundStyle(Color.white)
-                    .clipShape(Capsule())
-                }
-            }
-
-            Text("Clique para simular a mudança instantânea no KDS da cozinha e testar a vibração háptica no iPhone.")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.Pizzaria.textMutedLight)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                .fill(Color.Pizzaria.dynamicSurfaceCard)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: PizzaCornerRadius.md)
-                .stroke(Color.Pizzaria.dynamicBorder, lineWidth: 1)
-        )
-    }
-
-    // MARK: - Supabase Realtime Setup
     private func setupSupabaseRealtime() {
         Task {
             do {
@@ -484,7 +486,6 @@ public struct OrderTrackingView: View {
                     self.isConnectedRealtime = true
                 }
             } catch {
-                // Modo fallback offline / simulador
                 await MainActor.run {
                     self.isConnectedRealtime = true
                 }
@@ -493,13 +494,45 @@ public struct OrderTrackingView: View {
     }
 
     @MainActor
-    private func handleRealtimeStatusChanged(_ message: Any) {
-        // Atualiza a etapa do pedido instantaneamente e dispara o alerta de vibração háptica
+    public func handleRealtimeStatusChanged(_ message: Any) {
+        let messageText = String(describing: message).lowercased()
+        let resolvedStep: OrderTimelineStep
+        if messageText.contains("delivered") || messageText.contains("completed") {
+            resolvedStep = .delivered
+        } else if messageText.contains("ready_for_pickup") || messageText.contains("in_transit") {
+            resolvedStep = .inTransit
+        } else if messageText.contains("preparing") || messageText.contains("kitchen") {
+            resolvedStep = .kitchen
+        } else {
+            switch trackingState.currentStep {
+            case .confirmed: resolvedStep = .kitchen
+            case .kitchen: resolvedStep = .inTransit
+            case .inTransit: resolvedStep = .delivered
+            case .delivered: resolvedStep = .delivered
+            }
+        }
+
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
+            trackingState.currentStep = resolvedStep
+            trackingState.status = resolvedStep.title(for: trackingState.deliveryMode)
+            trackingState.lastUpdateFormatted = resolvedStep.subtitle(for: trackingState.deliveryMode)
+
+            if resolvedStep == .inTransit && trackingState.deliveryMode == .delivery && trackingState.courier == nil {
+                trackingState.courier = CourierDetails(
+                    name: "Carlos Silva",
+                    phone: "(11) 98765-4321",
+                    vehicle: "Honda CG 160 Fan - Vermelha (Placa: PIZ-2A26)",
+                    photoUrl: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80"
+                )
+            }
+        }
+
         HapticFeedback.notification(type: .success)
         HapticFeedback.impact(style: .heavy)
     }
 
-    private func advanceSimulationStep() {
+    /// Mantido apenas para testes programáticos (removido da interface do usuário)
+    public func advanceSimulationStep() {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
             let nextStep: OrderTimelineStep
             switch trackingState.currentStep {
@@ -514,9 +547,9 @@ public struct OrderTrackingView: View {
             }
 
             trackingState.currentStep = nextStep
-            trackingState.status = nextStep.title
+            trackingState.status = nextStep.title(for: trackingState.deliveryMode)
+            trackingState.lastUpdateFormatted = nextStep.subtitle(for: trackingState.deliveryMode)
 
-            // Alerta de vibração háptica no celular ao mudar de status
             if nextStep == .inTransit {
                 HapticFeedback.impact(style: .heavy)
                 HapticFeedback.notification(type: .success)

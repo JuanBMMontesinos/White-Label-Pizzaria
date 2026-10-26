@@ -68,6 +68,11 @@ apps/android/
    - Interceptor HTTP que injeta dinamicamente o cabeçalho `X-Tenant-Slug` e `Authorization: Bearer <token>` em todas as requisições.
    - Método `ensureValidSession()` thread-safe (via `Mutex`) para renovação de tokens antes de chamadas de rede.
 
+5. **Paridade Funcional Completa com `apps/web-client` (`br.com.pizzaria.client`):**
+   - **Precificação Dinâmica (`DynamicPricingEngine`)**: Suporte a `FLASH_SALE_IDLE` (cronômetro regressivo `MM:SS` e badges de desconto), `PEAK_MODULATION` (sobretaxa de entrega) e `enforceFloorPrice` (piso de custo `minCostPrice`).
+   - **Montador Fracionado e Carrinho Multi-Tenant**: Regras `HIGHEST` e `WEIGHTED_AVERAGE`, descontos proporcionais por fração, observações individuais por fatia, carrinho particionado por estabelecimento (`cartsByTenant`), barra de progresso de pedido mínimo e cupons (`PIZZA10`, `PRIMEIRACOMPRA`, `FRETEGRATIS`).
+   - **Minha Conta, Checkout Antifraude e Rastreamento**: Modal `CustomerAccountDialog` (Google OAuth PKCE, Meus Dados & Endereço em `tenant_customers` com ViaCEP e Histórico de Compras com "Pedir Novamente"), ocultação de pagamento na entrega em modo `TAKEAWAY`, submenu Maquininha vs Troco em Dinheiro, `CardBrandIcon` vetorial (36×24dp), geração Pix EMV `CRC16-CCITT`, recuperação de pedido ativo no topo da vitrine e suporte WhatsApp dinâmico.
+
 ---
 
 ## 🍏 2. Projeto iOS Nativo (`/apps/ios`)
@@ -119,9 +124,9 @@ apps/ios/
    - Implementa `AuthLocalStorage` delegando a persistência de sessão ao `KeychainManager`.
    - Injeta o cabeçalho `X-Tenant-Slug` em todas as operações com suporte a troca dinâmica de estabelecimento.
 
-5. **SwiftUI Moderno ([`HomeViewModel.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Presentation/ViewModels/HomeViewModel.swift) & [`HomeView.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Presentation/Views/HomeView.swift)):**
+5. **SwiftUI Moderno e Jornada Completa do Cliente (`Sources/PizzariaMobile`):**
    - Gerenciamento de estado com `@Observable` e `@MainActor`.
-   - Navegação estruturada em `NavigationStack`, seletor de tenant em tempo real, badges de status de pedido e carrinho dinâmico.
+   - Paridade 1:1 com `apps/web-client`: `DynamicPricingEngine`, `PizzaPricingEngine` (`highest` e `weightedAverage`), observações por fração, `cartsByTenant` persistente, `CustomerAccountSheet` ("Minha Conta" com Google OAuth, endereço por tenant e "Pedir Novamente"), matriz antifraude Delivery vs Pickup, `CardBrandIconView` (36×24pt), Apple Pay + Pix EMV `CRC16-CCITT`, barra de recuperação de pedido ativo e rastreamento ao vivo com WhatsApp dinâmico.
 
 ---
 

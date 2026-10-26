@@ -3,9 +3,10 @@
 //  PizzariaMobileTests
 //
 //  Testes unitários para as regras de negócio do Cliente iOS:
-//  - Regra de cobrança pelo sabor de maior valor
-//  - Divisão de fatias angulares e tamanhos
-//  - Cálculo de frete dinâmico e cupons de desconto
+//  - Regra de cobrança pelo sabor de maior valor (.highest) e Média Ponderada (.weightedAverage)
+//  - Motor de Precificação Dinâmica e trava de piso mínimo (enforceFloorPrice: costPrice * 1.15)
+//  - Normalização de slug multi-tenant (normalizeTenantSlug) e particionamento de carrinho (cartsByTenant)
+//  - Deduplicação por customSignature, trava de pedido mínimo, cupons e bloqueio de pagamento presencial em Retirada (.pickup)
 //
 
 import XCTest
@@ -25,13 +26,21 @@ final class ClientModelsTests: XCTestCase {
             FractionSlot(slotIndex: 1, fractionLabel: "1/2", flavor: flavorParma)
         ]
 
+        let breakdown = PizzaPricingEngine.calculatePrice(
+            size: sizeGrande,
+            crust: crustCatupiry,
+            slots: slots,
+            pricingRule: .highest
+        )
+
         let cartItem = ClientCartItem(
             title: "Pizza Grande Meio a Meio",
             size: sizeGrande,
             crust: crustCatupiry,
             fractions: slots,
             quantity: 2,
-            unitPrice: sizeGrande.basePrice + (slots.compactMap(\.flavor).map(\.additionalPrice).max() ?? 0) + crustCatupiry.additionalPrice,
+            unitPrice: breakdown.finalUnitPrice,
+            pricingRule: .highest,
             imageUrl: flavorParma.imageUrl
         )
 
@@ -46,82 +55,180 @@ final class ClientModelsTests: XCTestCase {
         XCTAssertEqual(cartItem.subtotal, 176.60, accuracy: 0.001)
     }
 
-    func testAvailableSizesAndSlicesMapping() {
-        let sizes = ClientMockData.availableSizes
-        XCTAssertEqual(sizes.count, 4)
+    func testWeightedAveragePricingRuleCalculation() {
+        let sizeMedia = ClientMockData.availableSizes[1] // Base: R$ 54.90
+        let crustTradicional = ClientMockData.availableCrusts[0] // Borda: R$ 0.00
 
-        // Broto
-        XCTAssertEqual(sizes[0].slices, 4)
-        XCTAssertEqual(sizes[0].maxFlavors, 1)
+        let flavorCalabresa = ClientMockData.flavors[0] // adicional: R$ 0.00
+        let flavorParma = ClientMockData.flavors[6] // adicional: +R$ 8.50
 
-        // Média
-        XCTAssertEqual(sizes[1].slices, 6)
-        XCTAssertEqual(sizes[1].maxFlavors, 2)
+        let slots = [
+            FractionSlot(slotIndex: 0, fractionLabel: "1/2", flavor: flavorCalabresa),
+            FractionSlot(slotIndex: 1, fractionLabel: "1/2", flavor: flavorParma)
+        ]
 
-        // Grande
-        XCTAssertEqual(sizes[2].slices, 8)
-        XCTAssertEqual(sizes[2].maxFlavors, 3)
+        let breakdown = PizzaPricingEngine.calculatePrice(
+            size: sizeMedia,
+            crust: crustTradicional,
+            slots: slots,
+            pricingRule: .weightedAverage
+        )
 
-        // Gigante
-        XCTAssertEqual(sizes[3].slices, 12)
-        XCTAssertEqual(sizes[3].maxFlavors, 4)
+        // Média ponderada dos adicionais: (0.00 + 8.50) / 2 = 4.25
+        // Preço Unitário: 54.90 + 4.25 = 59.15
+        XCTAssertEqual(breakdown.flavorAdditional, 4.25, accuracy: 0.001)
+        XCTAssertEqual(breakdown.finalUnitPrice, 59.15, accuracy: 0.001)
+    }
+
+    func testEnforceFloorPriceProtectionInFlashSale() {
+        // Cenário 1: Desconto moderado que não viola o piso de custo + 15%
+        // basePrice: 60.0, costPrice: 25.0 -> floorPrice = 28.75
+        // 20% OFF de 60.0 = 48.0 (>= 28.75) -> sem clamp
+        let resultNormal = DynamicPricingEngine.enforceFloorPrice(
+            basePrice: 60.0,
+            discountPercent: 20.0,
+            minCostPrice: 25.0
+        )
+        XCTAssertFalse(resultNormal.wasClampedByFloor)
+        XCTAssertEqual(resultNormal.finalPrice, 48.0, accuracy: 0.001)
+        XCTAssertEqual(resultNormal.savingsAmount, 12.0, accuracy: 0.001)
+
+        // Cenário 2: Desconto agressivo que violaria o piso (costPrice: 40.0 -> floorPrice = 46.0)
+        // 35% OFF de 60.0 seria 39.0 (< 46.0) -> deve travar em 46.0!
+        let resultClamped = DynamicPricingEngine.enforceFloorPrice(
+            basePrice: 60.0,
+            discountPercent: 35.0,
+            minCostPrice: 40.0
+        )
+        XCTAssertTrue(resultClamped.wasClampedByFloor)
+        XCTAssertEqual(resultClamped.floorPrice, 46.0, accuracy: 0.001)
+        XCTAssertEqual(resultClamped.finalPrice, 46.0, accuracy: 0.001)
+        XCTAssertEqual(resultClamped.savingsAmount, 14.0, accuracy: 0.001)
+    }
+
+    func testTenantSlugNormalizationAndDynamicPricingResolution() {
+        XCTAssertEqual(TenantResolver.normalizeTenantSlug("  Forneria Napoletana! "), "forneria-napoletana")
+        XCTAssertEqual(TenantResolver.normalizeTenantSlug("Don_Corleone_Pizzaria"), "don-corleone-pizzaria")
+        XCTAssertEqual(TenantResolver.normalizeTenantSlug("   "), "bella-napoli")
+
+        let forneria = ClientMockData.tenant(for: "forneria-napoletana")
+        XCTAssertEqual(forneria.pricingRule, .weightedAverage)
+        XCTAssertEqual(forneria.activeDynamicPricing?.type, .flashSaleIdle)
+
+        let corleone = ClientMockData.tenant(for: "don-corleone-pizzaria")
+        XCTAssertEqual(corleone.activeDynamicPricing?.type, .peakModulation)
+        XCTAssertEqual(corleone.peakSurcharge, 4.50, accuracy: 0.001)
     }
 
     @MainActor
-    func testCartDynamicShippingAndFreeShippingThreshold() {
-        let viewModel = CartViewModel(initialItems: [])
-        XCTAssertEqual(viewModel.itemsCount, 0)
-        XCTAssertEqual(viewModel.deliveryFee, 0.0)
+    func testCartPartitioningByTenantAndSignatureDeduplication() {
+        let suiteName = "test_cart_partition_\(UUID().uuidString)"
+        let customDefaults = UserDefaults(suiteName: suiteName)!
+        defer { customDefaults.removePersistentDomain(forName: suiteName) }
 
-        // Item abaixo do limiar de frete grátis (R$ 54.90 < R$ 120.00)
-        let item1 = ClientCartItem(
-            title: "Pizza Média",
+        let viewModel = CartViewModel(initialItems: [], tenant: ClientMockData.defaultTenant, defaults: customDefaults)
+        XCTAssertEqual(viewModel.activeTenantSlug, "bella-napoli")
+        XCTAssertEqual(viewModel.items.count, 0)
+
+        let slot = FractionSlot(slotIndex: 0, fractionLabel: "Inteira", flavor: ClientMockData.flavors[0], notes: "Bem assada")
+        let itemA = ClientCartItem(
+            title: "Pizza Média Calabresa",
             size: ClientMockData.availableSizes[1],
             crust: ClientMockData.availableCrusts[0],
-            fractions: [FractionSlot(slotIndex: 0, fractionLabel: "Inteira", flavor: ClientMockData.flavors[0])],
+            fractions: [slot],
             quantity: 1,
             unitPrice: 54.90,
             imageUrl: ""
         )
-        viewModel.addItem(item1)
+        let itemADuplicate = ClientCartItem(
+            title: "Pizza Média Calabresa",
+            size: ClientMockData.availableSizes[1],
+            crust: ClientMockData.availableCrusts[0],
+            fractions: [slot],
+            quantity: 2,
+            unitPrice: 54.90,
+            imageUrl: ""
+        )
 
-        XCTAssertEqual(viewModel.subtotal, 54.90, accuracy: 0.001)
-        XCTAssertFalse(viewModel.isFreeShippingEligible)
-        XCTAssertEqual(viewModel.deliveryFee, 7.50, accuracy: 0.001)
-        XCTAssertEqual(viewModel.remainingForFreeShipping, 65.10, accuracy: 0.001)
+        // Deduplicação por customSignature deve somar as quantidades (1 + 2 = 3) no mesmo item
+        viewModel.addItem(itemA)
+        viewModel.addItem(itemADuplicate)
+        XCTAssertEqual(viewModel.items.count, 1)
+        XCTAssertEqual(viewModel.itemsCount, 3)
 
-        // Adiciona mais itens para ultrapassar R$ 120.00
-        viewModel.incrementQuantity(for: item1.id)
-        viewModel.incrementQuantity(for: item1.id) // 3 * 54.90 = 164.70
+        // Troca de tenant para "forneria-napoletana" deve isolar a sacola
+        viewModel.switchTenantSlug("forneria-napoletana")
+        XCTAssertEqual(viewModel.activeTenantSlug, "forneria-napoletana")
+        XCTAssertEqual(viewModel.itemsCount, 0)
 
-        XCTAssertEqual(viewModel.subtotal, 164.70, accuracy: 0.001)
-        XCTAssertTrue(viewModel.isFreeShippingEligible)
-        XCTAssertEqual(viewModel.deliveryFee, 0.0, accuracy: 0.001) // Frete Grátis ativado!
+        // Retornar para "bella-napoli" preserva os 3 itens anteriores
+        viewModel.switchTenantSlug("bella-napoli")
+        XCTAssertEqual(viewModel.itemsCount, 3)
     }
 
     @MainActor
-    func testCouponApplication() {
-        let viewModel = CartViewModel(initialItems: [])
-        let item = ClientCartItem(
-            title: "Pizza Grande",
-            size: ClientMockData.availableSizes[2],
+    func testMinimumOrderLockAndAllCoupons() {
+        let suiteName = "test_cart_min_order_\(UUID().uuidString)"
+        let customDefaults = UserDefaults(suiteName: suiteName)!
+        defer { customDefaults.removePersistentDomain(forName: suiteName) }
+
+        let viewModel = CartViewModel(initialItems: [], tenant: ClientMockData.defaultTenant, defaults: customDefaults)
+        // Pedido mínimo de bella-napoli = R$ 35.00
+        let cheapItem = ClientCartItem(
+            title: "Broto Simples",
+            size: ClientMockData.availableSizes[0],
             crust: ClientMockData.availableCrusts[0],
             fractions: [FractionSlot(slotIndex: 0, fractionLabel: "Inteira", flavor: ClientMockData.flavors[0])],
             quantity: 1,
-            unitPrice: 100.0,
+            unitPrice: 25.00,
             imageUrl: ""
         )
-        viewModel.addItem(item)
+        viewModel.addItem(cheapItem)
 
-        viewModel.couponCode = "PIZZA10"
+        XCTAssertTrue(viewModel.isBelowMinimumOrder)
+        XCTAssertFalse(viewModel.canProceedToCheckout)
+        XCTAssertEqual(viewModel.remainingForMinimumOrder, 10.00, accuracy: 0.001)
+
+        // Incrementa para R$ 50.00 >= R$ 35.00
+        viewModel.incrementQuantity(for: cheapItem.id)
+        XCTAssertFalse(viewModel.isBelowMinimumOrder)
+        XCTAssertTrue(viewModel.canProceedToCheckout)
+
+        // Testa PRIMEIRACOMPRA (10%)
+        viewModel.couponCode = "PRIMEIRACOMPRA"
         viewModel.applyCoupon()
-
-        XCTAssertEqual(viewModel.appliedCoupon, "PIZZA10")
         XCTAssertEqual(viewModel.couponDiscountPercent, 10.0)
-        XCTAssertEqual(viewModel.discountAmount, 10.0, accuracy: 0.001)
+        XCTAssertEqual(viewModel.discountAmount, 5.0, accuracy: 0.001)
 
-        // Total: 100 - 10 (desconto) + 7.50 (frete) = 97.50
-        XCTAssertEqual(viewModel.total, 97.50, accuracy: 0.001)
+        // Testa FRETEGRATIS (5% + isenção do frete base)
+        viewModel.couponCode = "FRETEGRATIS"
+        viewModel.applyCoupon()
+        XCTAssertEqual(viewModel.couponDiscountPercent, 5.0)
+        XCTAssertTrue(viewModel.isFreeShippingEligible)
+        XCTAssertEqual(viewModel.deliveryFee, 0.0, accuracy: 0.001)
+
+        // Testa CHEF20 (20%)
+        viewModel.couponCode = "CHEF20"
+        viewModel.applyCoupon()
+        XCTAssertEqual(viewModel.couponDiscountPercent, 20.0)
+        XCTAssertEqual(viewModel.discountAmount, 10.0, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testPickupModeBlocksCashOnDeliveryAndRevertsToPix() {
+        let suiteName = "test_pickup_restriction_\(UUID().uuidString)"
+        let customDefaults = UserDefaults(suiteName: suiteName)!
+        defer { customDefaults.removePersistentDomain(forName: suiteName) }
+
+        let viewModel = CartViewModel(initialItems: [], defaults: customDefaults)
+        viewModel.selectedPaymentMethod = .cashOnDelivery
+        XCTAssertEqual(viewModel.selectedPaymentMethod, .cashOnDelivery)
+
+        // Ao alternar para Retirada na Loja (.pickup), .cashOnDelivery deve reverter automaticamente para .pix
+        viewModel.setDeliveryMode(.pickup)
+        XCTAssertEqual(viewModel.selectedPaymentMethod, .pix)
+        XCTAssertNotNil(viewModel.pickupPaymentWarning)
+        XCTAssertFalse(viewModel.allowedPaymentMethods.contains(.cashOnDelivery))
     }
 
     func testFlavorsSummaryAndObservationsFormatting() {

@@ -1,9 +1,6 @@
 package br.com.pizzaria.client
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,9 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalPizza
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Store
@@ -40,6 +40,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -57,8 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,27 +71,34 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import java.util.Locale
+import kotlin.math.max
 
 /**
  * Tela 4: Carrinho de Compras do Cliente (CartScreen.kt)
  *
- * Inclui:
- * - Listagem dos itens com detalhamento completo de sabores, bordas e observações por fração.
- * - Modificadores de quantidade (+ / -).
- * - Remoção fluida de itens com gesto swipe-to-delete (SwipeToDismissBox do Material 3).
- * - Seletor de modalidade de entrega (Delivery vs Retirada no Balcão).
- * - Resumo financeiro (Subtotal, Taxa de Entrega e Total Geral destacado).
- * - Botão de avanço para o checkout.
+ * Sincronizado com apps/web-client:
+ * - Cabeçalho com o nome da pizzaria ativa (sacola particionada por tenant).
+ * - Tags de "⚡ Oferta Relâmpago" e economia nos itens promocionais.
+ * - Campo de Cupom de Desconto ('PIZZA10', 'PRIMEIRACOMPRA', 'FRETEGRATIS').
+ * - Aviso de Taxa de Pico (PEAK_MODULATION) quando ativa.
+ * - Barra de Progresso de Pedido Mínimo bloqueando o botão de avanço se `subtotal < tenant.minimumOrder`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CartScreen(
     items: List<ClientCartItem>,
     tenant: TenantBrand = ClientMockData.defaultTenant,
+    initialDeliveryMode: DeliveryMode = DeliveryMode.DELIVERY,
+    initialCouponCode: String = "",
     onBackToMenu: () -> Unit = {},
     onUpdateQuantity: (itemId: String, newQuantity: Int) -> Unit = { _, _ -> },
     onRemoveItem: (ClientCartItem) -> Unit = {},
-    onProceedToCheckout: () -> Unit = {}
+    onProceedToCheckout: () -> Unit = {},
+    onProceedToCheckoutWithDetails: (
+        deliveryMode: DeliveryMode,
+        couponCode: String,
+        discountAmount: Double
+    ) -> Unit = { _, _, _ -> }
 ) {
     val brandPrimary = Color(0xFFFA6F29)
     val surfaceDark = Color(0xFF1B1411)
@@ -94,18 +106,79 @@ fun CartScreen(
     val textMain = Color.White
     val textSec = Color(0xFFDCCAC3)
 
-    var isDeliveryMode by remember { mutableStateOf(true) }
+    var deliveryMode by remember { mutableStateOf(initialDeliveryMode) }
+    var couponInput by remember { mutableStateOf(initialCouponCode) }
+    var appliedCoupon by remember {
+        mutableStateOf<CouponValidationResult?>(
+            if (initialCouponCode.isNotBlank()) {
+                PaymentValidationUtils.validateCoupon(initialCouponCode, items.sumOf { it.subtotal })
+            } else {
+                null
+            }
+        )
+    }
 
     val subtotal by remember(items) {
-        derivedStateOf { items.sumOf { it.subtotal } }
+        derivedStateOf { DynamicPricingEngine.roundCurrency(items.sumOf { it.subtotal }) }
     }
 
-    val deliveryFee by remember(isDeliveryMode, tenant) {
-        derivedStateOf { if (isDeliveryMode) tenant.deliveryFee else 0.0 }
+    val peakSurcharge by remember(tenant) {
+        derivedStateOf {
+            val active = tenant.activeDynamicPricing
+            if (active?.hasActiveEvent == true && active.eventType == DynamicPricingEventType.PEAK_MODULATION) {
+                active.deliverySurcharge
+            } else {
+                0.0
+            }
+        }
     }
 
-    val totalAmount by remember(subtotal, deliveryFee) {
-        derivedStateOf { subtotal + deliveryFee }
+    val freightResult by remember(subtotal, deliveryMode, tenant, peakSurcharge) {
+        derivedStateOf {
+            PaymentValidationUtils.calculateDeliveryFreight(
+                subtotal = subtotal,
+                cep = "",
+                baseFee = tenant.deliveryFee,
+                peakSurcharge = peakSurcharge,
+                deliveryMode = deliveryMode
+            )
+        }
+    }
+
+    val couponDiscount by remember(appliedCoupon, subtotal) {
+        derivedStateOf {
+            val current = appliedCoupon
+            if (current != null && current.isValid) {
+                PaymentValidationUtils.validateCoupon(current.code, subtotal).discountAmount
+            } else {
+                0.0
+            }
+        }
+    }
+
+    val totalFlashSavings by remember(items) {
+        derivedStateOf {
+            DynamicPricingEngine.roundCurrency(items.sumOf { it.savingsAmount * it.quantity })
+        }
+    }
+
+    val totalAmount by remember(subtotal, freightResult, couponDiscount) {
+        derivedStateOf {
+            DynamicPricingEngine.roundCurrency(max(0.0, subtotal + freightResult.fee - couponDiscount))
+        }
+    }
+
+    val minOrderAmount = tenant.minimumOrder
+    val isMinimumOrderMet by remember(subtotal, minOrderAmount) {
+        derivedStateOf { subtotal >= minOrderAmount }
+    }
+    val missingForMinOrder by remember(subtotal, minOrderAmount) {
+        derivedStateOf { DynamicPricingEngine.roundCurrency(max(0.0, minOrderAmount - subtotal)) }
+    }
+    val minOrderProgress by remember(subtotal, minOrderAmount) {
+        derivedStateOf {
+            if (minOrderAmount <= 0.0) 1f else (subtotal / minOrderAmount).toFloat().coerceIn(0f, 1f)
+        }
     }
 
     Surface(
@@ -114,7 +187,7 @@ fun CartScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // =================================================================
-            // TOP BAR DO CARRINHO
+            // TOP BAR DO CARRINHO COM NOME DA PIZZARIA ATIVA
             // =================================================================
             Row(
                 modifier = Modifier
@@ -133,13 +206,13 @@ fun CartScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Meu Carrinho",
+                        text = "Sacola • ${tenant.name}",
                         color = textMain,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${items.size} ${if (items.size == 1) "item adicionado" else "itens adicionados"}",
+                        text = "${items.sumOf { it.quantity }} ${if (items.sumOf { it.quantity } == 1) "item adicionado" else "itens adicionados"}",
                         color = textSec,
                         fontSize = 12.sp
                     )
@@ -188,7 +261,7 @@ fun CartScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "Que tal explorar as delícias artesanais no nosso cardápio e montar sua pizza favorita?",
+                            text = "Que tal explorar as delícias artesanais da ${tenant.name} e montar sua pizza favorita?",
                             color = textSec,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -216,7 +289,7 @@ fun CartScreen(
                 }
             } else {
                 // =============================================================
-                // LISTAGEM DOS ITENS COM SWIPE-TO-DELETE
+                // LISTAGEM DOS ITENS, CUPOM, MODALIDADE E BARRA DE PEDIDO MÍNIMO
                 // =============================================================
                 LazyColumn(
                     modifier = Modifier
@@ -225,6 +298,87 @@ fun CartScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // BARRA DE PROGRESSO DE PEDIDO MÍNIMO
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isMinimumOrderMet) Color(0xFF0F2E1A) else Color(0xFF331E14),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isMinimumOrderMet) Color(0xFF22C55E) else Color(0xFFF59E0B)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isMinimumOrderMet) {
+                                            "✓ Pedido mínimo atingido (R$ ${String.format(Locale("pt", "BR"), "%.2f", minOrderAmount)})"
+                                        } else {
+                                            "Faltam R$ ${String.format(Locale("pt", "BR"), "%.2f", missingForMinOrder)} para o pedido mínimo"
+                                        },
+                                        color = if (isMinimumOrderMet) Color(0xFF86EFAC) else Color(0xFFFDE68A),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${(minOrderProgress * 100).toInt()}%",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                LinearProgressIndicator(
+                                    progress = { minOrderProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = if (isMinimumOrderMet) Color(0xFF22C55E) else brandPrimary,
+                                    trackColor = Color(0xFF1F1612)
+                                )
+                            }
+                        }
+                    }
+
+                    // AVISO DE TAXA DE PICO SE ATIVA
+                    if (peakSurcharge > 0.0 && deliveryMode == DeliveryMode.DELIVERY) {
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF3A1616),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEF4444))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF87171),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Taxa de Pico ativa (+R$ ${String.format(Locale("pt", "BR"), "%.2f", peakSurcharge)}) devido à alta demanda no forno.",
+                                        color = Color(0xFFFECACA),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Dica de gesto swipe
                     item {
                         Text(
@@ -251,7 +405,79 @@ fun CartScreen(
                         )
                     }
 
-                    // Seletor de Tipo de Pedido (Delivery vs Retirada)
+                    // CAMPO DE CUPOM DE DESCONTO (PIZZA10, PRIMEIRACOMPRA, FRETEGRATIS)
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(cardBg)
+                                .border(1.dp, Color(0xFF382B24), RoundedCornerShape(18.dp))
+                                .padding(16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalOffer,
+                                    contentDescription = null,
+                                    tint = brandPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Cupom de Desconto",
+                                    color = textMain,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = couponInput,
+                                    onValueChange = { couponInput = it.uppercase(Locale.ROOT) },
+                                    placeholder = { Text("Ex: PIZZA10 ou FRETEGRATIS", color = Color.Gray, fontSize = 12.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedBorderColor = brandPrimary,
+                                        unfocusedBorderColor = Color(0xFF3E2E27)
+                                    )
+                                )
+
+                                Button(
+                                    onClick = {
+                                        appliedCoupon = PaymentValidationUtils.validateCoupon(couponInput, subtotal)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = brandPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Text("Aplicar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+
+                            appliedCoupon?.let { res ->
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = res.message,
+                                    color = if (res.isValid) Color(0xFF4ADE80) else Color(0xFFF87171),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    // Seletor de Tipo de Pedido (Entrega vs Retirar na Loja)
                     item {
                         Column(
                             modifier = Modifier
@@ -275,17 +501,18 @@ fun CartScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 // Opção 1: Delivery
+                                val isDelivery = deliveryMode == DeliveryMode.DELIVERY
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isDeliveryMode) brandPrimary else Color(0xFF1F1714))
+                                        .background(if (isDelivery) brandPrimary else Color(0xFF1F1714))
                                         .border(
                                             1.dp,
-                                            if (isDeliveryMode) Color(0xFFFF9D66) else Color(0xFF332620),
+                                            if (isDelivery) Color(0xFFFF9D66) else Color(0xFF332620),
                                             RoundedCornerShape(12.dp)
                                         )
-                                        .clickable { isDeliveryMode = true }
+                                        .clickable { deliveryMode = DeliveryMode.DELIVERY }
                                         .padding(12.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -293,13 +520,13 @@ fun CartScreen(
                                         Icon(
                                             imageVector = Icons.Default.DeliveryDining,
                                             contentDescription = null,
-                                            tint = if (isDeliveryMode) Color.White else textSec,
+                                            tint = if (isDelivery) Color.White else textSec,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "Entrega",
-                                            color = if (isDeliveryMode) Color.White else textSec,
+                                            color = if (isDelivery) Color.White else textSec,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -307,17 +534,18 @@ fun CartScreen(
                                 }
 
                                 // Opção 2: Retirada
+                                val isTakeaway = deliveryMode == DeliveryMode.TAKEAWAY
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (!isDeliveryMode) brandPrimary else Color(0xFF1F1714))
+                                        .background(if (isTakeaway) brandPrimary else Color(0xFF1F1714))
                                         .border(
                                             1.dp,
-                                            if (!isDeliveryMode) Color(0xFFFF9D66) else Color(0xFF332620),
+                                            if (isTakeaway) Color(0xFFFF9D66) else Color(0xFF332620),
                                             RoundedCornerShape(12.dp)
                                         )
-                                        .clickable { isDeliveryMode = false }
+                                        .clickable { deliveryMode = DeliveryMode.TAKEAWAY }
                                         .padding(12.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -325,13 +553,13 @@ fun CartScreen(
                                         Icon(
                                             imageVector = Icons.Default.Store,
                                             contentDescription = null,
-                                            tint = if (!isDeliveryMode) Color.White else textSec,
+                                            tint = if (isTakeaway) Color.White else textSec,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Retirar no Balcão",
-                                            color = if (!isDeliveryMode) Color.White else textSec,
+                                            text = "Retirar na Loja",
+                                            color = if (isTakeaway) Color.White else textSec,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -373,6 +601,42 @@ fun CartScreen(
                                 )
                             }
 
+                            if (totalFlashSavings > 0.0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(text = "⚡ Economia Oferta Relâmpago", color = Color(0xFFFBBF24), fontSize = 12.sp)
+                                    Text(
+                                        text = String.format(Locale("pt", "BR"), "-R$ %.2f", totalFlashSavings),
+                                        color = Color(0xFFFBBF24),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            if (couponDiscount > 0.0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Desconto Cupom (${appliedCoupon?.code})",
+                                        color = Color(0xFF4ADE80),
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = String.format(Locale("pt", "BR"), "-R$ %.2f", couponDiscount),
+                                        color = Color(0xFF4ADE80),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(6.dp))
 
                             Row(
@@ -380,13 +644,13 @@ fun CartScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (isDeliveryMode) "Taxa de entrega" else "Taxa de retirada",
+                                    text = if (deliveryMode == DeliveryMode.DELIVERY) "Taxa de entrega" else "Taxa de retirada",
                                     color = textSec,
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = if (deliveryFee > 0) String.format(Locale("pt", "BR"), "R$ %.2f", deliveryFee) else "Grátis",
-                                    color = if (deliveryFee > 0) textMain else Color(0xFF22C55E),
+                                    text = if (freightResult.fee > 0) String.format(Locale("pt", "BR"), "R$ %.2f", freightResult.fee) else "Grátis",
+                                    color = if (freightResult.fee > 0) textMain else Color(0xFF22C55E),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -421,7 +685,7 @@ fun CartScreen(
                 }
 
                 // =============================================================
-                // BARRA INFERIOR FIXA COM BOTÃO DE CHECKOUT
+                // BARRA INFERIOR FIXA COM BOTÃO DE CHECKOUT (RESPEITANDO PEDIDO MÍNIMO)
                 // =============================================================
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -434,29 +698,45 @@ fun CartScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Button(
-                            onClick = onProceedToCheckout,
+                            onClick = {
+                                onProceedToCheckoutWithDetails(
+                                    deliveryMode,
+                                    appliedCoupon?.takeIf { it.isValid }?.code ?: "",
+                                    couponDiscount
+                                )
+                                onProceedToCheckout()
+                            },
+                            enabled = isMinimumOrderMet,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = brandPrimary,
-                                contentColor = Color.White
+                                contentColor = Color.White,
+                                disabledContainerColor = Color(0xFF42332C),
+                                disabledContentColor = Color(0xFF8A6B60)
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 14.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(horizontalAlignment = Alignment.Start) {
                                     Text(
-                                        text = "Avançar para Checkout",
+                                        text = if (isMinimumOrderMet) {
+                                            "Avançar para Checkout"
+                                        } else {
+                                            "Faltam R$ ${String.format(Locale("pt", "BR"), "%.2f", missingForMinOrder)} p/ Pedido Mínimo"
+                                        },
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp
+                                        fontSize = 14.sp
                                     )
                                     Text(
-                                        text = "${items.size} itens • ${if (isDeliveryMode) "Entrega" else "Retirada"}",
-                                        color = Color(0xFFFFCCAA),
+                                        text = "${items.sumOf { it.quantity }} itens • ${deliveryMode.title}",
+                                        color = if (isMinimumOrderMet) Color(0xFFFFCCAA) else Color(0xFF8A6B60),
                                         fontSize = 11.sp
                                     )
                                 }
@@ -553,7 +833,7 @@ fun SwipeToDismissItem(
 }
 
 /**
- * Card Interno do Item do Carrinho
+ * Card Interno do Item do Carrinho com Tag de Oferta Relâmpago
  */
 @Composable
 fun CartItemCard(
@@ -572,10 +852,39 @@ fun CartItemCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(cardBg)
-            .border(1.dp, Color(0xFF382B24), RoundedCornerShape(18.dp))
+            .border(
+                1.dp,
+                if (item.isFlashSale) Color(0xFFF59E0B) else Color(0xFF382B24),
+                RoundedCornerShape(18.dp)
+            )
             .padding(14.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (item.isFlashSale) {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF422006))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "⚡ Oferta Relâmpago Aplicada",
+                        color = Color(0xFFFDE68A),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -643,20 +952,30 @@ fun CartItemCard(
                     )
 
                     // Detalhamento das frações e observações
-                    item.fractions.forEachIndexed { idx, slot ->
+                    item.fractions.forEach { slot ->
                         Text(
                             text = "• ${slot.fractionLabel}: ${slot.flavor?.name ?: "Sabor não selecionado"}",
                             color = Color(0xFFFFD9C7),
                             fontSize = 11.sp
                         )
-                        if (slot.notes.isNotBlank()) {
+                        val note = slot.notes.ifBlank { item.fractionObservations[slot.slotIndex] ?: "" }
+                        if (note.isNotBlank()) {
                             Text(
-                                text = "  Obs: \"${slot.notes}\"",
+                                text = "  Obs: \"$note\"",
                                 color = Color(0xFFA08C82),
                                 fontSize = 10.sp,
-                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                                fontStyle = FontStyle.Italic
                             )
                         }
+                    }
+
+                    if (item.generalNotes.isNotBlank()) {
+                        Text(
+                            text = "Obs Geral: \"${item.generalNotes}\"",
+                            color = Color(0xFFA08C82),
+                            fontSize = 10.sp,
+                            fontStyle = FontStyle.Italic
+                        )
                     }
                 }
             }
@@ -669,7 +988,6 @@ fun CartItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Stepper de Quantidade (- / count / +)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -711,13 +1029,21 @@ fun CartItemCard(
                     }
                 }
 
-                // Subtotal do item
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "${item.quantity}x ${String.format(Locale("pt", "BR"), "R$ %.2f", item.unitPrice)}",
-                        color = Color(0xFFA08C82),
-                        fontSize = 10.sp
-                    )
+                    if (item.isFlashSale && item.originalUnitPrice > item.unitPrice) {
+                        Text(
+                            text = String.format(Locale("pt", "BR"), "De R$ %.2f", item.originalUnitPrice * item.quantity),
+                            color = Color(0xFF9CA3AF),
+                            fontSize = 10.sp,
+                            textDecoration = TextDecoration.LineThrough
+                        )
+                    } else {
+                        Text(
+                            text = "${item.quantity}x ${String.format(Locale("pt", "BR"), "R$ %.2f", item.unitPrice)}",
+                            color = Color(0xFFA08C82),
+                            fontSize = 10.sp
+                        )
+                    }
                     Text(
                         text = String.format(Locale("pt", "BR"), "R$ %.2f", item.subtotal),
                         color = textMain,

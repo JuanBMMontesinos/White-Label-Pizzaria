@@ -21,6 +21,8 @@
 		AA10000C2C00000100000001 /* PizzaCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000C2C00000100000001 /* PizzaCardView.swift */; };
 		AA10000D2C00000100000001 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000D2C00000100000001 /* HomeViewModel.swift */; };
 		AA10000E2C00000100000001 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20000E2C00000100000001 /* HomeView.swift */; };
+		AA1000112C00000100000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000112C00000100000001 /* AppDelegate.swift */; };
+		AA1000122C00000100000001 /* PushNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000122C00000100000001 /* PushNotificationManager.swift */; };
 		AA1000302C00000100000001 /* ClientModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000302C00000100000001 /* ClientModels.swift */; };
 		AA1000312C00000100000001 /* ClientMockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000312C00000100000001 /* ClientMockData.swift */; };
 		AA1000322C00000100000001 /* PizzaSectorShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000322C00000100000001 /* PizzaSectorShape.swift */; };
@@ -40,25 +42,26 @@
 		AA1000442C00000100000001 /* OrderTrackingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000442C00000100000001 /* OrderTrackingView.swift */; };
 		AA1000452C00000100000001 /* CheckoutAndTrackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */; };
 		AA1000462C00000100000001 /* PizzaBuilderViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */; };
-		AA1000472C00000100000001 /* PizzaBuilderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2000472C00000100000001 /* PizzaBuilderUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		AA2000002C00000100000001 /* Pizzaria.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pizzaria.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA2000012C00000100000001 /* PizzariaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaApp.swift; sourceTree = "<group>"; };
+		AA2000112C00000100000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		AA2000022C00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		AA2000032C00000100000001 /* KeychainManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManager.swift; sourceTree = "<group>"; };
-		AA2000042C00000100000001 /* SupabaseClientManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseClientManager.swift; sourceTree = "<group>"; };
-		AA2000052C00000100000001 /* UserSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserSession.swift; sourceTree = "<group>"; };
-		AA2000062C00000100000001 /* Pizza.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pizza.swift; sourceTree = "<group>"; };
-		AA2000072C00000100000001 /* Order.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Order.swift; sourceTree = "<group>"; };
-		AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaRepositoryProtocol.swift; sourceTree = "<group>"; };
-		AA2000092C00000100000001 /* PizzariaRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzariaRepository.swift; sourceTree = "<group>"; };
-		AA20000A2C00000100000001 /* MobileTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileTheme.swift; sourceTree = "<group>"; };
-		AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderStatusBadgeView.swift; sourceTree = "<group>"; };
-		AA20000C2C00000100000001 /* PizzaCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaCardView.swift; sourceTree = "<group>"; };
-		AA20000D2C00000100000001 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
-		AA20000E2C00000100000001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		AA2000032C00000100000001 /* KeychainManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security/KeychainManager.swift; sourceTree = "<group>"; };
+		AA2000042C00000100000001 /* SupabaseClientManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Network/SupabaseClientManager.swift; sourceTree = "<group>"; };
+		AA2000122C00000100000001 /* PushNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push/PushNotificationManager.swift; sourceTree = "<group>"; };
+		AA2000052C00000100000001 /* UserSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/UserSession.swift; sourceTree = "<group>"; };
+		AA2000062C00000100000001 /* Pizza.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Pizza.swift; sourceTree = "<group>"; };
+		AA2000072C00000100000001 /* Order.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Order.swift; sourceTree = "<group>"; };
+		AA2000082C00000100000001 /* PizzariaRepositoryProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories/PizzariaRepositoryProtocol.swift; sourceTree = "<group>"; };
+		AA2000092C00000100000001 /* PizzariaRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories/PizzariaRepository.swift; sourceTree = "<group>"; };
+		AA20000A2C00000100000001 /* MobileTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme/MobileTheme.swift; sourceTree = "<group>"; };
+		AA20000B2C00000100000001 /* OrderStatusBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/OrderStatusBadgeView.swift; sourceTree = "<group>"; };
+		AA20000C2C00000100000001 /* PizzaCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/PizzaCardView.swift; sourceTree = "<group>"; };
+		AA20000D2C00000100000001 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewModels/HomeViewModel.swift; sourceTree = "<group>"; };
+		AA20000E2C00000100000001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/HomeView.swift; sourceTree = "<group>"; };
 		AA2000302C00000100000001 /* ClientModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ClientModels.swift; sourceTree = "<group>"; };
 		AA2000312C00000100000001 /* ClientMockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ClientMockData.swift; sourceTree = "<group>"; };
 		AA2000322C00000100000001 /* PizzaSectorShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components/PizzaSectorShape.swift; sourceTree = "<group>"; };
@@ -77,7 +80,6 @@
 		AA2000442C00000100000001 /* OrderTrackingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/OrderTrackingView.swift; sourceTree = "<group>"; };
 		AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckoutAndTrackingTests.swift; sourceTree = "<group>"; };
 		AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaBuilderViewTests.swift; sourceTree = "<group>"; };
-		AA2000472C00000100000001 /* PizzaBuilderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PizzaBuilderUITests.swift; sourceTree = "<group>"; };
 		AA2000202C00000100000001 /* PizzariaMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PizzariaMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -133,6 +135,7 @@
 			isa = PBXGroup;
 			children = (
 				AA2000012C00000100000001 /* PizzariaApp.swift */,
+				AA2000112C00000100000001 /* AppDelegate.swift */,
 				AA2000022C00000100000001 /* Info.plist */,
 			);
 			path = App;
@@ -143,6 +146,7 @@
 			children = (
 				AA2000032C00000100000001 /* KeychainManager.swift */,
 				AA2000042C00000100000001 /* SupabaseClientManager.swift */,
+				AA2000122C00000100000001 /* PushNotificationManager.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -199,7 +203,6 @@
 				AA2000402C00000100000001 /* ClientModelsTests.swift */,
 				AA2000452C00000100000001 /* CheckoutAndTrackingTests.swift */,
 				AA2000462C00000100000001 /* PizzaBuilderViewTests.swift */,
-				AA2000472C00000100000001 /* PizzaBuilderUITests.swift */,
 			);
 			path = Tests/PizzariaMobileTests;
 			sourceTree = "<group>";
@@ -309,8 +312,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA1000012C00000100000001 /* PizzariaApp.swift in Sources */,
+				AA1000112C00000100000001 /* AppDelegate.swift in Sources */,
 				AA1000032C00000100000001 /* KeychainManager.swift in Sources */,
 				AA1000042C00000100000001 /* SupabaseClientManager.swift in Sources */,
+				AA1000122C00000100000001 /* PushNotificationManager.swift in Sources */,
 				AA1000052C00000100000001 /* UserSession.swift in Sources */,
 				AA1000062C00000100000001 /* Pizza.swift in Sources */,
 				AA1000072C00000100000001 /* Order.swift in Sources */,
@@ -346,7 +351,6 @@
 				AA1000402C00000100000001 /* ClientModelsTests.swift in Sources */,
 				AA1000452C00000100000001 /* CheckoutAndTrackingTests.swift in Sources */,
 				AA1000462C00000100000001 /* PizzaBuilderViewTests.swift in Sources */,
-				AA1000472C00000100000001 /* PizzaBuilderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

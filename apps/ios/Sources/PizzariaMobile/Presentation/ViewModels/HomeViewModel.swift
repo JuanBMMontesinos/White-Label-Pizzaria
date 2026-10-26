@@ -13,7 +13,12 @@ import Observation
 public final class HomeViewModel {
     public var isLoading: Bool = false
     public var tenantSlug: String = "bella-napoli"
-    public var availableTenants: [String] = ["bella-napoli", "fornalha-artesanal", "roma-pizzas"]
+    public var availableTenants: [String] = [
+        "bella-napoli",
+        "forneria-napoletana",
+        "don-corleone-pizzaria",
+        "pizzaria-teste-online"
+    ]
     public var pizzas: [Pizza] = []
     public var filteredPizzas: [Pizza] = []
     public var selectedCategory: String = "Todas"
@@ -26,9 +31,9 @@ public final class HomeViewModel {
 
     private let repository: PizzariaRepositoryProtocol
 
-    public init(repository: PizzariaRepositoryProtocol = PizzariaRepository()) {
+    public init(repository: PizzariaRepositoryProtocol = PizzariaRepository.shared) {
         self.repository = repository
-        self.tenantSlug = repository.getTenantSlug()
+        self.tenantSlug = TenantResolver.normalizeTenantSlug(repository.getTenantSlug())
     }
 
     public func loadData() async {
@@ -64,9 +69,10 @@ public final class HomeViewModel {
     }
 
     public func switchTenant(_ newTenant: String) async {
-        guard newTenant != tenantSlug else { return }
-        repository.setTenantSlug(newTenant)
-        tenantSlug = newTenant
+        let normalized = TenantResolver.normalizeTenantSlug(newTenant)
+        guard normalized != tenantSlug else { return }
+        repository.setTenantSlug(normalized)
+        tenantSlug = normalized
         cartItemCount = 0
         cartTotal = 0.0
         await loadData()

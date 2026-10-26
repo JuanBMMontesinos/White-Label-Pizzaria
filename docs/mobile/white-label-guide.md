@@ -49,8 +49,10 @@ graph LR
 - **Modelo B (Aplicativo Dedicado White-Label)**: Um binário customizado exclusivo para um restaurante ou franquia parceira, com identidade visual própria, ícone na Home do cliente e publicação sob conta de desenvolvedor própria ou da plataforma.
 
 > [!IMPORTANT]
-> **Isolamento de Estado em Sessões Multi-Tenant (Modelo A)**:
-> Ao alternar dinamicamente entre estabelecimentos em tempo de execução via `switchTenant()`, o aplicativo zera imediatamente o estado local do carrinho de compras ativo (`cartItemCount = 0` e `cartTotal = 0.0`), garantindo que itens, fatias de pizza e taxas de uma marca nunca sejam transferidos ou faturados indevidamente no checkout de outro restaurante parceiro.
+> **Isolamento de Estado e Dados em Sessões Multi-Tenant (Modelo A)**:
+>
+> - **Carrinho Particionado (`cartsByTenant`)**: Os itens da sacola são persistidos sob a chave `pizzaria_cart_storage_v2` indexados pelo slug canônico normalizado (`TenantResolver.normalizeTenantSlug`: `pizzaria-teste` $\rightarrow$ `pizzaria-teste-online`, `don-corleone` $\rightarrow$ `don-corleone-pizzaria`, `forneria-napoletana`, `bella-napoli`). Ao alternar entre estabelecimentos, a sacola comuta instantaneamente para a partição daquele restaurante sem misturar produtos.
+> - **Perfil e Endereço Isolados por Pizzaria (LGPD)**: Os dados cadastrais e endereço de entrega do consumidor são armazenados separadamente por estabelecimento (`pizzaria_customer_profile_${slug}`) e sincronizados com `public.tenant_customers` (`UNIQUE(tenant_id, user_id)`).
 
 Este guia orienta a geração rápida e reproduzível de binários do **Modelo B** a partir da mesma base de código nativa.
 

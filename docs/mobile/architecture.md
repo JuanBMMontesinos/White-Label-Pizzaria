@@ -3,8 +3,8 @@
 > **Classificação**: Documento Técnico e Arquitetural Oficial  
 > **Sistema**: Plataforma White-Label de Pizzarias — Ecossistema Mobile Nativo  
 > **Aplicações**: Android ([`apps/android`](file:///d:/IAProjects/Pizzaria/apps/android)) e iOS ([`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios))  
-> **Padrão de Arquitetura**: Clean Architecture + MVVM Reativo + Zero-Trust Multi-Tenancy  
-> **Versão**: 1.0 (Baseline de Produção)
+> **Padrão de Arquitetura**: Clean Architecture + MVVM Reativo + Zero-Trust Multi-Tenancy + Paridade Total com `apps/web-client`  
+> **Versão**: 2.0 (Paridade Multiplataforma Completa)
 
 ---
 
@@ -26,6 +26,7 @@
 7. [Subssistema de Notificações Push Nativas (FCM e APNs)](#7-subssistema-de-notificações-push-nativas-fcm-e-apns)
 8. [Fluxo Transacional de Ponta a Ponta: Acompanhamento de Pedido](#8-fluxo-transacional-de-ponta-a-ponta-acompanhamento-de-pedido)
 9. [Matriz de Decisões de Arquitetura Mobile (ADRs)](#9-matriz-de-decisões-de-arquitetura-mobile-adrs)
+10. [Paridade Funcional Completa com o Portal do Cliente (`apps/web-client`)](#10-paridade-funcional-completa-com-o-portal-do-cliente-appsweb-client)
 
 ---
 
@@ -428,14 +429,97 @@ stateDiagram-v2
 
 ## 9. Matriz de Decisões de Arquitetura Mobile (ADRs)
 
-| ID          | Tópico               | Decisão Adotada                       | Racional Técnico                                                                                                                                             |
-| :---------- | :------------------- | :------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ADR-M01** | Stack Android        | **Jetpack Compose + Kotlin 2.0**      | Produtividade superior, alinhamento aos Design Tokens da Fase 1, eliminação de layouts XML legados e suporte reativo nativo a StateFlow.                     |
-| **ADR-M02** | Stack iOS            | **SwiftUI 5.9+ com `@Observable`**    | Padrão moderno da Apple (iOS 17+), dispensando dependências externas como RxSwift ou Combine boilerplate, com performance de renderização otimizada.         |
-| **ADR-M03** | Multi-Tenancy        | **Injeção de Header `X-Tenant-Slug`** | Desacopla a aplicação do banco de dados, permitindo que a mesma base de código nativa opere tanto como app multi-loja quanto como white-label mono-loja.     |
-| **ADR-M04** | Armazenamento Seguro | **Android Keystore + iOS Keychain**   | Proteção contra extração de tokens em dispositivos rooted/jailbroken; conformidade com requisitos bancários PCI e LGPD.                                      |
-| **ADR-M05** | Notificações Push    | **Híbrido FCM v1 + APNs Direto**      | O Android utiliza o SDK oficial do Firebase; o iOS oferece suporte nativo tanto a tokens diretos do APNs quanto via FCM relay, garantindo entrega confiável. |
-| **ADR-M06** | Automação de CI/CD   | **Fastlane (`Fastfile`)**             | Automação completa e reproduzível para geração de builds assinados (`.aab` e `.ipa`) e distribuição para Google Play Console e Apple TestFlight.             |
+| ID          | Tópico                   | Decisão Adotada                                 | Racional Técnico                                                                                                                                                                         |
+| :---------- | :----------------------- | :---------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ADR-M01** | Stack Android            | **Jetpack Compose + Kotlin 2.0**                | Produtividade superior, alinhamento aos Design Tokens da Fase 1, eliminação de layouts XML legados e suporte reativo nativo a StateFlow.                                                 |
+| **ADR-M02** | Stack iOS                | **SwiftUI 5.9+ com `@Observable`**              | Padrão moderno da Apple (iOS 17+), dispensando dependências externas como RxSwift ou Combine boilerplate, com performance de renderização otimizada.                                     |
+| **ADR-M03** | Multi-Tenancy            | **Injeção de Header `X-Tenant-Slug`**           | Desacopla a aplicação do banco de dados, permitindo que a mesma base de código nativa opere tanto como app multi-loja quanto como white-label mono-loja.                                 |
+| **ADR-M04** | Armazenamento Seguro     | **Android Keystore + iOS Keychain**             | Proteção contra extração de tokens em dispositivos rooted/jailbroken; conformidade com requisitos bancários PCI e LGPD.                                                                  |
+| **ADR-M05** | Notificações Push        | **Híbrido FCM v1 + APNs Direto**                | O Android utiliza o SDK oficial do Firebase; o iOS oferece suporte nativo tanto a tokens diretos do APNs quanto via FCM relay, garantindo entrega confiável.                             |
+| **ADR-M06** | Automação de CI/CD       | **Fastlane (`Fastfile`)**                       | Automação completa e reproduzível para geração de builds assinados (`.aab` e `.ipa`) e distribuição para Google Play Console e Apple TestFlight.                                         |
+| **ADR-M07** | Paridade Multiplataforma | **Sincronização Estrita `web-client` ↔ Mobile** | Toda regra de negócio, motor de precificação dinâmica, validação de pagamento, carrinho particionado e conta do cliente em `apps/web-client` é espelhada em `apps/android` e `apps/ios`. |
+
+---
+
+## 10. Paridade Funcional Completa com o Portal do Cliente (`apps/web-client`)
+
+Em conformidade com a diretriz corporativa definida em [`GEMINI.md`](file:///d:/IAProjects/Pizzaria/GEMINI.md), os aplicativos nativos [`apps/android`](file:///d:/IAProjects/Pizzaria/apps/android) e [`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios) mantêm paridade 1:1 com todas as funcionalidades do portal web [`apps/web-client`](file:///d:/IAProjects/Pizzaria/apps/web-client):
+
+### 10.1 Resolução Canônica de Tenant (`TenantResolver`) e Catálogo Híbrido
+
+- **Normalização de Slugs (`normalizeTenantSlug`)**:
+  - Converte automaticamente aliases legados para os slugs canônicos do Supabase:
+    - `pizzaria-teste` $\rightarrow$ `pizzaria-teste-online`
+    - `don-corleone` $\rightarrow$ `don-corleone-pizzaria`
+    - `forneria-napoletana` $\rightarrow$ `forneria-napoletana`
+    - Fallback padrão: `bella-napoli`
+- **Cabeçalho Rico do Estabelecimento**:
+  - Exibe na vitrine (`MenuScreen.kt` e `MenuView.swift`) o status de funcionamento em tempo real (`Aberto Agora` / `Fechado`), estimativa de tempo de entrega, taxa base, pedido mínimo (`minimumOrder`) e badge explicativo da regra de cobrança de pizzas fracionadas (`Maior Sabor` vs `Média Ponderada`).
+- **Tamanhos e Bordas Dinâmicas com Fallback Resiliente**:
+  - Suporte a tamanhos dinâmicos (`PizzaSizeOption` / `PizzaSize`) e bordas recheadas (`PizzaCrustOption` / `CrustOption` com flag `isDefault` para a massa tradicional gratuita), mantendo `ClientMockData` como fallback offline.
+
+### 10.2 Motor de Precificação Dinâmica e Floor Price Guardrail (`DynamicPricingEngine`)
+
+Implementado nativamente em [`ClientModels.kt`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/java/br/com/pizzaria/client/ClientModels.kt) e [`ClientModels.swift`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/Domain/Models/ClientModels.swift):
+
+- **Normalização Fonética e Ortográfica (`normalizeFlavorToken` & `isItemTargetedByPromotion`)**:
+  - Remove diacríticos e unifica variações ortográficas (`marguerita` / `margarita` $\rightarrow$ `margherita`; `muzzarela` / `mozarella` $\rightarrow$ `mussarela`) para identificar sabores contemplados em promoções relâmpago.
+- **Floor Price Guardrail (`enforceFloorPrice`)**:
+  - Garante que o preço promocional nunca fique abaixo do piso de custo (`minCostPrice`, padrão R\$ 32,00):
+    $$\text{Preço Final} = \max\left(\text{minCostPrice}, \text{round}\left(\text{basePrice} \times \left(1 - \frac{\text{discountPercent}}{100}\right)\right)\right)$$
+- **Banners Reativos na Vitrine (`FLASH_SALE_IDLE` & `PEAK_MODULATION`)**:
+  - **Oferta Relâmpago (`FLASH_SALE_IDLE`)**: Banner vibrante com cronômetro regressivo `MM:SS` atualizado a cada segundo, chips de sabores em oferta e badges `⚡ -X% OFF` nos cards de pizza e no montador.
+  - **Modulação de Pico (`PEAK_MODULATION`)**: Banner informativo de alta demanda nos fornos com transparência sobre a sobretaxa de entrega (`deliverySurcharge`) e acréscimo de tempo estimado.
+
+### 10.3 Montador de Pizza Fracionada com Dupla Regra de Preço e Observações por Fração
+
+- **Modelos Matemáticos Configuráveis por Tenant (`PricingRuleType`)**:
+  - `HIGHEST` (**Preço pelo Sabor de Maior Valor**): cobra o maior valor entre as frações selecionadas.
+  - `WEIGHTED_AVERAGE` (**Média Ponderada Proporcional**): calcula a média aritmética ponderada das frações selecionadas.
+- **Desconto Fracionário Proporcional em Flash Sale**:
+  - Calcula a economia proporcional apenas para as fatias que contêm sabores em promoção relâmpago (`calculateProportionalFlashSaleSavings`).
+- **Observações Individuais por Fração (`fractionObservations` / `FractionSlot.observation`)**:
+  - Permite especificar instruções exclusivas para cada fatia (ex.: _"1/2 Calabresa: sem cebola"_) além da observação geral da massa/forno.
+
+### 10.4 Carrinho Particionado por Tenant (`cartsByTenant`), Cupons e Trava de Pedido Mínimo
+
+- **Particionamento e Persistência (`pizzaria_cart_storage_v2`)**:
+  - Os itens são isolados por `tenantSlug` e deduplicados por assinatura de customização (`customSignature`).
+- **Barra de Progresso de Pedido Mínimo (`minimumOrder`)**:
+  - Na sacola (`CartScreen.kt` e `CartView.swift`), exibe quanto falta para atingir o valor mínimo do estabelecimento e bloqueia o avanço ao checkout enquanto `subtotal < tenant.minimumOrder`.
+- **Cupons Promocionais**:
+  - Suporte integrado aos cupons `PIZZA10` (10%), `PRIMEIRACOMPRA` (10%) e `FRETEGRATIS` (5%).
+
+### 10.5 Autenticação Google OAuth 2.0 (PKCE) e Área "Minha Conta" Isolada por Pizzaria
+
+- **Modal/Sheet "Minha Conta" (`CustomerAccountDialog` no Android / `CustomerAccountSheet` no iOS)**:
+  - Acessível diretamente no cabeçalho da vitrine.
+  - Suporta login com Google OAuth 2.0 (PKCE) e logout com isolamento por pizzaria.
+  - **Aba 1 — "Meus Dados & Endereço"**: Edição de Nome Completo, WhatsApp/Telefone, E-mail e Endereço completo com busca automática ViaCEP ao digitar 8 dígitos, persistido sob chave isolada por tenant (`pizzaria_customer_profile_${slug}`) e sincronizado com `public.tenant_customers`.
+  - **Aba 2 — "Histórico de Compras"**: Lista os pedidos do cliente no estabelecimento com atalhos diretos para **"Abrir QR Code Pix"**, **"Rastrear ao Vivo"** e **"Pedir Novamente"** (reconstruindo automaticamente os itens na sacola).
+
+### 10.6 Checkout: Matriz Antifraude (`Delivery` vs `Takeaway`), ViaCEP, `CardBrandIcon` e Pix EMV `CRC16-CCITT`
+
+- **Restrição Antifraude na Retirada (`TAKEAWAY` / `.pickup`)**:
+  - Ao selecionar **Retirar na Loja**, o frete é zerado, os campos de endereço são dispensados e a opção presencial **"Na Entrega"** (`CASH_ON_DELIVERY` / `.cashOnDelivery`) é ocultada e bloqueada, revertendo automaticamente para `PIX` e exibindo aviso explicativo.
+- **Submenu de Pagamento na Entrega (Exclusivo para `DELIVERY`)**:
+  - Permite escolher entre **Maquininha de Cartão** (Débito, Crédito ou Vale-Refeição) e **Dinheiro em Espécie** (com cálculo de troco e validação `changeFor >= total`).
+- **Busca Real de CEP (ViaCEP) e Cálculo de Frete (`calculateDeliveryFreight`)**:
+  - Consulta `/api/cep` e `https://viacep.com.br/ws/{cep}/json/` com fallback offline resiliente, aplicando frete base grátis para `subtotal >= R$ 120,00` e somando `peakSurcharge` quando aplicável.
+- **Componente Vetorial `CardBrandIcon` (36×24) e Validações de Cartão**:
+  - Detecta bandeiras com precedência para **Elo** e **Hipercard** (`606282`, `3841`) antes de **Amex**, **Visa** e **Mastercard**.
+  - Valida algoritmo de Luhn (rejeitando sequências repetidas/zeros), validade `MM/AA`, CVV contextual (4 dígitos para Amex, 3 para demais) e parcelamento em até 3x sem juros.
+- **Geração Pix EMV BACEN Real (`CRC16-CCITT`)**:
+  - Monta o payload TLV completo com normalização de acentos e cálculo real do checksum `CRC16-CCITT` (polinômio `0x1021`).
+
+### 10.7 Recuperação de Pedido Ativo, Rastreamento Sem Simulação e Suporte WhatsApp Dinâmico
+
+- **Barra Superior de Recuperação de Pedido na Vitrine**:
+  - Exibe banner âmbar (**"📱 Abrir QR Code Pix"**) para pedidos `pending_payment` ou banner esmeralda (**"🛵 Acompanhar Pedido ao Vivo"**) para pedidos em andamento.
+- **Busca Rápida de Pedido (`"📦 Acompanhar Pedido"`)**:
+  - Permite localizar pedidos por número de WhatsApp/Telefone ou número do pedido (`#1045`).
+- **Rastreamento em Tempo Real Limpo e Canal WhatsApp Dinâmico**:
+  - As telas de rastreamento mobile (`OrderTrackingScreen.kt` e `OrderTrackingView.swift`) não expõem botões de simulação de KDS ao consumidor final, adaptam o rótulo da Etapa 3 para **"Pronto para Retirada"** quando em modo `TAKEAWAY`/`.pickup` e geram link direto `https://wa.me/...` com o telefone e nome oficial do tenant e o número do pedido.
 
 ---
 

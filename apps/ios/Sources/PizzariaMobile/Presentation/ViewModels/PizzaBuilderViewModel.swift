@@ -2,7 +2,10 @@
 //  PizzaBuilderViewModel.swift
 //  PizzariaMobile
 //
-//  ViewModel reativo para o Montador Visual de Pizza com regra de preço do maior sabor.
+//  ViewModel reativo para o Montador Visual de Pizza com suporte a:
+//  - Regra de preço por Maior Sabor (.highest) e Média Ponderada (.weightedAverage)
+//  - Cálculo proporcional de economia em Oferta Relâmpago (promotionalSavings)
+//  - Observações individuais por fração (FractionSlot.observation / notes)
 //
 
 import Foundation
@@ -15,6 +18,7 @@ public final class PizzaBuilderViewModel {
     public var availableSizes: [PizzaSize] = ClientMockData.availableSizes
     public var availableCrusts: [CrustOption] = ClientMockData.availableCrusts
     public var allFlavors: [ClientPizzaFlavor] = ClientMockData.flavors
+    public var pricingRule: PricingRuleType = .highest
 
     public var selectedSize: PizzaSize {
         didSet {
@@ -30,11 +34,20 @@ public final class PizzaBuilderViewModel {
 
     public init(
         initialFlavor: ClientPizzaFlavor? = nil,
-        initialSize: PizzaSize? = nil
+        initialSize: PizzaSize? = nil,
+        pricingRule: PricingRuleType = .highest,
+        availableSizes: [PizzaSize] = ClientMockData.availableSizes,
+        availableCrusts: [CrustOption] = ClientMockData.availableCrusts,
+        allFlavors: [ClientPizzaFlavor] = ClientMockData.flavors
     ) {
-        let size = initialSize ?? ClientMockData.availableSizes[2] // Padrão: Grande
+        self.availableSizes = availableSizes
+        self.availableCrusts = availableCrusts
+        self.allFlavors = allFlavors
+        self.pricingRule = pricingRule
+
+        let size = initialSize ?? (availableSizes.count > 2 ? availableSizes[2] : availableSizes[0])
         self.selectedSize = size
-        self.selectedCrust = ClientMockData.availableCrusts[0] // Padrão: Tradicional
+        self.selectedCrust = availableCrusts.first(where: { $0.isDefault }) ?? availableCrusts[0]
 
         setupSlots(maxFlavors: size.maxFlavors, defaultFlavor: initialFlavor)
     }
@@ -52,26 +65,45 @@ public final class PizzaBuilderViewModel {
         return allFlavors.filter { $0.category == selectedCategory }
     }
 
-    // MARK: - Regra de Preço: Cobrado pelo sabor de maior valor
+    // MARK: - Motor de Precificação Fracionada (Maior Sabor vs Média Ponderada + Flash Sale)
+
+    public var priceBreakdown: PizzaPriceBreakdown {
+        PizzaPricingEngine.calculatePrice(
+            size: selectedSize,
+            crust: selectedCrust,
+            slots: slots,
+            pricingRule: pricingRule
+        )
+    }
 
     /// Identifica o sabor de maior valor adicional entre os selecionados
     public var highestPricedFlavor: ClientPizzaFlavor? {
-        let chosenFlavors = slots.compactMap { $0.flavor }
-        guard !chosenFlavors.isEmpty else { return nil }
-        return chosenFlavors.max(by: { $0.additionalPrice < $1.additionalPrice })
+        priceBreakdown.highestFlavor
     }
 
     public var highestFlavorAdditionalPrice: Double {
         highestPricedFlavor?.additionalPrice ?? 0.0
     }
 
-    /// Cálculo do preço unitário transparente
+    public var flavorAdditionalPrice: Double {
+        priceBreakdown.flavorAdditional
+    }
+
+    public var promotionalSavings: Double {
+        priceBreakdown.promotionalSavings
+    }
+
+    public var originalUnitPrice: Double {
+        priceBreakdown.originalUnitPrice
+    }
+
+    /// Cálculo do preço unitário transparente (respeitando pricingRule e descontos de Flash Sale)
     public var unitPrice: Double {
-        selectedSize.basePrice + highestFlavorAdditionalPrice + selectedCrust.additionalPrice
+        priceBreakdown.finalUnitPrice
     }
 
     public var totalPrice: Double {
-        unitPrice * Double(quantity)
+        DynamicPricingEngine.roundCurrency(unitPrice * Double(quantity))
     }
 
     // MARK: - Ações de Configuração
@@ -107,8 +139,12 @@ public final class PizzaBuilderViewModel {
     }
 
     public func updateNotes(for slotIndex: Int, notes: String) {
-        guard slotIndex < slots.count else { return }
+        guard slotIndex >= 0 && slotIndex < slots.count else { return }
         slots[slotIndex].notes = notes
+    }
+
+    public func updateObservation(for slotIndex: Int, observation: String) {
+        updateNotes(for: slotIndex, notes: observation)
     }
 
     public func incrementQuantity() {
@@ -135,6 +171,7 @@ public final class PizzaBuilderViewModel {
         }
 
         let mainImageUrl = validFractions.first?.imageUrl ?? ClientMockData.flavors[0].imageUrl
+        let breakdown = priceBreakdown
 
         return ClientCartItem(
             title: title,
@@ -142,7 +179,11 @@ public final class PizzaBuilderViewModel {
             crust: selectedCrust,
             fractions: slots,
             quantity: quantity,
-            unitPrice: unitPrice,
+            unitPrice: breakdown.finalUnitPrice,
+            originalUnitPrice: breakdown.hasFlashSale ? breakdown.originalUnitPrice : nil,
+            promotionalSavings: breakdown.promotionalSavings,
+            pricingRule: pricingRule,
+            generalNotes: generalNotes,
             imageUrl: mainImageUrl
         )
     }

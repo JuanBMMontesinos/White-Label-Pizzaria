@@ -110,6 +110,8 @@ fun PizzaBuilderScreen(
     sizes: List<PizzaSize> = ClientMockData.availableSizes,
     crusts: List<CrustOption> = ClientMockData.availableCrusts,
     availableFlavors: List<ClientPizzaFlavor> = ClientMockData.flavors,
+    pricingRule: PricingRuleType = PricingRuleType.HIGHEST,
+    tenantSlug: String = "bella-napoli",
     onBack: () -> Unit = {},
     onAddToCart: (ClientCartItem) -> Unit = {}
 ) {
@@ -133,8 +135,13 @@ fun PizzaBuilderScreen(
     // Lista de frações/slots
     val slots = remember { mutableStateListOf<FractionSlot>() }
 
-    // Borda recheada selecionada
-    var selectedCrust by remember { mutableStateOf(crusts.first()) }
+    // Borda recheada selecionada (prioriza a borda default se definida)
+    var selectedCrust by remember {
+        mutableStateOf(crusts.find { it.isDefault } ?: crusts.first())
+    }
+
+    // Observação geral da pizza
+    var generalNotes by remember { mutableStateOf("") }
 
     // Filtros de busca de sabor
     var flavorSearch by remember { mutableStateOf("") }
@@ -184,14 +191,39 @@ fun PizzaBuilderScreen(
         }
     }
 
-    // Cálculo em tempo real do preço total:
-    // Regra: Preço base do tamanho + maior adicional entre os sabores + valor da borda
+    // Cálculo em tempo real do preço total via PizzaPricingEngine (HIGHEST vs WEIGHTED_AVERAGE + Flash Sale):
+    val selectedFlavorsList by remember {
+        derivedStateOf { slots.mapNotNull { it.flavor } }
+    }
+
     val calculatedPrice by remember {
         derivedStateOf {
-            val base = selectedSize.basePrice
-            val maxFlavorExtra = slots.mapNotNull { it.flavor?.additionalPrice }.maxOrNull() ?: 0.0
-            val crustExtra = selectedCrust.additionalPrice
-            base + maxFlavorExtra + crustExtra
+            PizzaPricingEngine.calculateTotalUnitPrice(
+                size = selectedSize,
+                selectedFlavors = selectedFlavorsList,
+                crust = selectedCrust,
+                pricingRule = pricingRule
+            )
+        }
+    }
+
+    val originalCalculatedPrice by remember {
+        derivedStateOf {
+            val origBase = PizzaPricingEngine.calculateOriginalBasePizzaPrice(
+                size = selectedSize,
+                selectedFlavors = selectedFlavorsList,
+                pricingRule = pricingRule
+            )
+            DynamicPricingEngine.roundCurrency(origBase + selectedCrust.additionalPrice)
+        }
+    }
+
+    val flashSaleSavings by remember {
+        derivedStateOf {
+            PizzaPricingEngine.calculateProportionalFlashSaleSavings(
+                size = selectedSize,
+                selectedFlavors = selectedFlavorsList
+            )
         }
     }
 
@@ -261,6 +293,46 @@ fun PizzaBuilderScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                // BANNER DA REGRA DE PRECIFICAÇÃO ATIVA (HIGHEST vs WEIGHTED_AVERAGE)
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF281D18),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, brandPrimary.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = brandPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Regra de Preço: ${pricingRule.displayName}",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = PizzaPricingEngine.explainPricingRule(
+                                        size = selectedSize,
+                                        selectedFlavors = selectedFlavorsList,
+                                        pricingRule = pricingRule
+                                    ),
+                                    color = textSec,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // SEÇÃO 1: VISUALIZADOR GRÁFICO DA PIZZA EM CANVAS COM TOQUE
                 item {
                     Column(
@@ -663,6 +735,22 @@ fun PizzaBuilderScreen(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
+                                            if (flavor.isFlashSale && flavor.discountPercent > 0) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color(0xFFF59E0B))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "⚡ -${flavor.discountPercent}%",
+                                                        color = Color(0xFF1E130C),
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                }
+                                            }
                                         }
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
@@ -804,7 +892,7 @@ fun PizzaBuilderScreen(
                         slots.forEachIndexed { idx, slot ->
                             Column(modifier = Modifier.padding(bottom = 8.dp)) {
                                 Text(
-                                    text = "Obs para ${slot.fractionLabel} (${slot.flavor?.name ?: "Fração ${idx + 1}"}):",
+                                    text = "Obs. Fração ${idx + 1} (${slot.flavor?.name ?: "Fração ${idx + 1}"}):",
                                     color = brandPrimary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -834,6 +922,36 @@ fun PizzaBuilderScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Observação Geral da Pizza:",
+                            color = textMain,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        OutlinedTextField(
+                            value = generalNotes,
+                            onValueChange = { generalNotes = it },
+                            placeholder = {
+                                Text("Ex: Cortar em 8 fatias iguais, bem assada...", color = Color(0xFF7A6056), fontSize = 12.sp)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = surfaceDark,
+                                unfocusedContainerColor = surfaceDark,
+                                focusedBorderColor = brandPrimary,
+                                unfocusedBorderColor = Color(0xFF3A2D29),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            maxLines = 2
+                        )
                     }
                 }
             }
@@ -862,6 +980,14 @@ fun PizzaBuilderScreen(
                                 color = textSec,
                                 fontSize = 11.sp
                             )
+                            if (flashSaleSavings > 0.0) {
+                                Text(
+                                    text = String.format(Locale("pt", "BR"), "Economia ⚡ -R$ %.2f", flashSaleSavings),
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(
                                 text = String.format(Locale("pt", "BR"), "R$ %.2f", calculatedPrice),
                                 color = Color.White,
@@ -879,13 +1005,22 @@ fun PizzaBuilderScreen(
                                     val flavorSummary = slots.joinToString(" + ") {
                                         "${if (slots.size > 1) "${it.fractionLabel} " else ""}${it.flavor?.name}"
                                     }
+                                    val fractionObsMap = slots
+                                        .filter { it.notes.isNotBlank() }
+                                        .associate { it.slotIndex to it.notes.trim() }
                                     val cartItem = ClientCartItem(
+                                        tenantSlug = TenantResolver.normalizeTenantSlug(tenantSlug),
                                         title = "Pizza ${selectedSize.name} ($flavorSummary)",
                                         size = selectedSize,
                                         crust = selectedCrust,
                                         fractions = slots.toList(),
+                                        fractionObservations = fractionObsMap,
+                                        generalNotes = generalNotes.trim(),
                                         quantity = 1,
                                         unitPrice = calculatedPrice,
+                                        originalUnitPrice = originalCalculatedPrice,
+                                        isFlashSale = flashSaleSavings > 0.0,
+                                        savingsAmount = flashSaleSavings,
                                         imageUrl = slots.firstOrNull()?.flavor?.imageUrl
                                             ?: "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80"
                                     )
