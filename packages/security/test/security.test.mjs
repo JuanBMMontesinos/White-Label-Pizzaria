@@ -358,6 +358,7 @@ describe('@pizzaria/security Test Suite', () => {
       const nonce = generateNonce();
       const csp = buildStrictCsp({ nonce, isProduction: true, allowInlineScripts: true });
       assert.ok(!csp.includes("'strict-dynamic'"));
+      assert.ok(!csp.includes(`'nonce-${nonce}'`));
       assert.ok(csp.includes("'unsafe-inline'"));
       assert.ok(csp.includes("'unsafe-eval'"));
     });

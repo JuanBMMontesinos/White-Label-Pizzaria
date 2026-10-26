@@ -77,7 +77,7 @@ export function buildStrictCsp(config: SecurityHeadersConfig = {}): string {
 
   const scriptSrcDirectives = [
     "'self'",
-    nonce ? `'nonce-${nonce}'` : '',
+    nonce && !allowInlineScripts ? `'nonce-${nonce}'` : '',
     // In production without inline scripts, 'strict-dynamic' allows scripts loaded by trusted root script
     isProduction && !allowInlineScripts ? "'strict-dynamic'" : "'unsafe-eval'",
     // Fallback for older browsers
