@@ -44,6 +44,8 @@ tags:
     description: Motor de precificação dinâmica, modulação de picos e promoções relâmpago por ociosidade.
   - name: System & Self-Healing
     description: Ingestão de incidentes em produção, triagem inteligente, deduplicação SHA-256 e auto-recuperação CI/CD.
+  - name: Customers
+    description: Gestão multi-tenant de clientes (CRM), consulta textual, filtros por bairro/data, provisionamento transparente de identidade e busca de CEP.
 
 paths:
   # ============================================================================
@@ -1649,6 +1651,320 @@ paths:
                 $ref: '#/components/schemas/ErrorWebhookResponse'
         '400':
           $ref: '#/components/responses/400BadRequest'
+
+  # ============================================================================
+  # 11. CUSTOMERS MANAGEMENT & CRM (FASE 3 / WEB-PIZZARIA)
+  # ============================================================================
+  /api/v1/customers:
+    get:
+      tags:
+        - Customers
+      summary: Listagem paginada de clientes com busca e filtros operacionais
+      description: |
+        Retorna a base de clientes da pizzaria autenticada com suporte a:
+        - Busca textual unificada com debounce por Nome, E-mail ou Telefone/WhatsApp (com ou sem máscara)
+        - Filtro por Bairro (neighborhood)
+        - Intervalo de datas de cadastro (startDate e endDate)
+        - Ordenação por `created_at`, `updated_at`, `full_name` ou `total_orders`
+        - Contagem agregada de pedidos realizados por cliente
+      operationId: listCustomers
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: tenantId
+          in: query
+          required: false
+          description: Identificador UUID do tenant (opcional se inferido da sessão ou subdomínio).
+          schema:
+            type: string
+            format: uuid
+        - name: search
+          in: query
+          required: false
+          description: Termo de busca textual para nome, e-mail ou telefone.
+          schema:
+            type: string
+            example: 'Maria'
+        - name: neighborhood
+          in: query
+          required: false
+          description: Filtro exato ou parcial por bairro de entrega.
+          schema:
+            type: string
+            example: 'Pinheiros'
+        - name: startDate
+          in: query
+          required: false
+          description: Data inicial de cadastro (ISO 8601 ou YYYY-MM-DD).
+          schema:
+            type: string
+            example: '2026-10-01'
+        - name: endDate
+          in: query
+          required: false
+          description: Data final de cadastro (ISO 8601 ou YYYY-MM-DD).
+          schema:
+            type: string
+            example: '2026-10-26'
+        - name: sortBy
+          in: query
+          required: false
+          description: Campo para ordenação dos resultados.
+          schema:
+            type: string
+            enum: [full_name, created_at, updated_at, total_orders]
+            default: created_at
+        - name: sortOrder
+          in: query
+          required: false
+          description: Direção da ordenação.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: page
+          in: query
+          required: false
+          description: Número da página solicitada (1-based).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Quantidade de registros por página (máximo 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Consulta executada com sucesso. Retorna array de clientes paginados e metadados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerListResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    post:
+      tags:
+        - Customers
+      summary: Cadastro manual de cliente com provisionamento transparente
+      description: |
+        Registra um novo cliente para a pizzaria.
+        Provisiona de forma transparente e automática uma conta de usuário em `auth.users` via Supabase Service Role,
+        garante o registro correspondente em `public.profiles` com papel `customer` e vincula o cliente
+        à pizzaria em `public.tenant_customers`. Caso o e-mail não seja informado, gera e-mail sintético determinístico.
+      operationId: createCustomer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerRequest'
+      responses:
+        '201':
+          description: Cliente cadastrado com sucesso e provisionado no Supabase Auth.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - customer
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  customer:
+                    $ref: '#/components/schemas/TenantCustomer'
+                  message:
+                    type: string
+                    example: Cliente cadastrado com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+  /api/v1/customers/{id}:
+    get:
+      tags:
+        - Customers
+      summary: Ficha detalhada do cliente e histórico de pedidos
+      description: |
+        Retorna os dados cadastrais do cliente e o histórico dos seus últimos 10 pedidos realizados
+        na pizzaria autenticada, acompanhados de itens discriminados, faturamento vitalício (LTV) e ticket médio.
+      operationId: getCustomerDetails
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do vínculo (`tenant_customers.id`) ou `user_id` do cliente.
+          schema:
+            type: string
+            format: uuid
+            example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c'
+        - name: tenantId
+          in: query
+          required: false
+          description: Identificador UUID do tenant (opcional).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ficha do cliente e histórico de pedidos recuperados com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDetailsResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    put:
+      tags:
+        - Customers
+      summary: Atualização cadastral de cliente
+      description: |
+        Atualiza o nome, WhatsApp, e-mail e endereço de entrega do cliente na pizzaria (`public.tenant_customers`).
+        Se o nome for alterado, sincroniza automaticamente com `public.profiles`.
+      operationId: updateCustomer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do vínculo (`tenant_customers.id`) ou `user_id` do cliente.
+          schema:
+            type: string
+            format: uuid
+            example: 'c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCustomerRequest'
+      responses:
+        '200':
+          description: Dados do cliente atualizados com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - customer
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  customer:
+                    $ref: '#/components/schemas/TenantCustomer'
+                  message:
+                    type: string
+                    example: Dados do cliente atualizados com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+  /api/v1/customers/cep:
+    get:
+      tags:
+        - Customers
+      summary: Consulta de código postal (CEP) com cache de 24 horas
+      description: |
+        Consulta dados de endereço a partir de um CEP de 8 dígitos numéricos.
+        Possui cache em memória de 24 horas e timeout resiliente de 5000ms contra a API dos Correios (ViaCEP).
+        Exige credenciais de operador (`tenant_admin` ou `attendant`).
+      operationId: lookupPostalCode
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: cep
+          in: query
+          required: true
+          description: Código de Endereçamento Postal (8 dígitos numéricos, com ou sem traço).
+          schema:
+            type: string
+            example: '01310100'
+      responses:
+        '200':
+          description: Dados de endereço localizados com sucesso.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=43200'
+            X-Cache:
+              schema:
+                type: string
+                enum: [HIT, MISS]
+                example: HIT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CepLookupResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '502':
+          description: Falha de comunicação ou retorno com erro do provedor de CEP externo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '504':
+          description: Tempo limite esgotado (timeout de 5s) ao consultar o serviço de CEP.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
 # ==============================================================================
 # COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA
@@ -3871,3 +4187,385 @@ components:
         occurrences:
           type: integer
           example: 1
+
+    # ==========================================================================
+    # SCHEMAS DE GESTÃO DE CLIENTES & CRM (FASE 3 / WEB-PIZZARIA)
+    # ==========================================================================
+    TenantCustomer:
+      type: object
+      required:
+        - id
+        - tenantId
+        - userId
+        - fullName
+        - city
+        - state
+        - createdAt
+        - updatedAt
+        - totalOrders
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 7b8c9d0e-1f2a-3b4c-5d6e-7f8a9b0c1d2e
+        tenantId:
+          type: string
+          format: uuid
+          example: 11111111-1111-1111-1111-111111111111
+        userId:
+          type: string
+          format: uuid
+          example: 9a8b7c6d-5e4f-3a2b-1c0d-e9f8a7b6c5d4
+        fullName:
+          type: string
+          example: Maria de Lourdes Oliveira
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: maria.lourdes@gmail.com
+        phone:
+          type: string
+          nullable: true
+          example: '(11) 98765-4321'
+        cep:
+          type: string
+          nullable: true
+          example: '01310100'
+        street:
+          type: string
+          nullable: true
+          example: Avenida Paulista
+        number:
+          type: string
+          nullable: true
+          example: '1000'
+        complement:
+          type: string
+          nullable: true
+          example: Conjunto 14B
+        neighborhood:
+          type: string
+          nullable: true
+          example: Bela Vista
+        city:
+          type: string
+          default: 'São Paulo'
+          example: São Paulo
+        state:
+          type: string
+          default: 'SP'
+          example: SP
+        referencePoint:
+          type: string
+          nullable: true
+          example: Em frente à Estação Trianon Masp
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-10-15T19:30:00.000Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-10-26T01:15:00.000Z'
+        totalOrders:
+          type: integer
+          example: 8
+        lastOrderDate:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-10-25T21:40:00.000Z'
+
+    CustomerListResponse:
+      type: object
+      required:
+        - success
+        - data
+        - pagination
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TenantCustomer'
+        pagination:
+          type: object
+          required:
+            - page
+            - limit
+            - total
+            - totalPages
+          properties:
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 20
+            total:
+              type: integer
+              example: 45
+            totalPages:
+              type: integer
+              example: 3
+
+    CreateCustomerRequest:
+      type: object
+      required:
+        - fullName
+        - phone
+      properties:
+        fullName:
+          type: string
+          description: Nome completo do cliente.
+          example: João Pedro Carvalho
+        phone:
+          type: string
+          description: Telefone celular ou WhatsApp com DDD.
+          example: '(11) 97777-6666'
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: E-mail opcional. Se omitido, o sistema provisiona cliente_[cleanPhone]@pizzaria.internal.
+          example: joao.carvalho@empresa.com.br
+        cep:
+          type: string
+          nullable: true
+          example: '04538133'
+        street:
+          type: string
+          nullable: true
+          example: Rua Funchal
+        number:
+          type: string
+          nullable: true
+          example: '200'
+        complement:
+          type: string
+          nullable: true
+          example: 10º Andar
+        neighborhood:
+          type: string
+          nullable: true
+          example: Vila Olímpia
+        city:
+          type: string
+          default: 'São Paulo'
+          example: São Paulo
+        state:
+          type: string
+          default: 'SP'
+          example: SP
+        referencePoint:
+          type: string
+          nullable: true
+          example: Torre Alpha
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Tenant alvo (inferido automaticamente da sessão do operador).
+
+    UpdateCustomerRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: João Pedro Carvalho
+        phone:
+          type: string
+          example: '(11) 97777-6666'
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: joao.carvalho@empresa.com.br
+        cep:
+          type: string
+          nullable: true
+          example: '04538133'
+        street:
+          type: string
+          nullable: true
+          example: Rua Funchal
+        number:
+          type: string
+          nullable: true
+          example: '200'
+        complement:
+          type: string
+          nullable: true
+          example: 10º Andar
+        neighborhood:
+          type: string
+          nullable: true
+          example: Vila Olímpia
+        city:
+          type: string
+          example: São Paulo
+        state:
+          type: string
+          example: SP
+        referencePoint:
+          type: string
+          nullable: true
+          example: Torre Alpha
+        tenantId:
+          type: string
+          format: uuid
+          nullable: true
+
+    CustomerOrderSummary:
+      type: object
+      required:
+        - id
+        - status
+        - totalAmount
+        - deliveryFee
+        - paymentMethod
+        - paymentStatus
+        - itemsCount
+        - itemsSummary
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: d4e5f6a7-b8c9-0d1e-2f3a-4b5c6d7e8f9a
+        orderNumber:
+          type: string
+          nullable: true
+          example: '#1052'
+        status:
+          type: string
+          example: completed
+        totalAmount:
+          type: number
+          example: 98.50
+        deliveryFee:
+          type: number
+          example: 8.00
+        paymentMethod:
+          type: string
+          example: pix
+        paymentStatus:
+          type: string
+          example: paid
+        customerNotes:
+          type: string
+          nullable: true
+          example: Sem cebola na metade de calabresa
+        itemsCount:
+          type: integer
+          example: 2
+        itemsSummary:
+          type: string
+          example: '1x Pizza Grande Calabresa Especial / Portuguesa, 1x Coca-Cola 2L'
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-10-24T20:15:00.000Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-10-24T20:55:00.000Z'
+
+    CustomerDetailsResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required:
+            - customer
+            - orders
+            - totalOrdersCount
+            - totalSpent
+          properties:
+            customer:
+              $ref: '#/components/schemas/TenantCustomer'
+            orders:
+              type: array
+              items:
+                $ref: '#/components/schemas/CustomerOrderSummary'
+            totalOrdersCount:
+              type: integer
+              example: 12
+            totalSpent:
+              type: number
+              example: 1184.20
+
+    CepLookupResponse:
+      type: object
+      required:
+        - success
+        - data
+        - source
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required:
+            - cep
+            - street
+            - complement
+            - neighborhood
+            - city
+            - state
+            - rua
+            - bairro
+            - cidade
+            - uf
+          properties:
+            cep:
+              type: string
+              example: 01310100
+            street:
+              type: string
+              example: Avenida Paulista
+            complement:
+              type: string
+              example: lado ímpar
+            neighborhood:
+              type: string
+              example: Bela Vista
+            city:
+              type: string
+              example: São Paulo
+            state:
+              type: string
+              example: SP
+            ibge:
+              type: string
+              example: '3550308'
+            ddd:
+              type: string
+              example: '11'
+            rua:
+              type: string
+              example: Avenida Paulista
+            bairro:
+              type: string
+              example: Bela Vista
+            cidade:
+              type: string
+              example: São Paulo
+            uf:
+              type: string
+              example: SP
+        source:
+          type: string
+          enum: [cache, network]
+          example: cache

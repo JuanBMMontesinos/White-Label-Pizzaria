@@ -20,6 +20,7 @@ graph TD
         WebPizzariaKDS["apps/web-pizzaria (Port 3001)<br>• KDS Kanban Cozinha & Forno<br>• Alertas Sonoros Web Audio API<br>• Impressão Térmica ESC/POS"]
         WebPizzariaPDV["apps/web-pizzaria (Port 3001)<br>• PDV Balcão & Teleatendimento<br>• Fechamento Cego de Caixa<br>• Pausa de Itens em Tempo Real"]
         WebPizzariaPedidos["apps/web-pizzaria (Port 3001)<br>• Central de Consulta de Pedidos & Auditoria<br>• Raio-X, Reimpressão 80mm/58mm & CSV"]
+        WebPizzariaClientes["apps/web-pizzaria (Port 3001)<br>• Gestão de Clientes & CRM Integrado<br>• Provisionamento Transparente & 1-Click PDV"]
     end
 
     subgraph SaaS ["3. Gestão SaaS B2B"]
@@ -33,6 +34,7 @@ graph TD
     WebClient <--> WebPizzariaKDS
     WebPizzariaPDV --> WebPizzariaKDS
     WebPizzariaPedidos --> WebPizzariaKDS
+    WebPizzariaClientes --> WebPizzariaPDV
     BackofficeAdmin --> WebClient
     BackofficeAdmin --> WebPizzariaKDS
     PlaywrightE2E --> WebClient
@@ -50,6 +52,7 @@ A documentação desta fase foi dividida em guias especializados para atender di
 | [Guia de Arquitetura do Web-Client](client-architecture.md)          | Engenheiros Frontend, Tech Leads      | Arquitetura Next.js 15 RSC, resolução multi-tenant por subdomínio/query, SEO estruturado Schema.org, modelo matemático de pizzas fracionadas (`highest` vs `weighted_average`), matriz de checkout (Delivery vs Retirada no Balcão), geração de Pix TLV/CRC16 e telemetria WebSocket.                                                                                             |
 | [Manual Operacional da Cozinha e Caixa](kds-operator-manual.md)      | Gerentes de Loja, Pizzaiolos, Caixas  | Manual completo de uso do KDS (Kanban 3 etapas, SLA cromático, sintetizador de áudio Web Audio), impressão térmica ESC/POS 80mm/58mm, operação rápida do PDV de Balcão com atalhos (<kbd>F2</kbd>-<kbd>F8</kbd>), sangrias, suprimentos, fechamento cego de caixa e pausa rápida de insumos.                                                                                      |
 | [Guia da Central de Pedidos e Histórico](orders-management-guide.md) | Gestores de Loja, Atendimento, Caixas | Central de consulta e histórico de pedidos (`/pedidos`), Raio-X minucioso de comandas com pizzas fracionadas e observações culinárias, reimpressão térmica ESC/POS (80mm/58mm), fluxo de cancelamento seguro com justificativa obrigatória no histórico e auditoria, atalhos operacionais (<kbd>F8</kbd>/<kbd>ESC</kbd>) e exportação de relatórios em CSV compatíveis com Excel. |
+| [Manual de Gestão de Clientes e CRM](customers-management.md)        | Gestores de Loja, Atendentes, Caixas  | Gestão completa de clientes (`/clientes`), busca em tempo real com debounce (WhatsApp/Nome/E-mail), filtros por bairro e completude de endereço, inclusão com auto-preenchimento de CEP (ViaCEP com cache 24h), provisionamento transparente de identidade via Service Role, histórico de pedidos (LTV), contato rápido via WhatsApp Web e lançamento em 1 clique no PDV Balcão.  |
 | [Guia do Backoffice Administrativo SaaS](backoffice-guide.md)        | Gestores de SaaS, Suporte, Finanças   | Governança RBAC (`superadmin` vs franquias), esteira de onboarding de novos estabelecimentos, planos recorrentes, motor de split homologado pelo BACEN (take-rate 2% a 5% + R$ 0,75 fixo) e dashboards executivos de GMV.                                                                                                                                                         |
 | [Gestão de Cardápio & Fotos com IA](cardapio-crud.md)                | Gestores de Loja, Administradores     | CRUD completo de produtos, validação estrita de exclusão apenas para itens nunca vendidos (checagem de vendas em `order_items`), fotos gastronômicas por IA (Google GenAI / Imagen 3), filtros avançados, busca, ordenação e paginação.                                                                                                                                           |
 | [Guia de Testes E2E com Playwright](e2e-testing-guide.md)            | Engenheiros de QA, DevOps             | Especificação da suite de testes de ciclo de vida completo (`order-lifecycle.spec.ts`), emulação multi-janela, simulação de webhooks bancários, estratégias anti-flakiness e comandos de execução headless e UI.                                                                                                                                                                  |
