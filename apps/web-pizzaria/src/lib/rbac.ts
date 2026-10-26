@@ -207,8 +207,8 @@ export function getDefaultRouteForRole(role: string | null | undefined): string 
 
 /**
  * Enforces strict route-level RBAC according to the operational role matrix:
- * - tenant_admin / superadmin: Full access (/, /kds, /caixa/*, /pedidos, /cardapio/*, /estoque, /precificacao)
- * - attendant: Front-of-house & operations (/, /kds, /caixa, /caixa/pdv, /caixa/fechamento, /pedidos, /cardapio, /cardapio/disponibilidade)
+ * - tenant_admin / superadmin: Full access (/, /kds, /caixa/*, /pedidos, /clientes/*, /cardapio/*, /estoque, /precificacao)
+ * - attendant: Front-of-house & operations (/, /kds, /caixa, /caixa/pdv, /caixa/fechamento, /pedidos, /clientes/*, /cardapio, /cardapio/disponibilidade)
  * - kitchen: Kitchen & 86 availability (/kds, /cardapio/disponibilidade)
  * - courier: Expedition / Delivery view only (/kds)
  */
@@ -226,6 +226,7 @@ export function isRouteAllowedForRole(pathname: string, role: string | null | un
     if (pathname === '/kds' || pathname.startsWith('/kds/')) return true;
     if (pathname === '/caixa' || pathname.startsWith('/caixa/')) return true;
     if (pathname === '/pedidos' || pathname.startsWith('/pedidos/')) return true;
+    if (pathname === '/clientes' || pathname.startsWith('/clientes/')) return true;
     if (pathname === '/cardapio' || pathname === '/cardapio/disponibilidade') return true;
     return false;
   }
@@ -284,6 +285,7 @@ export const ALL_NAV_LINKS: readonly OperationalNavLink[] = [
   { href: '/kds', label: 'KDS Cozinha', icon: '🔥' },
   { href: '/caixa', label: 'PDV & Caixa', icon: '💵' },
   { href: '/pedidos', label: 'Consulta de Pedidos', icon: '📋' },
+  { href: '/clientes', label: 'Clientes', icon: '👥' },
   { href: '/cardapio', label: 'Cardápio', icon: '🍕' },
   { href: '/cardapio/disponibilidade', label: 'Pausar (86)', icon: '⏸️' },
   { href: '/estoque', label: 'Estoque IA', icon: '📦' },
@@ -303,6 +305,7 @@ export const ALL_OPERATIONAL_ITEMS: readonly OperationalItem[] = [
   { href: '/caixa/pdv', label: 'PDV Balcão', icon: 'point_of_sale', shortcut: 'F2' },
   { href: '/caixa/fechamento', label: 'Fechamento de Caixa', icon: 'account_balance_wallet' },
   { href: '/pedidos', label: 'Consulta de Pedidos', icon: 'receipt_long', shortcut: 'F8' },
+  { href: '/clientes', label: 'Clientes', icon: 'groups' },
   {
     href: '/cardapio/disponibilidade',
     label: 'Pausa de Cardápio',

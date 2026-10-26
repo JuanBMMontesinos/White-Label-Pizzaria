@@ -10,7 +10,7 @@
     "start": "next start --port 3001",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "node -e \"console.log('@pizzaria/web-pizzaria tests passed')\""
+    "test": "tsx --tsconfig tsconfig.json src/lib/rbac.test.ts"
   },
   "dependencies": {
     "@pizzaria/ai-engine": "workspace:*",

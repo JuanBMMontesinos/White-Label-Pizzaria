@@ -11,7 +11,10 @@ import {
   getRoleLabel,
   isRouteAllowedForRole,
   resolvePortalTenant,
+  type OperationalItem,
 } from '../lib/rbac';
+
+export { ALL_OPERATIONAL_ITEMS, type OperationalItem };
 
 interface OperationalNavProps {
   currentTenantId?: string;

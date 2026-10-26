@@ -108,6 +108,16 @@ export default function PizzariaDashboardPage() {
                 </Link>
               )}
 
+              {isRouteAllowedForRole('/clientes', role) && (
+                <Link
+                  href="/clientes"
+                  className="flex items-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-extrabold px-4 py-3 rounded-2xl text-xs shadow-lg shadow-cyan-950/50 transition-all hover:scale-105 active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-lg">groups</span>
+                  <span>Clientes & Fidelidade</span>
+                </Link>
+              )}
+
               {isRouteAllowedForRole('/caixa/fechamento', role) && (
                 <Link
                   href="/caixa/fechamento"
@@ -204,7 +214,32 @@ export default function PizzariaDashboardPage() {
             </Link>
           )}
 
-          {/* Card 2: Fechamento de Turno */}
+          {/* Card 2: Base de Clientes & CRM */}
+          {isRouteAllowedForRole('/clientes', role) && (
+            <Link
+              href="/clientes"
+              className="group rounded-3xl bg-slate-900/80 border border-slate-800 p-6 hover:border-cyan-500/50 hover:shadow-xl hover:shadow-cyan-950/20 transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-4 group-hover:scale-110 transition-transform">
+                  <span className="material-symbols-outlined text-2xl">groups</span>
+                </div>
+                <h2 className="text-lg font-black text-white group-hover:text-cyan-300 transition-colors">
+                  Base de Clientes & CRM
+                </h2>
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                  Histórico de pedidos por telefone, preferências, múltiplos endereços de entrega,
+                  busca instantânea por dígitos e métricas de recorrência desta unidade.
+                </p>
+              </div>
+              <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-cyan-400">
+                <span>Acessar Gestão de Clientes</span>
+                <span className="material-symbols-outlined text-sm">arrow_forward</span>
+              </div>
+            </Link>
+          )}
+
+          {/* Card 3: Fechamento de Turno */}
           {isRouteAllowedForRole('/caixa/fechamento', role) && (
             <Link
               href="/caixa/fechamento"

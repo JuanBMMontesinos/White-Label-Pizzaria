@@ -10,7 +10,15 @@ import {
   resolvePortalTenant,
 } from './lib/rbac';
 
-const PROTECTED_ROUTES = ['/kds', '/caixa', '/cardapio', '/estoque', '/precificacao'];
+const PROTECTED_ROUTES = [
+  '/kds',
+  '/caixa',
+  '/pedidos',
+  '/clientes',
+  '/cardapio',
+  '/estoque',
+  '/precificacao',
+];
 
 /**
  * Multi-Tenant Subdomain & Role-Based Access Control (RBAC) Middleware
