@@ -539,6 +539,23 @@ Implementado nativamente em [`ClientModels.kt`](file:///d:/IAProjects/Pizzaria/a
 - **Isolamento de Compilação Dedicada (`isDedicatedApp`)**:
   - Quando compilado para uma marca parceira dedicada (`isDedicatedApp == true`), o carrossel seletor de estabelecimentos em `MenuScreen`/`MenuView` e a aba "Unidades" no iOS são automaticamente ocultados.
 
+### 10.9 Estrutura de Compilação Multi-Target (Android Flavors & iOS Schemes/xcconfig)
+
+- **Android (`apps/android/app/build.gradle.kts`)**:
+  - Dimensão de flavor `brand` configurada com geração automática de `BuildConfig`:
+    - `pizzariaGlobal`: `applicationId = "com.pizzaria.app"`, `DEFAULT_TENANT_SLUG = "bella-napoli"`, `IS_DEDICATED_APP = false`
+    - `forneriaNapoletana`: `applicationId = "br.com.fornerianapoletana.app"`, `DEFAULT_TENANT_SLUG = "forneria-napoletana"`, `IS_DEDICATED_APP = true`
+    - `donCorleone`: `applicationId = "br.com.doncorleonepizzaria.app"`, `DEFAULT_TENANT_SLUG = "don-corleone-pizzaria"`, `IS_DEDICATED_APP = true`
+    - `pizzariaTeste`: `applicationId = "br.com.pizzariateste.app"`, `DEFAULT_TENANT_SLUG = "pizzaria-teste-online"`, `IS_DEDICATED_APP = true`
+  - Injeção em tempo de execução via `PizzariaApplication.kt` e `MainActivity.kt` inicializando o `tenant_slug` canônico e os deep links associados.
+- **iOS (`apps/ios/Configurations/`)**:
+  - Arquivos `.xcconfig` modulares parametrizando `PRODUCT_BUNDLE_IDENTIFIER`, `APP_DISPLAY_NAME`, `DEFAULT_TENANT_SLUG`, `IS_DEDICATED_APP` e `DEEP_LINK_HOST`:
+    - [`ForneriaNapoletana.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/ForneriaNapoletana.xcconfig)
+    - [`DonCorleone.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/DonCorleone.xcconfig)
+    - [`PizzariaTeste.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/PizzariaTeste.xcconfig)
+    - [`PizzariaGlobal.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/PizzariaGlobal.xcconfig)
+  - Resolução no `Info.plist` e inicialização dinâmica no `PizzariaApp.swift` (`ClientRootNavigationView`).
+
 ---
 
 > **Documento Relacionado**:

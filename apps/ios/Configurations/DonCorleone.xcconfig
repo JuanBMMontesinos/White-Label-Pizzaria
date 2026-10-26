@@ -1,0 +1,14 @@
+//
+//  DonCorleone.xcconfig
+//  PizzariaMobile
+//
+//  White-Label Build Configuration para Don Corleone Pizzaria Gourmet
+//
+
+PRODUCT_BUNDLE_IDENTIFIER = br.com.doncorleonepizzaria.app
+PRODUCT_NAME = Don Corleone
+APP_DISPLAY_NAME = Don Corleone
+DEFAULT_TENANT_SLUG = don-corleone-pizzaria
+IS_DEDICATED_APP = YES
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-DonCorleone
+DEEP_LINK_HOST = don-corleone-pizzaria.vercel.app

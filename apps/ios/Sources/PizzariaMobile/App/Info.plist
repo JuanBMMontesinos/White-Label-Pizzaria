@@ -3,17 +3,23 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.pizzaria.mobile</string>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleName</key>
-    <string>PizzariaMobile</string>
+    <string>$(PRODUCT_NAME)</string>
     <key>CFBundleDisplayName</key>
-    <string>Pizzaria</string>
+    <string>$(APP_DISPLAY_NAME)</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>TenantSlug</key>
+    <string>$(DEFAULT_TENANT_SLUG)</string>
+    <key>IsDedicatedApp</key>
+    <string>$(IS_DEDICATED_APP)</string>
+    <key>DeepLinkHost</key>
+    <string>$(DEEP_LINK_HOST)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     

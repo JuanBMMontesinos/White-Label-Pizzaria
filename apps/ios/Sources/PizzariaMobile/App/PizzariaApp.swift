@@ -9,11 +9,30 @@
 import SwiftUI
 
 public struct ClientRootNavigationView: View {
-    @State private var menuViewModel = MenuViewModel()
-    @State private var cartViewModel = CartViewModel()
+    @State private var menuViewModel: MenuViewModel
+    @State private var cartViewModel: CartViewModel
     @State private var selectedTab: Int = 0
 
-    public init() {}
+    public init() {
+        let configuredSlug = Bundle.main.object(forInfoDictionaryKey: "TenantSlug") as? String
+        let isDedicatedString = Bundle.main.object(forInfoDictionaryKey: "IsDedicatedApp") as? String
+        let isDedicated = isDedicatedString?.uppercased() == "YES" || isDedicatedString == "true"
+
+        let targetSlug: String
+        if let slug = configuredSlug, !slug.isEmpty, !slug.contains("$(") {
+            targetSlug = slug
+        } else {
+            targetSlug = "bella-napoli"
+        }
+
+        var resolvedTenant = ClientMockData.tenant(for: targetSlug)
+        if isDedicatedString != nil && !isDedicatedString!.contains("$(") {
+            resolvedTenant.isDedicatedApp = isDedicated
+        }
+
+        _menuViewModel = State(initialValue: MenuViewModel(initialTenant: resolvedTenant))
+        _cartViewModel = State(initialValue: CartViewModel())
+    }
 
     public var body: some View {
         TabView(selection: $selectedTab) {

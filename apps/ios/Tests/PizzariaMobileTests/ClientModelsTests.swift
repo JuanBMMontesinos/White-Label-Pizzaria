@@ -274,4 +274,31 @@ final class ClientModelsTests: XCTestCase {
         TenantThemeManager.shared.applyTheme(for: donCorleone)
         XCTAssertEqual(TenantThemeManager.shared.currentTenantSlug, "don-corleone-pizzaria")
     }
+
+    @MainActor
+    func testWhiteLabelTenantResolverAndXcconfigEquivalents() {
+        // Testa Forneria Napoletana
+        let forneriaSlug = "forneria-napoletana"
+        let forneriaTenant = ClientMockData.tenant(for: forneriaSlug)
+        XCTAssertEqual(forneriaTenant.name, "Forneria Napoletana Artesanal")
+        XCTAssertTrue(forneriaTenant.isDedicatedApp)
+
+        // Testa Don Corleone
+        let donCorleoneSlug = "don-corleone-pizzaria"
+        let donCorleoneTenant = ClientMockData.tenant(for: donCorleoneSlug)
+        XCTAssertEqual(donCorleoneTenant.name, "Don Corleone Pizzaria Gourmet")
+        XCTAssertTrue(donCorleoneTenant.isDedicatedApp)
+
+        // Testa Pizzaria Teste
+        let testeSlug = "pizzaria-teste-online"
+        let testeTenant = ClientMockData.tenant(for: testeSlug)
+        XCTAssertEqual(testeTenant.name, "Pizzaria Teste")
+        XCTAssertTrue(testeTenant.isDedicatedApp)
+
+        // Testa Bella Napoli (Global Multi-Tenant)
+        let globalSlug = "bella-napoli"
+        let globalTenant = ClientMockData.tenant(for: globalSlug)
+        XCTAssertEqual(globalTenant.name, "Bella Napoli Pizzaria")
+        XCTAssertFalse(globalTenant.isDedicatedApp)
+    }
 }

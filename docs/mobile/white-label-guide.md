@@ -65,9 +65,7 @@ Cada aplicativo dedicado publicado nas lojas Google Play e Apple App Store preci
 
 ### 2.1 Android: `applicationId` e Product Flavors
 
-No Android, a separação de marcas é gerenciada elegantemente por meio de **Product Flavors** no Gradle ([`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts)).
-
-Adicione a dimensão `brand` no bloco `android`:
+No Android, a separação de marcas e compilação dedicada é gerenciada elegantemente por meio de **Product Flavors** no Gradle ([`apps/android/app/build.gradle.kts`](file:///d:/IAProjects/Pizzaria/apps/android/app/build.gradle.kts)):
 
 ```kotlin
 android {
@@ -78,22 +76,40 @@ android {
     flavorDimensions += "brand"
 
     productFlavors {
-        create("pizzariaDefault") {
+        create("pizzariaGlobal") {
             dimension = "brand"
             applicationId = "com.pizzaria.app"
-            versionCode = 1
-            versionName = "1.0.0"
             manifestPlaceholders["appName"] = "Pizzaria"
+            manifestPlaceholders["deepLinkHost"] = "app.pizzaria.com.br"
             buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"bella-napoli\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "false")
         }
 
-        create("fornoNobre") {
+        create("forneriaNapoletana") {
             dimension = "brand"
-            applicationId = "br.com.fornonobre.app"
-            versionCode = 100
-            versionName = "1.0.0"
-            manifestPlaceholders["appName"] = "Forno Nobre"
-            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"forno-nobre\"")
+            applicationId = "br.com.fornerianapoletana.app"
+            manifestPlaceholders["appName"] = "Forneria Napoletana"
+            manifestPlaceholders["deepLinkHost"] = "forneria-napoletana.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"forneria-napoletana\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
+        }
+
+        create("donCorleone") {
+            dimension = "brand"
+            applicationId = "br.com.doncorleonepizzaria.app"
+            manifestPlaceholders["appName"] = "Don Corleone"
+            manifestPlaceholders["deepLinkHost"] = "don-corleone-pizzaria.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"don-corleone-pizzaria\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
+        }
+
+        create("pizzariaTeste") {
+            dimension = "brand"
+            applicationId = "br.com.pizzariateste.app"
+            manifestPlaceholders["appName"] = "Pizzaria Teste"
+            manifestPlaceholders["deepLinkHost"] = "pizzaria-teste-online.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"pizzaria-teste-online\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
         }
     }
 }
@@ -102,39 +118,86 @@ android {
 > [!NOTE]
 > O `namespace` interno permanece `com.pizzaria.app` (mantendo referências da classe `R` e imports de código intactos), enquanto o `applicationId` público muda conforme o flavor gerado.
 
-No arquivo [`AndroidManifest.xml`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/AndroidManifest.xml), substitua o rótulo fixo pelo placeholder:
+No arquivo [`AndroidManifest.xml`](file:///d:/IAProjects/Pizzaria/apps/android/app/src/main/AndroidManifest.xml), o rótulo da aplicação e os filtros de Universal Links / App Links são parametrizados:
 
 ```xml
 <application
     android:name=".PizzariaApplication"
     android:label="${appName}"
     ...>
+
+    <activity android:name=".MainActivity" ...>
+        <!-- Deep Link dinâmico associado ao domínio da pizzaria -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="${deepLinkHost}" />
+        </intent-filter>
+    </activity>
+</application>
 ```
 
-### 2.2 iOS: `bundleId` e Xcode Targets/Schemes
+### 2.2 iOS: `bundleId` e Build Configurations (`.xcconfig`)
 
-No iOS ([`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios)), gerencie os identificadores utilizando **Build Configurations** (`.xcconfig`) ou adicionando um Scheme dedicado no Xcode:
+No iOS ([`apps/ios`](file:///d:/IAProjects/Pizzaria/apps/ios)), os identificadores e propriedades de marca são organizados em arquivos `.xcconfig` sob o diretório [`apps/ios/Configurations/`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/):
 
-1. **Definição de Bundle ID**:
-   - Padrão: `com.pizzaria.app`
-   - White-Label Forno Nobre: `br.com.fornonobre.app`
-2. **Parametrização via `.xcconfig`**:
-   Crie `apps/ios/Configurations/FornoNobre.xcconfig`:
-   ```xcconfig
-   PRODUCT_BUNDLE_IDENTIFIER = br.com.fornonobre.app
-   PRODUCT_NAME = Forno Nobre
-   APP_DISPLAY_NAME = Forno Nobre
-   DEFAULT_TENANT_SLUG = forno-nobre
-   ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-FornoNobre
-   ```
-3. No arquivo [`Info.plist`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/App/Info.plist), configure o display name e o tenant:
+1. **Arquivos `.xcconfig` Disponíveis**:
+   - [`ForneriaNapoletana.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/ForneriaNapoletana.xcconfig):
+     ```xcconfig
+     PRODUCT_BUNDLE_IDENTIFIER = br.com.fornerianapoletana.app
+     PRODUCT_NAME = Forneria Napoletana
+     APP_DISPLAY_NAME = Forneria
+     DEFAULT_TENANT_SLUG = forneria-napoletana
+     IS_DEDICATED_APP = YES
+     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-ForneriaNapoletana
+     DEEP_LINK_HOST = forneria-napoletana.vercel.app
+     ```
+   - [`DonCorleone.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/DonCorleone.xcconfig):
+     ```xcconfig
+     PRODUCT_BUNDLE_IDENTIFIER = br.com.doncorleonepizzaria.app
+     PRODUCT_NAME = Don Corleone
+     APP_DISPLAY_NAME = Don Corleone
+     DEFAULT_TENANT_SLUG = don-corleone-pizzaria
+     IS_DEDICATED_APP = YES
+     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-DonCorleone
+     DEEP_LINK_HOST = don-corleone-pizzaria.vercel.app
+     ```
+   - [`PizzariaTeste.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/PizzariaTeste.xcconfig):
+     ```xcconfig
+     PRODUCT_BUNDLE_IDENTIFIER = br.com.pizzariateste.app
+     PRODUCT_NAME = Pizzaria Teste
+     APP_DISPLAY_NAME = Pizzaria Teste
+     DEFAULT_TENANT_SLUG = pizzaria-teste-online
+     IS_DEDICATED_APP = YES
+     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-PizzariaTeste
+     DEEP_LINK_HOST = pizzaria-teste-online.vercel.app
+     ```
+   - [`PizzariaGlobal.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/PizzariaGlobal.xcconfig):
+     ```xcconfig
+     PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.app
+     PRODUCT_NAME = Pizzaria
+     APP_DISPLAY_NAME = Pizzaria
+     DEFAULT_TENANT_SLUG = bella-napoli
+     IS_DEDICATED_APP = NO
+     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+     DEEP_LINK_HOST = app.pizzaria.com.br
+     ```
+
+2. No arquivo [`Info.plist`](file:///d:/IAProjects/Pizzaria/apps/ios/Sources/PizzariaMobile/App/Info.plist), as chaves dinâmicas referenciam diretamente as variáveis dos schemes:
    ```xml
    <key>CFBundleDisplayName</key>
    <string>$(APP_DISPLAY_NAME)</string>
    <key>CFBundleIdentifier</key>
    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+   <key>CFBundleName</key>
+   <string>$(PRODUCT_NAME)</string>
    <key>TenantSlug</key>
    <string>$(DEFAULT_TENANT_SLUG)</string>
+   <key>IsDedicatedApp</key>
+   <string>$(IS_DEDICATED_APP)</string>
+   <key>DeepLinkHost</key>
+   <string>$(DEEP_LINK_HOST)</string>
    ```
 
 ---

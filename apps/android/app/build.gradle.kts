@@ -16,9 +16,54 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        manifestPlaceholders["appName"] = "Pizzaria"
+        manifestPlaceholders["deepLinkHost"] = "app.pizzaria.com.br"
+        buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"bella-napoli\"")
+        buildConfigField("Boolean", "IS_DEDICATED_APP", "false")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    flavorDimensions += "brand"
+
+    productFlavors {
+        create("pizzariaGlobal") {
+            dimension = "brand"
+            applicationId = "com.pizzaria.app"
+            manifestPlaceholders["appName"] = "Pizzaria"
+            manifestPlaceholders["deepLinkHost"] = "app.pizzaria.com.br"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"bella-napoli\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "false")
+        }
+
+        create("forneriaNapoletana") {
+            dimension = "brand"
+            applicationId = "br.com.fornerianapoletana.app"
+            manifestPlaceholders["appName"] = "Forneria Napoletana"
+            manifestPlaceholders["deepLinkHost"] = "forneria-napoletana.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"forneria-napoletana\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
+        }
+
+        create("donCorleone") {
+            dimension = "brand"
+            applicationId = "br.com.doncorleonepizzaria.app"
+            manifestPlaceholders["appName"] = "Don Corleone"
+            manifestPlaceholders["deepLinkHost"] = "don-corleone-pizzaria.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"don-corleone-pizzaria\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
+        }
+
+        create("pizzariaTeste") {
+            dimension = "brand"
+            applicationId = "br.com.pizzariateste.app"
+            manifestPlaceholders["appName"] = "Pizzaria Teste"
+            manifestPlaceholders["deepLinkHost"] = "pizzaria-teste-online.vercel.app"
+            buildConfigField("String", "DEFAULT_TENANT_SLUG", "\"pizzaria-teste-online\"")
+            buildConfigField("Boolean", "IS_DEDICATED_APP", "true")
         }
     }
 
@@ -51,6 +96,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

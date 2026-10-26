@@ -1,0 +1,14 @@
+//
+//  PizzariaTeste.xcconfig
+//  PizzariaMobile
+//
+//  White-Label Build Configuration para Pizzaria Teste
+//
+
+PRODUCT_BUNDLE_IDENTIFIER = br.com.pizzariateste.app
+PRODUCT_NAME = Pizzaria Teste
+APP_DISPLAY_NAME = Pizzaria Teste
+DEFAULT_TENANT_SLUG = pizzaria-teste-online
+IS_DEDICATED_APP = YES
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-PizzariaTeste
+DEEP_LINK_HOST = pizzaria-teste-online.vercel.app

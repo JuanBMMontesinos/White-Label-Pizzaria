@@ -1,0 +1,14 @@
+//
+//  ForneriaNapoletana.xcconfig
+//  PizzariaMobile
+//
+//  White-Label Build Configuration para Forneria Napoletana Artesanal
+//
+
+PRODUCT_BUNDLE_IDENTIFIER = br.com.fornerianapoletana.app
+PRODUCT_NAME = Forneria Napoletana
+APP_DISPLAY_NAME = Forneria
+DEFAULT_TENANT_SLUG = forneria-napoletana
+IS_DEDICATED_APP = YES
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon-ForneriaNapoletana
+DEEP_LINK_HOST = forneria-napoletana.vercel.app

@@ -1,0 +1,14 @@
+//
+//  PizzariaGlobal.xcconfig
+//  PizzariaMobile
+//
+//  Configuração Multi-Tenant Global da Plataforma Pizzaria
+//
+
+PRODUCT_BUNDLE_IDENTIFIER = com.pizzaria.app
+PRODUCT_NAME = Pizzaria
+APP_DISPLAY_NAME = Pizzaria
+DEFAULT_TENANT_SLUG = bella-napoli
+IS_DEDICATED_APP = NO
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+DEEP_LINK_HOST = app.pizzaria.com.br
