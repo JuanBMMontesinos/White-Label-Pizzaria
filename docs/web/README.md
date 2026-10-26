@@ -93,6 +93,17 @@ Como os subdomínios base (`pizzaria-teste-online.vercel.app`, `forneria-napolet
   - `https://forneria-napoletana-gestao.vercel.app/**`
   - `https://don-corleone-pizzaria-gestao.vercel.app/**`
 
+### 4.1 Identidade Visual e Favicon do `web-pizzaria`
+
+Para assegurar uma identidade visual premium nos navegadores, abas e atalhos PWA dos operadores de caixa e KDS, o `apps/web-pizzaria` conta com um conjunto completo de assets de favicon e ícones:
+
+- **Vector SVG (`src/app/icon.svg` e `public/icon.svg`):** Ícone vetorial em alta resolução com gradiente quente da marca (`#fa6f29` a `#c22700`), fatia de pizza detalhada com queijo derretido, pepperoni e manjericão, adaptável a telas Retina/HiDPI e modos claro/escuro.
+- **Multi-Resolution ICO (`src/app/favicon.ico` e `public/favicon.ico`):** Arquivo binário ICO padrão contendo frames de 16×16, 32×32 e 48×48 para total compatibilidade com abas, barras de favoritos e atalhos de sistema operacional.
+- **Apple Touch Icon (`src/app/apple-icon.png` e `public/apple-touch-icon.png`):** Ícone 180×180 para atalhos na tela de início de iPads/iPhones utilizados na expedição e atendimento.
+- **Ícones PWA (`public/icon-192.png` e `public/icon-512.png`):** Resoluções 192×192 e 512×512 com suporte `maskable`.
+- **Web App Manifest (`src/app/manifest.ts` e `public/site.webmanifest`):** Metadados PWA com `theme_color: #fa6f29` e `background_color: #181311`.
+- **Integração no Layout (`src/app/layout.tsx`):** Declaração explícita no `generateMetadata` (`icons`, `manifest`) e tags `<link>` no `<head>` com `Viewport` definindo `themeColor: '#fa6f29'`.
+
 ---
 
 ## ⚡ 5. Comandos Rápidos de Execução
