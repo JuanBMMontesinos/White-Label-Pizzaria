@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
 
     let auditLogs = undefined;
     if (includeAuditLogsParam === 'true' || includeAuditLogsParam === '1') {
-      auditLogs = await listTenantUserAuditLogs(auth.tenantId, 10);
+      auditLogs = await listTenantUserAuditLogs(auth.tenantId, 50);
     }
 
     return NextResponse.json({
