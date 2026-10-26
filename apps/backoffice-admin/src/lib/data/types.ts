@@ -98,3 +98,41 @@ export interface CreateTenantInput {
   saas_fee_percent: number;
   plan_name?: string;
 }
+
+// ==============================================================================
+// White-Label Mobile Build & Configuration Types
+// ==============================================================================
+
+export type MobilePlatform = 'android' | 'ios' | 'both';
+export type MobilePackageFormat = 'aab' | 'apk';
+export type MobileBuildType = 'Release' | 'Debug';
+export type MobileBuildStatus = 'idle' | 'pending' | 'building' | 'completed' | 'failed';
+
+export interface TenantMobileConfig {
+  android_package_id: string;
+  ios_bundle_id: string;
+  app_display_name: string;
+  app_icon_url?: string;
+  splash_color?: string;
+  auto_publish: boolean;
+  deep_link_host: string;
+}
+
+export interface TenantMobileBuildRecord {
+  id: string;
+  tenant_id: string;
+  tenant_slug: string;
+  platform: MobilePlatform;
+  build_type: MobileBuildType;
+  package_format: MobilePackageFormat;
+  status: MobileBuildStatus;
+  version: string;
+  auto_publish: boolean;
+  workflow_run_id?: string;
+  workflow_url?: string;
+  download_url_android?: string;
+  download_url_ios?: string;
+  error_message?: string;
+  created_at: string;
+  completed_at?: string;
+}

@@ -205,9 +205,10 @@ export function TenantListTable({
                               </a>
                               <button
                                 onClick={() => onPreviewStore(tenant)}
-                                className="text-[10px] text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light dark:hover:text-text-main-dark hover:underline"
+                                className="text-[10px] font-bold text-brand-primary hover:underline"
+                                title="Visualizar Identidade White-Label e Gerar Builds Mobile"
                               >
-                                [Preview]
+                                [🏷️ White-Label & App]
                               </button>
                             </div>
                           </div>

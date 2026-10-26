@@ -8,6 +8,7 @@ import type {
   PlanPricingModel,
   SubscriptionStatus,
   WeeklyTrendData,
+  TenantMobileBuildRecord,
 } from './types';
 
 function getSupabaseAdminClient(): SupabaseClient | null {
@@ -1470,4 +1471,89 @@ export async function getAuditLogs(): Promise<AuditLogItem[]> {
     console.error('[Backoffice Store] Erro ao buscar audit_logs no Supabase:', err);
     return [...auditLogsStore];
   }
+}
+
+// ==============================================================================
+// White-Label Mobile Builds Store
+// ==============================================================================
+
+const initialMobileBuilds: TenantMobileBuildRecord[] = [
+  {
+    id: 'mb-001',
+    tenant_id: '11111111-1111-1111-1111-111111111111',
+    tenant_slug: 'forneria-napoletana',
+    platform: 'android',
+    build_type: 'Release',
+    package_format: 'aab',
+    status: 'completed',
+    version: '1.0.0 (Build #100)',
+    auto_publish: false,
+    workflow_url: 'https://github.com/org/pizzaria/actions/runs/12345678',
+    download_url_android: '/builds/android/forneria-napoletana-release.aab',
+    created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
+    completed_at: new Date(Date.now() - 3600000 * 24 + 180000).toISOString(),
+  },
+  {
+    id: 'mb-002',
+    tenant_id: '22222222-2222-2222-2222-222222222222',
+    tenant_slug: 'don-corleone-pizzaria',
+    platform: 'both',
+    build_type: 'Release',
+    package_format: 'aab',
+    status: 'completed',
+    version: '1.0.0 (Build #101)',
+    auto_publish: true,
+    workflow_url: 'https://github.com/org/pizzaria/actions/runs/12345679',
+    download_url_android: '/builds/android/don-corleone-pizzaria-release.aab',
+    download_url_ios: '/builds/ios/don-corleone-pizzaria-release.ipa',
+    created_at: new Date(Date.now() - 3600000 * 12).toISOString(),
+    completed_at: new Date(Date.now() - 3600000 * 12 + 240000).toISOString(),
+  },
+];
+
+const mobileBuildsMap = new Map<string, TenantMobileBuildRecord>(
+  initialMobileBuilds.map((b) => [b.id, b]),
+);
+
+export async function getMobileBuilds(tenantSlug: string): Promise<TenantMobileBuildRecord[]> {
+  const records = Array.from(mobileBuildsMap.values());
+  return records
+    .filter((b) => b.tenant_slug === tenantSlug)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+export async function createMobileBuild(
+  input: Omit<TenantMobileBuildRecord, 'id' | 'created_at'>,
+): Promise<TenantMobileBuildRecord> {
+  const newRecord: TenantMobileBuildRecord = {
+    ...input,
+    id: `mb-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    created_at: new Date().toISOString(),
+  };
+
+  mobileBuildsMap.set(newRecord.id, newRecord);
+  return newRecord;
+}
+
+export async function updateMobileBuildStatus(
+  buildIdOrTenantSlug: string,
+  updates: Partial<TenantMobileBuildRecord>,
+): Promise<TenantMobileBuildRecord | null> {
+  const existingById = mobileBuildsMap.get(buildIdOrTenantSlug);
+  if (existingById) {
+    const updated = { ...existingById, ...updates };
+    mobileBuildsMap.set(existingById.id, updated);
+    return updated;
+  }
+
+  // Fallback por tenant_slug
+  for (const record of mobileBuildsMap.values()) {
+    if (record.tenant_slug === buildIdOrTenantSlug && record.status === 'building') {
+      const updated = { ...record, ...updates };
+      mobileBuildsMap.set(record.id, updated);
+      return updated;
+    }
+  }
+
+  return null;
 }

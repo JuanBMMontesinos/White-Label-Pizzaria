@@ -60,6 +60,22 @@ Ao cadastrar uma nova pizzaria em `/tenants`, o Assistente de Onboarding (`Tenan
   - O acesso ao painel `:3001` via middleware (redireciona para `/login?error=tenant_suspended`).
   - O recebimento de pedidos na vitrine `:3000` e nos apps móveis Android/iOS (exibe banner de unidade temporariamente indisponível, desabilita o checkout e bloqueia `POST /api/orders` com HTTP `403 Forbidden`).
 
+### 3.3 Gestão e Compilação de Aplicativos Mobile Nativos (White-Label)
+
+No modal de Identidade White-Label (`StorePreviewModal.tsx`), acessível pelo botão **`[🏷️ White-Label & App]`** na listagem de pizzarias em `/tenants`, o Superadmin dispõe da aba **"📱 Aplicativos Mobile Nativos (White-Label)"**:
+
+1. **Parâmetros de Identidade do App:**
+   - **Nome no Ícone (Home Screen):** Nome curto exibido na tela inicial do celular (com limitador estrito de 12 caracteres para evitar truncamento em Android/iOS).
+   - **Android Application ID:** Identificador exclusivo do pacote Android (ex: `br.com.fornerianapoletana.app`).
+   - **iOS Bundle Identifier:** Identificador exclusivo do pacote iOS (ex: `br.com.fornerianapoletana.app`).
+   - **Domínio de Deep Link / Universal Link:** Host associado à abertura direta de pedidos no aplicativo (ex: `forneria-napoletana.vercel.app`).
+2. **Disparo de Compilação & CI/CD Automatizado:**
+   - Seleção de plataforma (`Android`, `iOS` ou `Ambos`), formato Android (`.aab` para Google Play ou `.apk` para instalação direta) e tipo de build (`Release` ou `Debug`).
+   - Opção de **publicação automática** nas lojas (`auto_publish: true`) que realiza o upload direto para o Google Play Console (trilha interna) e Apple TestFlight via Fastlane.
+   - Botão **"🚀 Gerar Compilação dos Aplicativos"**, que aciona o endpoint `POST /api/admin/whitelabel/build` e dispara o workflow do GitHub Actions (`.github/workflows/mobile-whitelabel-build.yml`), gerando log de auditoria no SIEM.
+3. **Histórico de Compilações & Download de Artefatos:**
+   - Exibição de cards em tempo real com o status de cada versão gerada (`🟢 Concluído`, `🟡 Compilando...`, `🔴 Falha`), data/hora, link direto para o pipeline no GitHub Actions e botões de download dos pacotes compilados (`.aab`, `.apk`, `.ipa`).
+
 ---
 
 ## 4. Gestão de Planos de Assinatura e Cobrança Recorrente
