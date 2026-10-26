@@ -102,6 +102,7 @@ erDiagram
     tenants ||--o| dynamic_pricing_configs : "1:1 parâmetros de precificação dinâmica (tenant_id)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos de promoção e picos (tenant_id)"
     tenants ||--o{ tenant_customers : "1:N diretório isolado de clientes da loja (tenant_id)"
+    tenants ||--o{ user_permissions : "1:N permissões customizadas por loja (tenant_id)"
 
     categories ||--o{ products : "1:N agrupa produtos (category_id)"
     products ||--o| pizza_flavors : "1:1 define preço adicional de sabor (product_id)"
@@ -109,6 +110,8 @@ erDiagram
     profiles ||--o{ orders : "1:N histórico de compras do cliente (customer_profile_id)"
     profiles ||--o{ tenant_customers : "1:N dados cadastrais e de entrega por pizzaria (user_id)"
     tenant_customers ||--o{ orders : "1:N histórico e endereço de entrega na loja (tenant_id + user_id)"
+    profiles ||--o{ user_permissions : "1:N overrides de permissões granulares (user_id)"
+    profiles ||--o{ user_permissions : "0:N gestor autor do override (updated_by)"
     profiles ||--o{ order_status_history : "0:N ator da transição de status (changed_by)"
     profiles ||--o{ audit_logs : "0:N autor da ação auditada (actor_id)"
     profiles ||--o{ user_devices : "1:N dispositivos cadastrados (user_id)"
@@ -155,9 +158,30 @@ erDiagram
         uuid id PK,FK "ID sincronizado com auth.users"
         uuid tenant_id FK "Tenant do usuário (nulo p/ superadmin e customer)"
         text full_name "Nome completo do titular"
+        text email "E-mail corporativo / login"
+        text phone "Telefone / WhatsApp operacional"
         text phone_hash "Hash SHA-256 (Blind Index LGPD)"
         user_role role "Papel no sistema (RBAC)"
+        boolean is_active "Status operacional (Bloqueio Imediato)"
+        timestamptz last_login_at "Último login operacional"
         timestamptz created_at
+        timestamptz updated_at
+    }
+
+    role_permissions {
+        user_role role PK "Papel operacional base"
+        text permission_key PK "Chave da permissão granular"
+        text module_group "Módulo operacional (11 domínios)"
+        text description "Descrição funcional da capacidade"
+        timestamptz created_at
+    }
+
+    user_permissions {
+        uuid user_id PK,FK "public.profiles(id)"
+        text permission_key PK "Chave da permissão granular"
+        uuid tenant_id FK "public.tenants(id)"
+        boolean granted "true=concedida(+), false=revogada(-)"
+        uuid updated_by FK "public.profiles(id)"
         timestamptz updated_at
     }
 
@@ -448,14 +472,48 @@ Configurações de identidade visual, taxas de entrega e regras operacionais.
 
 #### Tabela `public.profiles`
 
-Tabela de perfis sincronizada automaticamente com o `auth.users` do Supabase via trigger.
+Tabela de perfis sincronizada automaticamente com o `auth.users` do Supabase via trigger e evoluída na **Migração 00016** para suporte completo a gestão de equipe e RBAC granular.
 
 - **`id`** (`UUID`, PK, FK -> `auth.users(id)` ON DELETE CASCADE): Identificador do usuário.
 - **`tenant_id`** (`UUID`, FK -> `tenants(id)` ON DELETE CASCADE): Inquilino ao qual o colaborador pertence. É nulo para usuários com role `'superadmin'` e para clientes finais `'customer'` autenticados via OAuth (cujo isolamento por pizzaria é gerenciado em `public.tenant_customers`).
 - **`full_name`** (`TEXT`, NOT NULL): Nome completo informado no cadastro.
+- **`email`** (`TEXT`, NULL): E-mail corporativo ou de contato sincronizado com `auth.users`.
+- **`phone`** (`TEXT`, NULL): Telefone / WhatsApp do colaborador para teleatendimento e contato operacional.
 - **`phone_hash`** (`TEXT`, NULL): Hash SHA-256 para busca indexada sem violação da LGPD.
-- **`role`** (`user_role`, NOT NULL, DEFAULT `'customer'`): Papel funcional de acesso (RBAC).
+- **`role`** (`user_role`, NOT NULL, DEFAULT `'customer'`): Papel funcional de acesso (`tenant_admin`, `attendant`, `kitchen`, `courier`).
+- **`is_active`** (`BOOLEAN`, NOT NULL, DEFAULT `true`): Flag de status ativo/inativo que permite revogação e bloqueio imediato no middleware.
+- **`last_login_at`** (`TIMESTAMPTZ`, NULL): Registro de data e hora do último login operacional.
+- **`created_at`, `updated_at`** (`TIMESTAMPTZ`, NOT NULL): Carimbos temporais de auditoria com trigger `handle_updated_at()`.
 - **Constraint**: `CONSTRAINT chk_profile_tenant CHECK (role IN ('superadmin', 'customer') OR tenant_id IS NOT NULL)`
+
+#### Tabela `public.role_permissions` (Catálogo Padrão de Permissões por Cargo - Fase 7)
+
+Catálogo mestre que define as permissões padrão para cada papel funcional operacional do sistema, cobrindo as **34 permissões granulares** em **11 domínios operacionais**.
+
+- **`role`** (`user_role`, PK): Cargo operacional associado (`tenant_admin`, `attendant`, `kitchen`, `courier`).
+- **`permission_key`** (`TEXT`, PK): Chave canônica unívoca da permissão (ex: `orders.cancel`, `customers.create`).
+- **`module_group`** (`TEXT`, NOT NULL): Agrupamento operacional da permissão (Painel, PDV, Caixa, Pedidos, Clientes, KDS, Expedição, Cardápio & IA, Estoque & NFe, Precificação IA, Equipe & Acessos).
+- **`description`** (`TEXT`, NOT NULL): Descrição funcional clara da ação permitida.
+- **`created_at`** (`TIMESTAMPTZ`, NOT NULL): Registro de criação.
+- **Chave Primária Composta**: `PRIMARY KEY (role, permission_key)`.
+
+#### Tabela `public.user_permissions` (Overrides Granulares por Colaborador - Fase 7)
+
+Armazena as permissões customizadas de um colaborador específico, gravando unicamente as discrepâncias em relação ao seu papel operacional padrão (concessões adicionais `granted = true` ou revogações explícitas `granted = false`).
+
+- **`user_id`** (`UUID`, PK, FK -> `public.profiles(id)` ON DELETE CASCADE): Colaborador titular do override.
+- **`permission_key`** (`TEXT`, PK): Chave da permissão customizada.
+- **`tenant_id`** (`UUID`, NOT NULL, FK -> `public.tenants(id)` ON DELETE CASCADE): Estabelecimento onde vigora a permissão (Isolamento Multi-Tenant).
+- **`granted`** (`BOOLEAN`, NOT NULL): `true` para concessão manual extraordinária (+); `false` para revogação explícita (-).
+- **`updated_by`** (`UUID`, NULL, FK -> `public.profiles(id)` ON DELETE SET NULL): Gestor que concedeu/revogou a permissão (Trilha LGPD).
+- **`updated_at`** (`TIMESTAMPTZ`, NOT NULL): Data e hora da customização via trigger `trg_user_permissions_updated_at`.
+- **Chave Primária Composta**: `PRIMARY KEY (user_id, permission_key)`.
+
+##### 🔗 Arquitetura de Relacionamentos do Módulo de Equipe & RBAC:
+
+1. **`public.profiles` -> `public.user_permissions` (1:N)**: Cada colaborador pode possuir 0 ou mais overrides granulares de permissão. Se o usuário for excluído, seus overrides são eliminados em cascata (`CASCADE`).
+2. **`public.tenants` -> `public.user_permissions` (1:N)**: Todos os overrides estão atrelados ao estabelecimento da pizzaria, garantindo isolamento total por RLS.
+3. **`public.profiles` (como autor) -> `public.user_permissions` (0:N)**: O gestor que configurou a permissão é registrado em `updated_by`. Se o gestor for removido, a referência é mantida como `NULL` (`SET NULL`).
 
 #### Tabela `public.tenant_customers` (Perfis e Endereços Isolados por Pizzaria)
 
@@ -772,39 +830,43 @@ Se as tabelas não possuírem índices compostos iniciando por `tenant_id`, o ot
 
 A tabela a seguir consolida todos os índices implementados e suas justificativas técnicas:
 
-| Nome do Índice                             | Tabela                            | Colunas Indexadas                        | Tipo            | Finalidade Arquitetural                                                                  |
-| :----------------------------------------- | :-------------------------------- | :--------------------------------------- | :-------------- | :--------------------------------------------------------------------------------------- |
-| `idx_tenants_slug`                         | `public.tenants`                  | `(slug)`                                 | B-Tree          | Resolução ultra-rápida de tenant no Edge Middleware via subdomínio/URL.                  |
-| `idx_profiles_tenant_role`                 | `public.profiles`                 | `(tenant_id, role)`                      | B-Tree Composto | Filtragem imediata de colaboradores por cargo (ex: listar pizzaiolos da cozinha).        |
-| `idx_categories_tenant_sort`               | `public.categories`               | `(tenant_id, sort_order)`                | B-Tree Composto | Ordenação eficiente das seções da vitrine do cardápio sem custo de sort em memória.      |
-| `idx_products_tenant_cat`                  | `public.products`                 | `(tenant_id, category_id, active)`       | B-Tree Composto | Consulta principal do cardápio público: filtra itens ativos de cada seção da loja.       |
-| `idx_pizza_sizes_tenant`                   | `public.pizza_sizes`              | `(tenant_id, active)`                    | B-Tree Composto | Listagem rápida de tamanhos habilitados durante a montagem da pizza no modal.            |
-| `idx_pizza_flavors_tenant`                 | `public.pizza_flavors`            | `(tenant_id, product_id)`                | B-Tree Composto | Associação rápida entre o produto escolhido e sua precificação adicional de sabor.       |
-| `idx_orders_tenant_status`                 | `public.orders`                   | `(tenant_id, status)`                    | B-Tree Composto | Alimentação da tela do KDS de Cozinha (pedidos em fila `received` e forno `preparing`).  |
-| `idx_orders_customer`                      | `public.orders`                   | `(customer_profile_id, created_at DESC)` | B-Tree Composto | Consulta da aba "Meus Pedidos" do cliente consumidor em ordem cronológica decrescente.   |
-| `idx_order_items_order`                    | `public.order_items`              | `(order_id)`                             | B-Tree          | Junção rápida (JOIN) entre cabeçalho de pedido e itens no detalhamento do checkout/KDS.  |
-| `idx_order_items_tenant`                   | `public.order_items`              | `(tenant_id)`                            | B-Tree          | Suporte ao predicado RLS obrigatório para consultas diretas na tabela de itens.          |
-| `idx_order_status_history_order`           | `public.order_status_history`     | `(order_id)`                             | B-Tree          | Renderização da linha do tempo do pedido na tela de acompanhamento do cliente.           |
-| `idx_payments_tenant_order`                | `public.payments`                 | `(tenant_id, order_id)`                  | B-Tree Composto | Consulta de transações financeiras vinculadas ao pedido do estabelecimento.              |
-| `idx_payments_gateway_external`            | `public.payments`                 | `(gateway, external_reference)`          | B-Tree Composto | Conciliação ultra-rápida de webhooks de pagamento por referência externa.                |
-| `idx_payments_status`                      | `public.payments`                 | `(tenant_id, status)`                    | B-Tree Composto | Filtragem de relatórios financeiros por status de liquidação.                            |
-| `idx_processed_events_lookup`              | `public.processed_events`         | `(gateway, event_id)`                    | B-Tree Único    | Verificação instantânea de idempotência para evitar duplo processamento de webhooks.     |
-| `idx_audit_logs_tenant_ts`                 | `public.audit_logs`               | `(tenant_id, timestamp DESC)`            | B-Tree Composto | Consultas de auditoria e segurança filtradas por loja em ordem temporal reversa.         |
-| `idx_audit_logs_actor`                     | `public.audit_logs`               | `(actor_id)`                             | B-Tree          | Rastreamento forense de todas as operações realizadas por uma conta específica.          |
-| `idx_user_devices_user_tenant`             | `public.user_devices`             | `(tenant_id, user_id, is_active)`        | B-Tree Composto | Localização imediata de tokens push ativos para despacho de notificações móveis.         |
-| `idx_user_devices_fcm_token`               | `public.user_devices`             | `(tenant_id, user_id, fcm_token)`        | B-Tree Único    | Prevenção de duplicidade de registro de tokens Firebase Android.                         |
-| `idx_user_devices_apns_token`              | `public.user_devices`             | `(tenant_id, user_id, apns_token)`       | B-Tree Único    | Prevenção de duplicidade de registro de tokens Apple APNs iOS.                           |
-| `idx_notification_logs_tenant_order`       | `public.notification_logs`        | `(tenant_id, order_id)`                  | B-Tree Composto | Auditoria de push notifications disparados por pedido.                                   |
-| `idx_inventory_items_tenant`               | `public.inventory_items`          | `(tenant_id)`                            | B-Tree          | Consulta e cálculo em lote de insumos físicos para reconciliação BOM.                    |
-| `idx_stock_reports_tenant_created`         | `public.stock_prediction_reports` | `(tenant_id, created_at DESC)`           | B-Tree Composto | Listagem dos relatórios preditivos gerados para o tenant em ordem cronológica.           |
-| `idx_dynamic_pricing_configs_tenant`       | `public.dynamic_pricing_configs`  | `(tenant_id)`                            | B-Tree          | Resolução das regras de capacidade e precificação dinâmica da loja.                      |
-| `idx_dynamic_pricing_events_tenant_active` | `public.dynamic_pricing_events`   | `(tenant_id, status)`                    | B-Tree Composto | Verificação em tempo real de promoções relâmpago ativas e modulações de pico.            |
-| `idx_tenant_customers_tenant_user`         | `public.tenant_customers`         | `(tenant_id, user_id)`                   | B-Tree Composto | Busca instantânea dos dados e endereço de entrega do cliente logado na pizzaria ativa.   |
-| `idx_tenant_customers_user`                | `public.tenant_customers`         | `(user_id)`                              | B-Tree          | Suporte às políticas RLS de leitura/atualização pelo próprio titular autenticado.        |
-| `idx_tenant_customers_tenant_phone`        | `public.tenant_customers`         | `(tenant_id, phone)`                     | B-Tree Composto | _(Migração 00015)_ Busca ultrarrápida por WhatsApp/telefone em teleatendimento e balcão. |
-| `idx_tenant_customers_tenant_full_name`    | `public.tenant_customers`         | `(tenant_id, full_name)`                 | B-Tree Composto | _(Migração 00015)_ Aceleração de busca textual por nome do cliente no portal da loja.    |
-| `idx_tenant_customers_tenant_email`        | `public.tenant_customers`         | `(tenant_id, email)`                     | B-Tree Composto | _(Migração 00015)_ Localização por e-mail para faturamento, suporte e conciliação.       |
-| `idx_tenant_customers_tenant_neighborhood` | `public.tenant_customers`         | `(tenant_id, neighborhood)`              | B-Tree Composto | _(Migração 00015)_ Filtro logístico de entregas e cálculo de taxa de entrega por bairro. |
+| Nome do Índice                             | Tabela                            | Colunas Indexadas                        | Tipo            | Finalidade Arquitetural                                                                      |
+| :----------------------------------------- | :-------------------------------- | :--------------------------------------- | :-------------- | :------------------------------------------------------------------------------------------- |
+| `idx_tenants_slug`                         | `public.tenants`                  | `(slug)`                                 | B-Tree          | Resolução ultra-rápida de tenant no Edge Middleware via subdomínio/URL.                      |
+| `idx_profiles_tenant_role`                 | `public.profiles`                 | `(tenant_id, role)`                      | B-Tree Composto | Filtragem imediata de colaboradores por cargo (ex: listar pizzaiolos da cozinha).            |
+| `idx_categories_tenant_sort`               | `public.categories`               | `(tenant_id, sort_order)`                | B-Tree Composto | Ordenação eficiente das seções da vitrine do cardápio sem custo de sort em memória.          |
+| `idx_products_tenant_cat`                  | `public.products`                 | `(tenant_id, category_id, active)`       | B-Tree Composto | Consulta principal do cardápio público: filtra itens ativos de cada seção da loja.           |
+| `idx_pizza_sizes_tenant`                   | `public.pizza_sizes`              | `(tenant_id, active)`                    | B-Tree Composto | Listagem rápida de tamanhos habilitados durante a montagem da pizza no modal.                |
+| `idx_pizza_flavors_tenant`                 | `public.pizza_flavors`            | `(tenant_id, product_id)`                | B-Tree Composto | Associação rápida entre o produto escolhido e sua precificação adicional de sabor.           |
+| `idx_orders_tenant_status`                 | `public.orders`                   | `(tenant_id, status)`                    | B-Tree Composto | Alimentação da tela do KDS de Cozinha (pedidos em fila `received` e forno `preparing`).      |
+| `idx_orders_customer`                      | `public.orders`                   | `(customer_profile_id, created_at DESC)` | B-Tree Composto | Consulta da aba "Meus Pedidos" do cliente consumidor em ordem cronológica decrescente.       |
+| `idx_order_items_order`                    | `public.order_items`              | `(order_id)`                             | B-Tree          | Junção rápida (JOIN) entre cabeçalho de pedido e itens no detalhamento do checkout/KDS.      |
+| `idx_order_items_tenant`                   | `public.order_items`              | `(tenant_id)`                            | B-Tree          | Suporte ao predicado RLS obrigatório para consultas diretas na tabela de itens.              |
+| `idx_order_status_history_order`           | `public.order_status_history`     | `(order_id)`                             | B-Tree          | Renderização da linha do tempo do pedido na tela de acompanhamento do cliente.               |
+| `idx_payments_tenant_order`                | `public.payments`                 | `(tenant_id, order_id)`                  | B-Tree Composto | Consulta de transações financeiras vinculadas ao pedido do estabelecimento.                  |
+| `idx_payments_gateway_external`            | `public.payments`                 | `(gateway, external_reference)`          | B-Tree Composto | Conciliação ultra-rápida de webhooks de pagamento por referência externa.                    |
+| `idx_payments_status`                      | `public.payments`                 | `(tenant_id, status)`                    | B-Tree Composto | Filtragem de relatórios financeiros por status de liquidação.                                |
+| `idx_processed_events_lookup`              | `public.processed_events`         | `(gateway, event_id)`                    | B-Tree Único    | Verificação instantânea de idempotência para evitar duplo processamento de webhooks.         |
+| `idx_audit_logs_tenant_ts`                 | `public.audit_logs`               | `(tenant_id, timestamp DESC)`            | B-Tree Composto | Consultas de auditoria e segurança filtradas por loja em ordem temporal reversa.             |
+| `idx_audit_logs_actor`                     | `public.audit_logs`               | `(actor_id)`                             | B-Tree          | Rastreamento forense de todas as operações realizadas por uma conta específica.              |
+| `idx_user_devices_user_tenant`             | `public.user_devices`             | `(tenant_id, user_id, is_active)`        | B-Tree Composto | Localização imediata de tokens push ativos para despacho de notificações móveis.             |
+| `idx_user_devices_fcm_token`               | `public.user_devices`             | `(tenant_id, user_id, fcm_token)`        | B-Tree Único    | Prevenção de duplicidade de registro de tokens Firebase Android.                             |
+| `idx_user_devices_apns_token`              | `public.user_devices`             | `(tenant_id, user_id, apns_token)`       | B-Tree Único    | Prevenção de duplicidade de registro de tokens Apple APNs iOS.                               |
+| `idx_notification_logs_tenant_order`       | `public.notification_logs`        | `(tenant_id, order_id)`                  | B-Tree Composto | Auditoria de push notifications disparados por pedido.                                       |
+| `idx_inventory_items_tenant`               | `public.inventory_items`          | `(tenant_id)`                            | B-Tree          | Consulta e cálculo em lote de insumos físicos para reconciliação BOM.                        |
+| `idx_stock_reports_tenant_created`         | `public.stock_prediction_reports` | `(tenant_id, created_at DESC)`           | B-Tree Composto | Listagem dos relatórios preditivos gerados para o tenant em ordem cronológica.               |
+| `idx_dynamic_pricing_configs_tenant`       | `public.dynamic_pricing_configs`  | `(tenant_id)`                            | B-Tree          | Resolução das regras de capacidade e precificação dinâmica da loja.                          |
+| `idx_dynamic_pricing_events_tenant_active` | `public.dynamic_pricing_events`   | `(tenant_id, status)`                    | B-Tree Composto | Verificação em tempo real de promoções relâmpago ativas e modulações de pico.                |
+| `idx_tenant_customers_tenant_user`         | `public.tenant_customers`         | `(tenant_id, user_id)`                   | B-Tree Composto | Busca instantânea dos dados e endereço de entrega do cliente logado na pizzaria ativa.       |
+| `idx_tenant_customers_user`                | `public.tenant_customers`         | `(user_id)`                              | B-Tree          | Suporte às políticas RLS de leitura/atualização pelo próprio titular autenticado.            |
+| `idx_tenant_customers_tenant_phone`        | `public.tenant_customers`         | `(tenant_id, phone)`                     | B-Tree Composto | _(Migração 00015)_ Busca ultrarrápida por WhatsApp/telefone em teleatendimento e balcão.     |
+| `idx_tenant_customers_tenant_full_name`    | `public.tenant_customers`         | `(tenant_id, full_name)`                 | B-Tree Composto | _(Migração 00015)_ Aceleração de busca textual por nome do cliente no portal da loja.        |
+| `idx_tenant_customers_tenant_email`        | `public.tenant_customers`         | `(tenant_id, email)`                     | B-Tree Composto | _(Migração 00015)_ Localização por e-mail para faturamento, suporte e conciliação.           |
+| `idx_tenant_customers_tenant_neighborhood` | `public.tenant_customers`         | `(tenant_id, neighborhood)`              | B-Tree Composto | _(Migração 00015)_ Filtro logístico de entregas e cálculo de taxa de entrega por bairro.     |
+| `idx_profiles_tenant_active_role`          | `public.profiles`                 | `(tenant_id, is_active, role)`           | B-Tree Composto | _(Migração 00016)_ Filtragem rápida de colaboradores ativos e cálculo de métricas de equipe. |
+| `idx_profiles_tenant_email`                | `public.profiles`                 | `(tenant_id, email)`                     | B-Tree Composto | _(Migração 00016)_ Localização de colaborador e prevenção de duplicidade por organização.    |
+| `idx_role_permissions_role`                | `public.role_permissions`         | `(role)`                                 | B-Tree          | _(Migração 00016)_ Carregamento imediato das permissões padrão do cargo no catálogo base.    |
+| `idx_user_permissions_tenant_user`         | `public.user_permissions`         | `(tenant_id, user_id)`                   | B-Tree Composto | _(Migração 00016)_ Resolução instantânea de overrides de permissão no login e middleware.    |
 
 ---
 
@@ -821,6 +883,7 @@ graph TD
     Tenants["tenants"]
     Settings["tenant_settings"]:::cascade
     Profiles["profiles"]:::cascade
+    UserPerms["user_permissions"]:::cascade
     Categories["categories"]:::cascade
     Products["products"]:::cascade
     Orders["orders"]:::cascade
@@ -832,6 +895,7 @@ graph TD
 
     Tenants -->|ON DELETE CASCADE| Settings
     Tenants -->|ON DELETE CASCADE| Profiles
+    Tenants -->|ON DELETE CASCADE| UserPerms
     Tenants -->|ON DELETE CASCADE| Categories
     Tenants -->|ON DELETE CASCADE| Products
     Tenants -->|ON DELETE CASCADE| Orders
@@ -839,6 +903,8 @@ graph TD
     Tenants -->|ON DELETE CASCADE| History
     Tenants -->|ON DELETE SET NULL| Audit
 
+    Profiles -->|ON DELETE CASCADE| UserPerms
+    Profiles -.->|ON DELETE SET NULL (updated_by)| UserPerms
     Categories -->|ON DELETE RESTRICT| Products
     Products -->|ON DELETE RESTRICT| OrderItems
     Profiles -->|ON DELETE RESTRICT (Fiscal 5 anos)| Orders
@@ -847,12 +913,15 @@ graph TD
 ```
 
 1. **Exclusão de Tenants (`CASCADE`)**:
-   - Se uma organização é desligada definitivamente, todas as configurações, cardápios e pedidos associados são eliminados em cascata.
+   - Se uma organização é desligada definitivamente, todas as configurações, cardápios, pedidos e permissões customizadas (`user_permissions`) associados são eliminados em cascata.
    - Os registros da tabela `audit_logs` **não são excluídos**: o campo `tenant_id` assume `NULL` (`ON DELETE SET NULL`), preservando o histórico forense global.
-2. **Exclusão de Clientes Titulares (`RESTRICT` em Orders)**:
+2. **Exclusão de Colaboradores e Overrides (`CASCADE` e `SET NULL`)**:
+   - A exclusão de um perfil de usuário (`profiles`) remove automaticamente todos os seus overrides individuais em `public.user_permissions` via `ON DELETE CASCADE`.
+   - Se o colaborador deletado foi o gestor autor de uma concessão para outro membro (`updated_by`), o vínculo é higienizado para `NULL` (`ON DELETE SET NULL`), preservando o override e a trilha de auditoria.
+3. **Exclusão de Clientes Titulares (`RESTRICT` em Orders)**:
    - Se um cliente consumidor solicita a exclusão da sua conta (`Direito ao Esquecimento`), a chave estrangeira em `public.orders` impede a deleção física imediata (`ON DELETE RESTRICT`).
    - Isso ocorre para atender ao **Art. 16, I da LGPD c/c Art. 173 do Código Tributário Nacional (CTN)**, que exige a guarda de registros fiscais e contábeis de vendas por **5 anos**. Os dados cadastrais nominais são então anonimizados de forma irreversível.
-3. **Exclusão de Produtos (`RESTRICT` em OrderItems)**:
+4. **Exclusão de Produtos (`RESTRICT` em OrderItems)**:
    - Um produto que já foi vendido em pedidos passados não pode ser deletado fisicamente do banco de dados, protegendo a integridade contábil dos pedidos já emitidos. Deve-se apenas alterar sua flag para `active = false`.
 
 ---

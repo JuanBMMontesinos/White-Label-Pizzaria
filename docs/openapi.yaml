@@ -46,6 +46,8 @@ tags:
     description: Ingestão de incidentes em produção, triagem inteligente, deduplicação SHA-256 e auto-recuperação CI/CD.
   - name: Customers
     description: Gestão multi-tenant de clientes (CRM), consulta textual, filtros por bairro/data, provisionamento transparente de identidade e busca de CEP.
+  - name: Users & RBAC
+    description: Gestão de colaboradores da equipe, provisionamento seguro de credenciais, motor híbrido de permissões granulares (34 permissões em 11 módulos) e auditoria LGPD.
 
 paths:
   # ============================================================================
@@ -1965,6 +1967,448 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+
+  # ============================================================================
+  # 12. USERS & RBAC MANAGEMENT (FASE 7 / WEB-PIZZARIA)
+  # ============================================================================
+  /api/v1/users:
+    get:
+      tags:
+        - Users & RBAC
+      summary: Listagem paginada de colaboradores e métricas de equipe
+      description: |
+        Retorna a lista de colaboradores vinculados ao tenant autenticado com suporte a:
+        - Busca textual com debounce por Nome, E-mail ou Telefone
+        - Filtro por Papel/Cargo operacional (`tenant_admin`, `kitchen`, `attendant`, `courier`)
+        - Filtro por Status da conta (`isActive = true|false`)
+        - Métricas consolidadas da equipe (total, ativos, inativos, customizações RBAC e distribuição por cargo)
+        - Inclusão opcional do histórico recente de auditoria LGPD (`includeAudit = true`)
+      operationId: listStaffUsers
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: search
+          in: query
+          required: false
+          description: Termo de busca para nome, e-mail ou telefone.
+          schema:
+            type: string
+            example: Carlos
+        - name: role
+          in: query
+          required: false
+          description: Filtro pelo papel operacional.
+          schema:
+            type: string
+            enum: [superadmin, tenant_admin, kitchen, attendant, courier]
+        - name: isActive
+          in: query
+          required: false
+          description: Filtro pelo status ativo da conta.
+          schema:
+            type: boolean
+        - name: includeAudit
+          in: query
+          required: false
+          description: Retorna os últimos 20 eventos de auditoria da equipe.
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          description: Página solicitada (1-based).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Quantidade de registros por página (máximo 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Consulta de colaboradores e métricas retornada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffListResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    post:
+      tags:
+        - Users & RBAC
+      summary: Criação e provisionamento seguro de novo colaborador
+      description: |
+        Provisiona um novo membro da equipe na pizzaria:
+        - Cria o usuário em `auth.users` via Supabase Service Role com e-mail confirmado.
+        - Cria o perfil em `public.profiles` com o papel operacional especificado e flags de segurança.
+        - Atribui senha inicial definida pelo gestor ou gera automaticamente senha temporária segura de alta entropia.
+        - Registra log de auditoria LGPD com ação `USER_CREATED`.
+      operationId: createStaffUser
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStaffInput'
+      responses:
+        '201':
+          description: Colaborador provisionado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - user
+                  - temporaryPassword
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  user:
+                    $ref: '#/components/schemas/StaffMember'
+                  temporaryPassword:
+                    type: string
+                    example: TempPass#7492!
+                  message:
+                    type: string
+                    example: Colaborador cadastrado com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+  /api/v1/users/{id}:
+    get:
+      tags:
+        - Users & RBAC
+      summary: Detalhes cadastrais e permissões efetivas do colaborador
+      description: |
+        Retorna o perfil completo do colaborador, metadados de login, status de customização de acesso
+        e a lista consolidada das 34 permissões do sistema resolvidas pelo motor híbrido.
+      operationId: getStaffUser
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador (`profiles.id` / `auth.users.id`).
+          schema:
+            type: string
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: Dados do colaborador retornados com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - user
+                  - effectivePermissions
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  user:
+                    $ref: '#/components/schemas/StaffMember'
+                  effectivePermissions:
+                    type: array
+                    items:
+                      type: string
+                    example: [pos.access, pos.create_order, orders.view, orders.reprint_ticket]
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    patch:
+      tags:
+        - Users & RBAC
+      summary: Atualização cadastral, cargo ou status da conta
+      description: |
+        Atualiza dados do colaborador (`fullName`, `phone`, `role`, `isActive`):
+        - Alteração de `isActive = false` revoga instantaneamente o acesso no middleware de borda.
+        - Alteração de `role` remove overrides granulares obsoletos e reseta para os padrões do novo cargo.
+        - Registra evento de auditoria LGPD (`USER_UPDATED` ou `USER_STATUS_CHANGED`).
+      operationId: updateStaffUser
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStaffInput'
+      responses:
+        '200':
+          description: Colaborador atualizado com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - user
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  user:
+                    $ref: '#/components/schemas/StaffMember'
+                  message:
+                    type: string
+                    example: Colaborador atualizado com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    delete:
+      tags:
+        - Users & RBAC
+      summary: Desativação (soft delete) da conta do colaborador
+      description: |
+        Inativa a conta do colaborador (`is_active = false`), impedindo acessos subsequentes a rotas operacionais.
+        Possui validação estrita impedindo auto-desativação do gestor logado. Registra auditoria LGPD (`USER_STATUS_CHANGED`).
+      operationId: deactivateStaffUser
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Conta do colaborador desativada com sucesso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Colaborador inativado com sucesso.
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+  /api/v1/users/{id}/permissions:
+    get:
+      tags:
+        - Users & RBAC
+      summary: Matriz completa de permissões e overrides do colaborador
+      description: |
+        Retorna o mapeamento detalhado da matriz de segurança RBAC para o colaborador:
+        - Cargo atual e lista de permissões padrão da função (`role_permissions`)
+        - Overrides granulares persistidos (`user_permissions`) com indicação de concessão (+) ou revogação (-)
+        - Conjunto final de permissões efetivas computadas
+        - Flag indicando se a conta possui customizações ativas (`isCustomized`)
+      operationId: getUserPermissions
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Matriz de permissões resolvida com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPermissionsMatrixResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+    put:
+      tags:
+        - Users & RBAC
+      summary: Customização individual ou reset de permissões granulares
+      description: |
+        Salva alterações granulares de permissões na tabela `public.user_permissions`:
+        - Permite conceder privilégios extras (`granted = true`) além do cargo.
+        - Permite revogar privilégios nativos do cargo (`granted = false`).
+        - Permite restauração atômica do padrão do cargo (`resetToRole = true`), expurgando todos os overrides.
+        - Registra evento de auditoria LGPD (`USER_PERMISSIONS_UPDATED`).
+      operationId: updateUserPermissions
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                overrides:
+                  type: array
+                  description: Lista de modificadores granulares de permissão.
+                  items:
+                    $ref: '#/components/schemas/UserPermissionOverride'
+                resetToRole:
+                  type: boolean
+                  default: false
+                  description: Se verdadeiro, remove todos os overrides individuais e restaura o cargo padrão.
+      responses:
+        '200':
+          description: Permissões atualizadas com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPermissionsMatrixResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
+
+  /api/v1/users/{id}/reset-password:
+    post:
+      tags:
+        - Users & RBAC
+      summary: Redefinição administrativa de senha do colaborador
+      description: |
+        Redefine a credencial de acesso do colaborador em `auth.users` via Supabase Service Role:
+        - Gera uma senha temporária segura com entropia mínima de 12 caracteres (maiúsculas, minúsculas, dígitos e símbolos)
+          caso uma senha customizada não seja informada.
+        - Registra evento de auditoria LGPD (`USER_PASSWORD_RESET`).
+      operationId: resetStaffPassword
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XTenantSlugHeader'
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do colaborador.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customPassword:
+                  type: string
+                  minLength: 8
+                  example: NovaSenhaSegura#2026
+                  description: Nova senha manual. Se omitida, uma senha forte temporária será gerada.
+      responses:
+        '200':
+          description: Senha redefinida com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResetPasswordResponse'
+        '400':
+          $ref: '#/components/responses/400BadRequest'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '500':
+          $ref: '#/components/responses/500InternalServerError'
 
 # ==============================================================================
 # COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA
@@ -4569,3 +5013,320 @@ components:
           type: string
           enum: [cache, network]
           example: cache
+
+    # --------------------------------------------------------------------------
+    # Staff & RBAC Schemas (Fase 7)
+    # --------------------------------------------------------------------------
+    StaffMember:
+      type: object
+      required:
+        - id
+        - tenantId
+        - email
+        - fullName
+        - role
+        - isActive
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        tenantId:
+          type: string
+          format: uuid
+          example: a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d
+        email:
+          type: string
+          format: email
+          example: joao.pizzaiolo@fornalha.com.br
+        phone:
+          type: string
+          nullable: true
+          example: '(11) 98765-4321'
+        fullName:
+          type: string
+          example: João da Silva Santos
+        role:
+          type: string
+          enum: [superadmin, tenant_admin, kitchen, attendant, courier]
+          example: kitchen
+        isActive:
+          type: boolean
+          example: true
+        avatarUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb'
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-10-26T19:30:00Z'
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-10-01T12:00:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-10-26T18:00:00Z'
+        isCustomizedPermissions:
+          type: boolean
+          description: Indica se o colaborador possui permissões que divergem do padrão do seu cargo.
+          example: false
+
+    CreateStaffInput:
+      type: object
+      required:
+        - fullName
+        - email
+        - role
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          example: Mateus Atendente
+        email:
+          type: string
+          format: email
+          example: mateus.atendimento@fornalha.com.br
+        phone:
+          type: string
+          nullable: true
+          example: '(11) 97777-6666'
+        role:
+          type: string
+          enum: [superadmin, tenant_admin, kitchen, attendant, courier]
+          example: attendant
+        password:
+          type: string
+          minLength: 8
+          nullable: true
+          description: Senha inicial da conta. Se omitida, uma senha forte temporária será gerada pelo sistema.
+          example: SenhaForte#2026
+
+    UpdateStaffInput:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          example: Mateus Silva Atendente
+        phone:
+          type: string
+          nullable: true
+          example: '(11) 97777-8888'
+        role:
+          type: string
+          enum: [superadmin, tenant_admin, kitchen, attendant, courier]
+          example: tenant_admin
+        isActive:
+          type: boolean
+          example: true
+
+    UserPermissionOverride:
+      type: object
+      required:
+        - permission
+        - granted
+      properties:
+        permission:
+          type: string
+          description: Chave canônica da permissão granular (das 34 disponíveis).
+          example: orders.cancel
+        granted:
+          type: boolean
+          description: Conceder expressamente (true) ou revogar explicitamente (false).
+          example: true
+
+    UserPermissionsMatrixResponse:
+      type: object
+      required:
+        - userId
+        - role
+        - roleDefaultPermissions
+        - overrides
+        - effectivePermissions
+        - isCustomized
+      properties:
+        userId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        role:
+          type: string
+          enum: [superadmin, tenant_admin, kitchen, attendant, courier]
+          example: attendant
+        roleDefaultPermissions:
+          type: array
+          items:
+            type: string
+          example:
+            [pos.access, pos.create_order, orders.view, orders.reprint_ticket, customers.view]
+        overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserPermissionOverride'
+        effectivePermissions:
+          type: array
+          items:
+            type: string
+          example:
+            [
+              pos.access,
+              pos.create_order,
+              orders.view,
+              orders.reprint_ticket,
+              orders.cancel,
+              customers.view,
+            ]
+        isCustomized:
+          type: boolean
+          example: true
+
+    StaffAuditLogEntry:
+      type: object
+      required:
+        - id
+        - tenantId
+        - action
+        - entity
+        - entityId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+        actorEmail:
+          type: string
+          nullable: true
+          example: gestor@fornalha.com.br
+        action:
+          type: string
+          enum:
+            - USER_CREATED
+            - USER_UPDATED
+            - USER_STATUS_CHANGED
+            - USER_PASSWORD_RESET
+            - USER_PERMISSIONS_UPDATED
+          example: USER_PERMISSIONS_UPDATED
+        entity:
+          type: string
+          example: user_permissions
+        entityId:
+          type: string
+          format: uuid
+        diff:
+          type: object
+          description: Payload com as alterações realizadas (estado anterior e posterior).
+          example:
+            permission: orders.cancel
+            action: override_granted
+        ipAddress:
+          type: string
+          nullable: true
+          example: 189.40.122.15
+        userAgent:
+          type: string
+          nullable: true
+          example: Mozilla/5.0 (Windows NT 10.0; Win64; x64)
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-10-26T18:45:00Z'
+
+    StaffMetricsSummary:
+      type: object
+      required:
+        - totalStaff
+        - activeCount
+        - inactiveCount
+        - customPermissionsCount
+        - roleCounts
+      properties:
+        totalStaff:
+          type: integer
+          example: 12
+        activeCount:
+          type: integer
+          example: 11
+        inactiveCount:
+          type: integer
+          example: 1
+        customPermissionsCount:
+          type: integer
+          example: 3
+        roleCounts:
+          type: object
+          properties:
+            superadmin:
+              type: integer
+              example: 0
+            tenant_admin:
+              type: integer
+              example: 2
+            kitchen:
+              type: integer
+              example: 4
+            attendant:
+              type: integer
+              example: 4
+            courier:
+              type: integer
+              example: 2
+
+    StaffListResponse:
+      type: object
+      required:
+        - users
+        - metrics
+        - total
+        - page
+        - limit
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffMember'
+        metrics:
+          $ref: '#/components/schemas/StaffMetricsSummary'
+        total:
+          type: integer
+          example: 12
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        auditLogs:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffAuditLogEntry'
+
+    ResetPasswordResponse:
+      type: object
+      required:
+        - success
+        - temporaryPassword
+        - message
+      properties:
+        success:
+          type: boolean
+          example: true
+        temporaryPassword:
+          type: string
+          example: TmpPass#9381!
+        message:
+          type: string
+          example: Senha redefinida com sucesso.

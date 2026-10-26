@@ -42,15 +42,17 @@ erDiagram
     tenants ||--o{ inventory_movements : "1:N livro-razão movimentações de estoque"
     tenants ||--o{ nfe_imports : "1:N importações fiscais NF-e"
     tenants ||--o{ stock_prediction_reports : "1:N relatórios estoque IA (Fase 5)"
-    tenants ||--o| dynamic_pricing_configs : "1:1 config precificação IA (Fase 5)"
     tenants ||--o{ dynamic_pricing_events : "1:N eventos flash sale/pico (Fase 5)"
     tenants ||--o{ tenant_customers : "1:N clientes isolados por pizzaria"
+    tenants ||--o{ user_permissions : "1:N permissões customizadas por loja (Fase 7)"
 
     categories ||--o{ products : "contém"
     products ||--o| pizza_flavors : "define sabor adicional"
 
     profiles ||--o{ orders : "realiza pedidos"
     profiles ||--o{ tenant_customers : "1:N perfil por pizzaria"
+    profiles ||--o{ user_permissions : "1:N overrides de permissões granulares"
+    profiles ||--o{ user_permissions : "0:N gestor autor do override (updated_by)"
     profiles ||--o{ user_devices : "registra dispositivos"
     profiles ||--o{ notification_logs : "recebe notificações"
     orders ||--o{ order_items : "contém"
@@ -86,9 +88,30 @@ erDiagram
         uuid id PK,FK "auth.users"
         uuid tenant_id FK "Nullable p/ superadmin e customer (OAuth)"
         text full_name "Nome do usuário"
+        text email "E-mail de login/contato"
+        text phone "Telefone/WhatsApp operacional"
         text phone_hash "Hash SHA-256 (LGPD)"
         user_role role "Papel no tenant"
+        boolean is_active "Status ativo/inativo (Bloqueio Imediato)"
+        timestamptz last_login_at "Último login operacional"
         timestamptz created_at
+        timestamptz updated_at
+    }
+
+    role_permissions {
+        user_role role PK "Papel operacional base"
+        text permission_key PK "Chave da permissão granular"
+        text module_group "Módulo operacional (11 domínios)"
+        text description "Descrição funcional da permissão"
+        timestamptz created_at
+    }
+
+    user_permissions {
+        uuid user_id PK,FK "public.profiles(id)"
+        text permission_key PK "Chave da permissão granular"
+        uuid tenant_id FK "public.tenants(id)"
+        boolean granted "true=concedida(+), false=revogada(-)"
+        uuid updated_by FK "public.profiles(id)"
         timestamptz updated_at
     }
 
@@ -320,21 +343,30 @@ Configurações visuais, taxas de frete e horários de operação específicas d
 
 ### 4.3 Tabela `public.profiles`
 
-Extensão de perfil dos usuários do sistema, sincronizada com o provedor de autenticação (`auth.users`).
+Extensão de perfil dos usuários do sistema, sincronizada com o provedor de autenticação (`auth.users`). Evoluída na **Migração 00016** com campos essenciais de contato, controle de bloqueio imediato (`is_active`) e auditoria de login.
 
-| Coluna       | Tipo          | Nulo | Padrão                   | Restrições / Chaves                          | Descrição                                                                          | Classificação LGPD      |
-| :----------- | :------------ | :--: | :----------------------- | :------------------------------------------- | :--------------------------------------------------------------------------------- | :---------------------- |
-| `id`         | `UUID`        | Não  | —                        | PK, FK -> `auth.users(id)` ON DELETE CASCADE | ID do usuário autenticado.                                                         | Identificador Auth      |
-| `tenant_id`  | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE CASCADE        | Tenant ao qual o colaborador pertence (nulo para `superadmin` e `customer` OAuth). | Isolamento Multi-Tenant |
-| `full_name`  | `TEXT`        | Não  | —                        | NOT NULL                                     | Nome completo cadastrado.                                                          | Dado Pessoal (PII)      |
-| `phone_hash` | `TEXT`        | Sim  | `NULL`                   | —                                            | Hash SHA-256 do telefone para verificação sem exposição em claro.                  | Pseudonimizado (LGPD)   |
-| `role`       | `user_role`   | Não  | `'customer'`             | NOT NULL                                     | Papel funcional do usuário no tenant.                                              | Controle de Acesso      |
-| `created_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Registro de criação.                                                               | Auditoria               |
-| `updated_at` | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Atualizado via trigger `handle_updated_at()`.                                      | Auditoria               |
+| Coluna          | Tipo          | Nulo | Padrão                   | Restrições / Chaves                          | Descrição                                                                          | Classificação LGPD      |
+| :-------------- | :------------ | :--: | :----------------------- | :------------------------------------------- | :--------------------------------------------------------------------------------- | :---------------------- |
+| `id`            | `UUID`        | Não  | —                        | PK, FK -> `auth.users(id)` ON DELETE CASCADE | ID do usuário autenticado.                                                         | Identificador Auth      |
+| `tenant_id`     | `UUID`        | Sim  | `NULL`                   | FK -> `tenants(id)` ON DELETE CASCADE        | Tenant ao qual o colaborador pertence (nulo para `superadmin` e `customer` OAuth). | Isolamento Multi-Tenant |
+| `full_name`     | `TEXT`        | Não  | —                        | NOT NULL                                     | Nome completo cadastrado.                                                          | Dado Pessoal (PII)      |
+| `email`         | `TEXT`        | Sim  | `NULL`                   | —                                            | E-mail corporativo ou de contato sincronizado com `auth.users`.                    | Dado Pessoal (PII)      |
+| `phone`         | `TEXT`        | Sim  | `NULL`                   | —                                            | Telefone / WhatsApp do colaborador para teleatendimento e contato operacional.     | Dado Pessoal (PII)      |
+| `phone_hash`    | `TEXT`        | Sim  | `NULL`                   | —                                            | Hash SHA-256 do telefone para verificação sem exposição em claro.                  | Pseudonimizado (LGPD)   |
+| `role`          | `user_role`   | Não  | `'customer'`             | NOT NULL                                     | Papel funcional do usuário no tenant (`tenant_admin`, `attendant`, etc.).          | Controle de Acesso      |
+| `is_active`     | `BOOLEAN`     | Não  | `true`                   | NOT NULL                                     | Status da conta (permite desativação e bloqueio imediato no middleware).           | Operacional / Segurança |
+| `last_login_at` | `TIMESTAMPTZ` | Sim  | `NULL`                   | —                                            | Registro de data e hora do último acesso operacional ao sistema.                   | Auditoria               |
+| `created_at`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Registro de criação.                                                               | Auditoria               |
+| `updated_at`    | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                     | Atualizado via trigger `handle_updated_at()`.                                      | Auditoria               |
 
 > **Constraint de Segurança**:
 > `CONSTRAINT chk_profile_tenant CHECK (role IN ('superadmin', 'customer') OR tenant_id IS NOT NULL)`
 > Garante que todos os colaboradores operacionais (`tenant_admin`, `kitchen`, `attendant`, `courier`) estejam vinculados a um `tenant_id`, enquanto consumidores finais (`customer` autenticados via Google OAuth) utilizam `public.tenant_customers` para isolamento individual por pizzaria.
+
+> **Índices de Performance (Migração 00016)**:
+>
+> - `idx_profiles_tenant_active_role ON public.profiles (tenant_id, is_active, role)`: Acelera consultas de colaboradores ativos, cálculo de métricas de equipe e filtragem por cargo.
+> - `idx_profiles_tenant_email ON public.profiles (tenant_id, email)`: Otimiza resolução e verificação de duplicidade de e-mail por organização.
 
 ---
 
@@ -788,6 +820,61 @@ Armazena os dados cadastrais e de endereço de entrega do consumidor final isola
 
 ---
 
+### 4.23 Tabela `public.role_permissions` (Catálogo de Permissões Padrão por Cargo - Fase 7)
+
+Armazena a matriz de permissões padrão atribuídas a cada cargo operacional (`tenant_admin`, `attendant`, `kitchen` e `courier`), cobrindo as **34 permissões granulares** distribuídas nos **11 domínios operacionais** da plataforma.
+
+| Coluna           | Tipo          | Nulo | Padrão                   | Restrições / Chaves | Descrição                                                            | Classificação LGPD |
+| :--------------- | :------------ | :--: | :----------------------- | :------------------ | :------------------------------------------------------------------- | :----------------- |
+| `role`           | `user_role`   | Não  | —                        | PK                  | Papel operacional base (`tenant_admin`, `attendant`, etc.).          | Controle de Acesso |
+| `permission_key` | `TEXT`        | Não  | —                        | PK                  | Chave canônica da permissão granular (ex: `orders.cancel`).          | Controle de Acesso |
+| `module_group`   | `TEXT`        | Não  | —                        | NOT NULL            | Agrupamento funcional (Painel, PDV, Caixa, Pedidos, Clientes, etc.). | Operacional        |
+| `description`    | `TEXT`        | Não  | —                        | NOT NULL            | Descrição explicativa da capacidade autorizada pela chave.           | Operacional        |
+| `created_at`     | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL            | Registro de criação.                                                 | Auditoria          |
+
+> [!NOTE]
+> **Integridade e Índices (Migração 00016)**:
+>
+> - `PRIMARY KEY (role, permission_key)`: Impede duplicações de permissões para o mesmo cargo.
+> - `idx_role_permissions_role ON public.role_permissions (role)`: Acelera o carregamento em lote das permissões padrão do cargo.
+
+> [!IMPORTANT]
+> **Políticas de RLS**:
+>
+> - `role_permissions_select_policy`: Leitura pública para todos os usuários autenticados (`TO authenticated USING (true)`).
+> - `role_permissions_admin_write_policy`: Mutações no catálogo base restritas exclusivamente ao `superadmin` (`USING (public.is_superadmin())`).
+
+---
+
+### 4.24 Tabela `public.user_permissions` (Overrides Granulares por Colaborador - Fase 7)
+
+Armazena as concessões extraordinárias (`granted = true`, `+`) e revogações específicas (`granted = false`, `-`) atribuídas individualmente a um colaborador, permitindo flexibilidade sem necessidade de criar novos cargos no banco.
+
+| Coluna           | Tipo          | Nulo | Padrão                   | Restrições / Chaves                               | Descrição                                                                 | Classificação LGPD      |
+| :--------------- | :------------ | :--: | :----------------------- | :------------------------------------------------ | :------------------------------------------------------------------------ | :---------------------- |
+| `user_id`        | `UUID`        | Não  | —                        | PK, FK -> `public.profiles(id)` ON DELETE CASCADE | Colaborador titular do override de permissão.                             | Identificador Auth      |
+| `tenant_id`      | `UUID`        | Não  | —                        | FK -> `public.tenants(id)` ON DELETE CASCADE      | Estabelecimento onde a permissão vigora (Isolamento Multi-Tenant).        | Isolamento Multi-Tenant |
+| `permission_key` | `TEXT`        | Não  | —                        | PK                                                | Chave da permissão customizada (ex: `orders.export_csv`).                 | Controle de Acesso      |
+| `granted`        | `BOOLEAN`     | Não  | —                        | NOT NULL                                          | `true`: concessão manual (+); `false`: revogação explícita (-).           | Controle de Acesso      |
+| `updated_by`     | `UUID`        | Sim  | `NULL`                   | FK -> `public.profiles(id)` ON DELETE SET NULL    | Gestor (`tenant_admin`) que realizou a última alteração do override.      | Auditoria LGPD          |
+| `updated_at`     | `TIMESTAMPTZ` | Não  | `timezone('utc', now())` | NOT NULL                                          | Atualizado automaticamente via trigger `trg_user_permissions_updated_at`. | Auditoria               |
+
+> [!NOTE]
+> **Integridade e Índices (Migração 00016)**:
+>
+> - `PRIMARY KEY (user_id, permission_key)`: Garante no máximo um override por permissão para cada colaborador.
+> - `idx_user_permissions_tenant_user ON public.user_permissions (tenant_id, user_id)`: Otimiza resolução rápida no login e listagem de equipe.
+> - `FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE`: Limpeza automática em desprovisionamento.
+> - `FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE`: Remoção em conformidade com o direito ao esquecimento LGPD.
+
+> [!IMPORTANT]
+> **Políticas de RLS**:
+>
+> - `user_permissions_select_policy`: O próprio usuário lê seus overrides (`auth.uid() = user_id`), o gestor da pizzaria lê os overrides da sua loja (`tenant_id = public.current_user_tenant_id() AND public.current_user_role() = 'tenant_admin'`) e o `superadmin` possui visão global.
+> - `user_permissions_write_policy`: Mutações permitidas unicamente ao `tenant_admin` do mesmo tenant ou ao `superadmin`.
+
+---
+
 ## 5. Matriz de Políticas RLS (Row Level Security)
 
 Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` com `SET search_path = public`):
@@ -823,6 +910,8 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 | `dynamic_pricing_configs`  |    SELECT (de tenants ativos)    |                SELECT (de tenants ativos)                 |                          SELECT (próprio tenant)                           |                                          Bloqueado                                           |                        ALL (próprio tenant)                         |                     ALL (Global)                      |
 | `dynamic_pricing_events`   | SELECT (se ativo e tenant ativo) |             SELECT (se ativo e tenant ativo)              |                            ALL (próprio tenant)                            |                                          Bloqueado                                           |                        ALL (próprio tenant)                         |                     ALL (Global)                      |
 | `tenant_customers`         |            Bloqueado             |   SELECT + INSERT + UPDATE (próprio `user_id` por loja)   |                                 Bloqueado                                  |                                          Bloqueado                                           | SELECT + INSERT + UPDATE (clientes do próprio tenant - Migr. 00015) |                     ALL (Global)                      |
+| `role_permissions`         |            Bloqueado             |                         Bloqueado                         |                     SELECT (catálogo base do sistema)                      |                              SELECT (catálogo base do sistema)                               |           SELECT (catálogo base do sistema - Migr. 00016)           |              ALL (Global - Migr. 00016)               |
+| `user_permissions`         |            Bloqueado             |                         Bloqueado                         |                        SELECT (próprios overrides)                         |                                 SELECT (próprios overrides)                                  |      ALL (overrides da equipe do próprio tenant - Migr. 00016)      |              ALL (Global - Migr. 00016)               |
 
 ---
 
@@ -830,12 +919,13 @@ Todas as políticas operam com funções auxiliares seguras (`SECURITY DEFINER` 
 
 ### 6.1 `handle_new_user()`
 
-Disparado pelo evento `AFTER INSERT ON auth.users`:
+Disparado pelo evento `AFTER INSERT ON auth.users` (Atualizado na **Migração 00016**):
 
 - Mapeia automaticamente os metadados do Supabase Auth (`raw_user_meta_data`), extraindo `full_name` ou `name` (compatível com o payload do provedor Google OAuth 2.0).
 - Converte o papel enviado ou adota o padrão `customer`.
 - Associa o `tenant_id` apropriado para usuários operacionais ou mantém `NULL` para clientes globais autenticados via OAuth (`customer`), cujo isolamento por pizzaria ocorre na tabela `public.tenant_customers`.
-- Se informado telefone, gera automaticamente o `phone_hash` via `digest(..., 'sha256')`.
+- Sincroniza em texto claro as colunas `email` e `phone` para contato operacional direto, além do status ativo inicial `is_active` (padrão `true`).
+- Se informado telefone, gera automaticamente o `phone_hash` via `digest(..., 'sha256')` para blind indexing e preservação da privacidade.
 - Insere ou atualiza o perfil correspondente na tabela `public.profiles`.
 
 ### 6.2 `handle_updated_at()`
@@ -920,3 +1010,26 @@ supabase db lint
 # Gerar definições atualizadas diretamente do banco local
 supabase gen types typescript --local > packages/database/src/types.ts
 ```
+
+---
+
+### 8.4 Histórico de Migrações do Banco de Dados
+
+|  Versão   | Arquivo de Migração                                | Escopo e Principais Alterações                                                                                                                                                                                                                                                                                                                                                                                                   |
+| :-------: | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **00001** | `00001_initial_schema.sql`                         | Esquema base multi-tenant: `tenants`, `tenant_settings`, `profiles`, catálogo (`categories`, `products`, `sizes`, `flavors`), `orders`, `order_items`, `payments` e RLS inicial.                                                                                                                                                                                                                                                 |
+| **00002** | `00002_catalog_products_price.sql`                 | Ajustes e guardrails de precificação básica de catálogo.                                                                                                                                                                                                                                                                                                                                                                         |
+| **00003** | `00003_order_engine_lifecycle.sql`                 | Máquina de estados finita de pedidos e gatilho `handle_order_status_change()`.                                                                                                                                                                                                                                                                                                                                                   |
+| **00004** | `00004_payment_gateway_split.sql`                  | Estrutura de split de pagamentos BACEN, gateways Mercado Pago / Stripe e controle de webhooks.                                                                                                                                                                                                                                                                                                                                   |
+| **00005** | `00005_realtime_order_events.sql`                  | Configuração de publicações no `supabase_realtime` para esteira de pedidos e KDS.                                                                                                                                                                                                                                                                                                                                                |
+| **00006** | `00006_user_devices_and_push_notifications.sql`    | Registro de tokens mobile FCM/APNs (`user_devices`) e histórico de disparos push (`notification_logs`).                                                                                                                                                                                                                                                                                                                          |
+| **00007** | `00007_inventory_and_stock_prediction.sql`         | Insumos, fichas técnicas BOM (`inventory_items`) e relatórios preditivos semanais WMA (`stock_prediction_reports`).                                                                                                                                                                                                                                                                                                              |
+| **00008** | `00008_dynamic_pricing_and_peak_management.sql`    | Configurações de precificação dinâmica (`dynamic_pricing_configs`) e eventos relâmpago/picos (`dynamic_pricing_events`).                                                                                                                                                                                                                                                                                                         |
+| **00009** | `00009_tenant_customers_and_oauth_fix.sql`         | Isolamento de clientes por loja (`tenant_customers`), compatibilidade Google OAuth e blind index de telefones.                                                                                                                                                                                                                                                                                                                   |
+| **00010** | `00010_operational_rbac_and_teste_seed.sql`        | Refinamento de papéis operacionais (`kitchen`, `attendant`, `courier`) e seed multi-tenant do ambiente de testes.                                                                                                                                                                                                                                                                                                                |
+| **00011** | `00011_pizza_crusts_and_pricing_sync.sql`          | Opções de bordas recheadas (`pizza_crusts`) e triggers bidirecionais de sincronização de preços base.                                                                                                                                                                                                                                                                                                                            |
+| **00012** | `00012_dynamic_pricing_storefront_integration.sql` | Exposição pública controlada de promoções ativas via RLS e realtime para a vitrine online (Zero-F5).                                                                                                                                                                                                                                                                                                                             |
+| **00013** | `00013_inventory_movements_and_manual_entry.sql`   | Livro-razão de entradas manuais, perdas e estornos de estoque (`inventory_movements`).                                                                                                                                                                                                                                                                                                                                           |
+| **00014** | `00014_nfe_import_and_movement_keys.sql`           | Importação de XML de Notas Fiscais Eletrônicas (`nfe_imports`) e amarração com o estoque.                                                                                                                                                                                                                                                                                                                                        |
+| **00015** | `00015_tenant_customers_management_and_search.sql` | Índices de busca por telefone, e-mail e bairro em `tenant_customers` e políticas RLS de gestão.                                                                                                                                                                                                                                                                                                                                  |
+| **00016** | `00016_user_management_and_granular_rbac.sql`      | **Fase 7 — Gestão de Usuários & RBAC Granular**: Evolução de `public.profiles` (`email`, `phone`, `is_active`, `last_login_at`), criação de `public.role_permissions` (catálogo padrão de 34 permissões em 11 módulos), criação de `public.user_permissions` (overrides granulares por colaborador `+` / `-`), políticas RLS granulares, índices `idx_profiles_tenant_active_role` e atualização do trigger `handle_new_user()`. |
