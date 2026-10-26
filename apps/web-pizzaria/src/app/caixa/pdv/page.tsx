@@ -103,6 +103,50 @@ export default function PdvBalcaoPage() {
     loadCatalog(tenantId);
   }, [tenantId, loadCatalog]);
 
+  // Check for prefilled customer from CustomerDetailsModal or URL params
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlPhone = urlParams.get('phone');
+      const urlName = urlParams.get('name');
+      if (urlPhone) setCustomerPhone(urlPhone);
+      if (urlName) setCustomerName(urlName);
+
+      const stored = window.sessionStorage.getItem('pdv_prefill_customer');
+      if (stored) {
+        window.sessionStorage.removeItem('pdv_prefill_customer');
+        const parsed = JSON.parse(stored) as {
+          name?: string;
+          phone?: string;
+          address?: {
+            street?: string;
+            number?: string;
+            complement?: string;
+            neighborhood?: string;
+            city?: string;
+            postalCode?: string;
+          };
+        };
+        if (parsed.name) setCustomerName(parsed.name);
+        if (parsed.phone) setCustomerPhone(parsed.phone);
+        if (parsed.address && parsed.address.street) {
+          setDeliveryAddress({
+            street: parsed.address.street || '',
+            number: parsed.address.number || '',
+            complement: parsed.address.complement || '',
+            neighborhood: parsed.address.neighborhood || '',
+            city: parsed.address.city || 'São Paulo',
+            postalCode: parsed.address.postalCode || '',
+          });
+          setDeliveryType('delivery');
+        }
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar cliente pré-selecionado no PDV:', e);
+    }
+  }, []);
+
   // Customer search on phone input change
   useEffect(() => {
     if (!customerPhone || customerPhone.length < 2) {
