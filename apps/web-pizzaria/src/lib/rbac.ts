@@ -16,6 +16,10 @@ export interface PortalTenantInfo {
   shortName: string;
   badge: string;
   primaryColor: string;
+  secondaryColor?: string;
+  logoUrl?: string | null;
+  active?: boolean;
+  suspensionReason?: string | null;
 }
 
 export const PORTAL_TENANTS: readonly PortalTenantInfo[] = [
@@ -26,6 +30,10 @@ export const PORTAL_TENANTS: readonly PortalTenantInfo[] = [
     shortName: 'Forneria Napoletana',
     badge: 'Unidade Matriz (Moema)',
     primaryColor: '#C1121F',
+    secondaryColor: '#780000',
+    logoUrl:
+      'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80',
+    active: true,
   },
   {
     id: '22222222-2222-2222-2222-222222222222',
@@ -34,6 +42,10 @@ export const PORTAL_TENANTS: readonly PortalTenantInfo[] = [
     shortName: 'Don Corleone Pizzaria',
     badge: 'Unidade Jardins',
     primaryColor: '#1B4332',
+    secondaryColor: '#2D6A4F',
+    logoUrl:
+      'https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&w=400&q=80',
+    active: true,
   },
   {
     id: '33333333-3333-3333-3333-333333333333',
@@ -42,6 +54,10 @@ export const PORTAL_TENANTS: readonly PortalTenantInfo[] = [
     shortName: 'Pizzaria Teste',
     badge: 'Unidade Teste Online',
     primaryColor: '#D97706',
+    secondaryColor: '#92400E',
+    logoUrl:
+      'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80',
+    active: true,
   },
 ];
 

@@ -870,7 +870,7 @@ paths:
       tags:
         - Backoffice SaaS
       summary: Onboarding e provisionamento de novo Tenant White-Label
-      description: Cadastra uma nova pizzaria parceira, configura o domínio/slug, provisiona o primeiro usuário administrador e gera as configurações visuais base.
+      description: Cadastra uma nova pizzaria parceira, configura o subdomínio dinâmico (`<slug>.localhost:3000` e `<slug>.localhost:3001`), provisiona o usuário `tenant_admin` no Supabase Auth com a senha inicial (`owner_password`), semeia o cardápio base inicial (categorias, tamanhos, bordas, produtos e insumos) e registra o contrato de plano SaaS (`fixed`, `order_fee` ou `hybrid`).
       operationId: createTenant
       security:
         - BearerAuth: []

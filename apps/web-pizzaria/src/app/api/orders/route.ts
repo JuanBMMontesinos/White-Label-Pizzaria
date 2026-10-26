@@ -139,7 +139,27 @@ async function resolveAuthorizedStaffContext(
       }
 
       const hostHeader = request.headers.get('x-forwarded-host') || request.headers.get('host');
-      const subdomainTenant = resolvePortalTenant(extractSubdomainSlug(hostHeader));
+      const subdomainSlug = extractSubdomainSlug(hostHeader);
+      let subdomainTenant = resolvePortalTenant(subdomainSlug);
+
+      if (!subdomainTenant && subdomainSlug) {
+        const { data: dbTenant } = await adminSupabase
+          .from('tenants')
+          .select('id, slug, business_name, active')
+          .eq('slug', subdomainSlug)
+          .maybeSingle();
+        if (dbTenant) {
+          subdomainTenant = {
+            id: dbTenant.id,
+            slug: dbTenant.slug,
+            name: dbTenant.business_name,
+            shortName: dbTenant.business_name,
+            badge: 'Unidade Operacional',
+            primaryColor: '#C1121F',
+            active: dbTenant.active,
+          };
+        }
+      }
 
       if (subdomainTenant && role !== 'superadmin' && userTenantId !== subdomainTenant.id) {
         return {
@@ -498,6 +518,13 @@ export async function PATCH(request: NextRequest) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (body.paymentStatus === 'paid') {
+      await supabase
+        .from('payments')
+        .update({ status: 'paid', paid_at: nowIso, updated_at: nowIso })
+        .eq('order_id', orderId);
     }
 
     // Record in order_status_history and audit_logs for compliance and traceability

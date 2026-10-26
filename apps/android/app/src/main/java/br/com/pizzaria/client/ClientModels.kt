@@ -61,6 +61,8 @@ data class TenantBrand(
     val secondaryColorHex: String = "#23160F",
     val accentColorHex: String = "#F2460D",
     val isOpen: Boolean = true,
+    val isSuspended: Boolean = false,
+    val suspensionReason: String? = null,
     val statusMessage: String = "Aberta agora",
     val operatingStatusText: String = statusMessage,
     val openingHours: String = "Terça a Domingo • 18:00 às 23:30",
@@ -78,27 +80,45 @@ data class TenantBrand(
 
 object TenantResolver {
     /**
-     * Normaliza slugs legados ou aliases para os slugs canônicos no Supabase:
+     * Normaliza slugs legados ou aliases para os slugs canônicos no Supabase e preserva
+     * slugs dinâmicos criados via Onboarding White-Label (ex.: 'pizzasxpto'):
      * - 'pizzaria-teste' -> 'pizzaria-teste-online'
      * - 'don-corleone' -> 'don-corleone-pizzaria'
      * - 'forneria-napoletana' -> 'forneria-napoletana'
-     * - fallback -> 'bella-napoli'
+     * - fallback vazio -> 'bella-napoli'
      */
     fun normalizeTenantSlug(slug: String?): String {
-        val clean = slug?.trim()?.lowercase(Locale.ROOT) ?: ""
+        val raw = slug?.trim()?.lowercase(Locale.ROOT) ?: ""
+        if (raw.isEmpty()) return "bella-napoli"
+        val clean = raw.replace(Regex("[^a-z0-9-]+"), "-").trim('-')
         if (clean.isEmpty()) return "bella-napoli"
-        return when (clean) {
-            "pizzaria-teste", "pizzaria-teste-online" -> "pizzaria-teste-online"
-            "don-corleone", "don-corleone-pizzaria" -> "don-corleone-pizzaria"
-            "forneria-napoletana" -> "forneria-napoletana"
-            "bella-napoli" -> "bella-napoli"
-            else -> "bella-napoli"
+
+        return when {
+            clean == "pizzaria-teste" || clean == "pizzaria-teste-online" -> "pizzaria-teste-online"
+            clean.contains("corleone") -> "don-corleone-pizzaria"
+            clean.contains("napoletana") -> "forneria-napoletana"
+            clean == "bella-napoli" -> "bella-napoli"
+            else -> clean
         }
     }
 
     fun resolveTenant(slug: String?): TenantBrand {
         val normalized = normalizeTenantSlug(slug)
-        return ClientMockData.tenantsBySlug[normalized] ?: ClientMockData.defaultTenant
+        ClientMockData.tenantsBySlug[normalized]?.let { return it }
+
+        val formattedName = normalized
+            .split("-")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                part.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+            }
+            .ifBlank { "Nova Pizzaria" }
+
+        return ClientMockData.defaultTenant.copy(
+            id = normalized,
+            slug = normalized,
+            name = formattedName
+        )
     }
 }
 

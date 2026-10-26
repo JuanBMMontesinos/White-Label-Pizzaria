@@ -31,6 +31,27 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = getServerSupabase();
+
+    // 1. Validate tenant active status and fetch SaaS split configuration
+    const [tenantCheck, settingsCheck] = await Promise.all([
+      supabase.from('tenants').select('id, active').eq('id', body.tenant_id).maybeSingle(),
+      supabase
+        .from('tenant_settings')
+        .select('saas_fee_type, saas_fee_fixed, saas_fee_percent, payment_gateway_preferred')
+        .eq('tenant_id', body.tenant_id)
+        .maybeSingle(),
+    ]);
+
+    if (tenantCheck.data && tenantCheck.data.active === false) {
+      return NextResponse.json(
+        {
+          error:
+            'Esta pizzaria está temporariamente suspensa e não pode receber novos pedidos no momento.',
+        },
+        { status: 403 },
+      );
+    }
+
     const customerProfileId =
       typeof body.customer_profile_id === 'string' && body.customer_profile_id.trim()
         ? body.customer_profile_id.trim()
@@ -103,6 +124,33 @@ export async function POST(request: NextRequest) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    // Record SaaS split payment entry in public.payments
+    const totalAmount = typeof body.total_amount === 'number' ? body.total_amount : 0;
+    const feeType = settingsCheck.data?.saas_fee_type || 'fixed';
+    const feeFixed = Number(settingsCheck.data?.saas_fee_fixed ?? 0);
+    const feePercent = Number(settingsCheck.data?.saas_fee_percent ?? 0);
+    const saasFeeAmount = Number((feeFixed + totalAmount * feePercent).toFixed(2));
+    const netMerchantAmount = Number(Math.max(0, totalAmount - saasFeeAmount).toFixed(2));
+    const isOnlinePayment = body.payment_method === 'pix' || body.payment_method === 'credit_card';
+
+    await supabase.from('payments').insert({
+      tenant_id: body.tenant_id,
+      order_id: data.id,
+      gateway: isOnlinePayment
+        ? settingsCheck.data?.payment_gateway_preferred || 'mercadopago'
+        : 'offline',
+      external_reference: `ord_${data.id.slice(0, 8)}`,
+      payment_method: body.payment_method,
+      status: body.payment_status || 'pending',
+      amount: totalAmount,
+      saas_fee_amount: saasFeeAmount,
+      net_merchant_amount: netMerchantAmount,
+      split_type: isOnlinePayment ? feeType : saasFeeAmount > 0 ? 'deferred_invoice' : 'none',
+      split_rate: feePercent,
+      split_fixed_fee: feeFixed,
+      paid_at: body.payment_status === 'paid' ? new Date().toISOString() : null,
+    });
 
     return NextResponse.json({ order: data }, { status: 201 });
   } catch (err) {

@@ -181,10 +181,28 @@ export function TenantListTable({
                             <span className="font-extrabold text-sm text-text-main-light dark:text-text-main-dark block">
                               {tenant.business_name}
                             </span>
-                            <div className="flex items-center gap-2 mt-0.5">
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
                               <span className="font-mono text-[11px] text-primary font-semibold">
-                                {tenant.slug}.pizzaria.app
+                                {tenant.slug}
                               </span>
+                              <a
+                                href={`http://${tenant.slug}.localhost:3000`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                title="Abrir Vitrine de Clientes (:3000)"
+                              >
+                                [Loja :3000 ↗]
+                              </a>
+                              <a
+                                href={`http://${tenant.slug}.localhost:3001`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                                title="Abrir Painel Admin & KDS (:3001)"
+                              >
+                                [Admin :3001 ↗]
+                              </a>
                               <button
                                 onClick={() => onPreviewStore(tenant)}
                                 className="text-[10px] text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light dark:hover:text-text-main-dark hover:underline"
@@ -242,10 +260,10 @@ export function TenantListTable({
                         </span>
                         <span className="text-[11px] text-text-sec-light dark:text-text-sec-dark">
                           {tenant.plan_type === 'fixed'
-                            ? `R$ ${tenant.saas_fee_fixed.toFixed(2)} / mês`
+                            ? `R$ ${tenant.saas_monthly_fee.toFixed(2)} / mês`
                             : tenant.plan_type === 'order_fee'
-                              ? `R$ 0,75 / pedido (split)`
-                              : `R$ ${tenant.saas_fee_fixed.toFixed(2)} + 2% split`}
+                              ? `R$ ${(tenant.saas_fee_fixed > 0 ? tenant.saas_fee_fixed : 0.75).toFixed(2)} / pedido (split)`
+                              : `R$ ${tenant.saas_monthly_fee.toFixed(2)} + ${(tenant.saas_fee_percent * 100).toFixed(1)}% split`}
                         </span>
                       </td>
 

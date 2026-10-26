@@ -47,7 +47,56 @@ export default function ExecutiveDashboardPage() {
   }, []);
 
   const handleExportReport = () => {
-    setExportNotice('Relatório executivo consolidado (PDF/CSV) gerado e enviado para auditoria!');
+    const csvRows = [
+      [
+        'Pizzaria',
+        'Slug',
+        'CNPJ',
+        'Proprietario',
+        'Email',
+        'Status',
+        'Plano',
+        'Mensalidade SaaS (R$)',
+        'Taxa Pedido (R$)',
+        'Take Rate (%)',
+        'Pedidos',
+        'GMV Acumulado (R$)',
+        'Renovacao',
+      ].join(';'),
+      ...tenants.map((t) =>
+        [
+          `"${t.business_name.replace(/"/g, '""')}"`,
+          t.slug,
+          t.cnpj,
+          `"${t.owner_name.replace(/"/g, '""')}"`,
+          t.owner_email,
+          t.active ? 'Ativa' : 'Suspensa',
+          `"${t.plan}"`,
+          t.saas_monthly_fee.toFixed(2),
+          t.saas_fee_fixed.toFixed(2),
+          (t.saas_fee_percent * 100).toFixed(2),
+          String(t.orders_count),
+          t.accumulated_gmv.toFixed(2),
+          t.renewal_date,
+        ].join(';'),
+      ),
+    ];
+
+    const blob = new Blob(['\uFEFF' + csvRows.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `relatorio-executivo-saas-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setExportNotice(
+      'Relatório executivo consolidado (CSV) exportado com os dados reais das pizzarias!',
+    );
     setTimeout(() => setExportNotice(null), 5000);
   };
 

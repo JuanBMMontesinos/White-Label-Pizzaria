@@ -183,12 +183,17 @@ class ClientModelsTest {
     }
 
     @Test
-    fun `test TenantResolver normalizeTenantSlug aliases and fallback`() {
+    fun `test TenantResolver normalizeTenantSlug aliases and dynamic onboarding slugs`() {
         assertEquals("pizzaria-teste-online", TenantResolver.normalizeTenantSlug("pizzaria-teste"))
         assertEquals("don-corleone-pizzaria", TenantResolver.normalizeTenantSlug("don-corleone"))
         assertEquals("forneria-napoletana", TenantResolver.normalizeTenantSlug("forneria-napoletana"))
         assertEquals("bella-napoli", TenantResolver.normalizeTenantSlug(null))
-        assertEquals("bella-napoli", TenantResolver.normalizeTenantSlug("inexistente"))
+        assertEquals("pizzasxpto", TenantResolver.normalizeTenantSlug("PizzasXpto"))
+
+        val dynamicTenant = TenantResolver.resolveTenant("pizzasxpto")
+        assertEquals("pizzasxpto", dynamicTenant.slug)
+        assertEquals("Pizzasxpto", dynamicTenant.name)
+        assertFalse(dynamicTenant.isSuspended)
     }
 
     @Test

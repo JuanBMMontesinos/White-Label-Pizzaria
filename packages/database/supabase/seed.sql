@@ -21,38 +21,85 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authent
 -- ------------------------------------------------------------------------------
 -- 1. TENANTS (White-Label Organizations - Must exist before user profiles)
 -- ------------------------------------------------------------------------------
-INSERT INTO public.tenants (id, slug, business_name, cnpj_hash, active, plan)
+INSERT INTO public.tenants (
+  id,
+  slug,
+  business_name,
+  cnpj_hash,
+  cnpj,
+  phone,
+  owner_name,
+  owner_email,
+  active,
+  plan,
+  subscription_status,
+  plan_type,
+  saas_monthly_fee,
+  renewal_date
+)
 VALUES
   (
     '11111111-1111-1111-1111-111111111111',
     'forneria-napoletana',
     'Forneria Napoletana Artesanal LTDA',
     encode(digest('12.345.678/0001-90'::bytea, 'sha256'), 'hex'),
+    '12.345.678/0001-90',
+    '(11) 98765-4321',
+    'Giovanni Rossi',
+    'admin@napoletana.com.br',
     true,
-    'premium'
+    'premium',
+    'active',
+    'hybrid',
+    99.00,
+    '2026-11-15'
   ),
   (
     '22222222-2222-2222-2222-222222222222',
     'don-corleone-pizzaria',
     'Don Corleone Pizzaria Gourmet ME',
     encode(digest('98.765.432/0001-10'::bytea, 'sha256'), 'hex'),
+    '98.765.432/0001-10',
+    '(21) 99988-7766',
+    'Vito Corleone',
+    'admin@doncorleone.com.br',
     true,
-    'standard'
+    'standard',
+    'active',
+    'order_fee',
+    0.00,
+    '2026-11-20'
   ),
   (
     '33333333-3333-3333-3333-333333333333',
     'pizzaria-teste-online',
     'Pizzaria Teste',
     encode(digest('45.123.789/0001-55'::bytea, 'sha256'), 'hex'),
+    '45.123.789/0001-55',
+    '(11) 96666-1111',
+    'Carlos Mendes',
+    'admin@pizzariateste.com.br',
     true,
-    'standard'
+    'standard',
+    'active',
+    'fixed',
+    149.00,
+    '2026-11-25'
   )
 ON CONFLICT (id) DO UPDATE SET
   slug = EXCLUDED.slug,
   business_name = EXCLUDED.business_name,
   cnpj_hash = EXCLUDED.cnpj_hash,
+  cnpj = EXCLUDED.cnpj,
+  phone = EXCLUDED.phone,
+  owner_name = EXCLUDED.owner_name,
+  owner_email = EXCLUDED.owner_email,
   active = EXCLUDED.active,
-  plan = EXCLUDED.plan;
+  plan = EXCLUDED.plan,
+  subscription_status = EXCLUDED.subscription_status,
+  plan_type = EXCLUDED.plan_type,
+  saas_monthly_fee = EXCLUDED.saas_monthly_fee,
+  renewal_date = EXCLUDED.renewal_date;
 
 -- ------------------------------------------------------------------------------
 -- 2. TENANT SETTINGS (Branding & Operational Configs)

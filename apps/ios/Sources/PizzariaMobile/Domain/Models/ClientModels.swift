@@ -98,7 +98,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public var city: String
     public var pixKey: String
     public var primaryColorHex: String
+    public var secondaryColorHex: String
+    public var logoUrl: String?
     public var isOpen: Bool
+    public var isSuspended: Bool
+    public var suspensionReason: String?
     public var operatingStatusText: String
     public var estimatedDeliveryTime: String
     public var deliveryFee: Double
@@ -118,7 +122,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         city: String = "Sao Paulo",
         pixKey: String = "contato@pizzariabellanapoli.com.br",
         primaryColorHex: String = "#FA6F29",
+        secondaryColorHex: String = "#23160F",
+        logoUrl: String? = "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80",
         isOpen: Bool = true,
+        isSuspended: Bool = false,
+        suspensionReason: String? = nil,
         operatingStatusText: String = "Aberto agora • Fecha às 23:30",
         estimatedDeliveryTime: String = "30 - 45 min",
         deliveryFee: Double = 7.50,
@@ -137,7 +145,11 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         self.city = city
         self.pixKey = pixKey
         self.primaryColorHex = primaryColorHex
+        self.secondaryColorHex = secondaryColorHex
+        self.logoUrl = logoUrl
         self.isOpen = isOpen
+        self.isSuspended = isSuspended
+        self.suspensionReason = suspensionReason
         self.operatingStatusText = operatingStatusText
         self.estimatedDeliveryTime = estimatedDeliveryTime
         self.deliveryFee = deliveryFee
@@ -162,25 +174,33 @@ public typealias TenantInfo = TenantBrand
 public enum TenantResolver: Sendable {
     public static let defaultTenantSlug = "bella-napoli"
 
-    /// Normaliza slugs legados e aliases para os slugs canônicos do Supabase
+    /// Normaliza slugs legados e aliases para os slugs canônicos do Supabase e preserva slugs dinâmicos do Onboarding
     public static func normalizeTenantSlug(_ slug: String) -> String {
-        let clean = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let raw = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !raw.isEmpty else {
+            return defaultTenantSlug
+        }
+
+        let allowed = CharacterSet.alphanumerics
+        let parts = raw.components(separatedBy: allowed.inverted).filter { !$0.isEmpty }
+        let clean = parts.joined(separator: "-")
         guard !clean.isEmpty else {
             return defaultTenantSlug
         }
 
-        switch clean {
-        case "pizzaria-teste", "pizzaria-teste-online":
+        if clean == "pizzaria-teste" || clean == "pizzaria-teste-online" {
             return "pizzaria-teste-online"
-        case "don-corleone", "don-corleone-pizzaria":
-            return "don-corleone-pizzaria"
-        case "forneria-napoletana":
-            return "forneria-napoletana"
-        case "bella-napoli":
-            return "bella-napoli"
-        default:
-            return defaultTenantSlug
         }
+        if clean.contains("corleone") {
+            return "don-corleone-pizzaria"
+        }
+        if clean.contains("napoletana") {
+            return "forneria-napoletana"
+        }
+        if clean == "bella-napoli" {
+            return "bella-napoli"
+        }
+        return clean
     }
 }
 

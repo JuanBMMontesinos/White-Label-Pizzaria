@@ -53,6 +53,8 @@ export function TenantOnboardingWizard({
   const [phone, setPhone] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('PizzariaPass123!');
+  const [showPassword, setShowPassword] = useState(false);
 
   // Slug State
   const [slug, setSlug] = useState('');
@@ -114,6 +116,12 @@ export function TenantOnboardingWizard({
       setErrorMessage('Informe um e-mail válido para o proprietário.');
       return false;
     }
+    if (!ownerPassword.trim() || ownerPassword.trim().length < 6) {
+      setErrorMessage(
+        'A senha inicial de acesso ao painel (:3001) deve ter no mínimo 6 caracteres.',
+      );
+      return false;
+    }
     setErrorMessage('');
     return true;
   };
@@ -127,24 +135,38 @@ export function TenantOnboardingWizard({
     return true;
   };
 
+  const handleGeneratePassword = () => {
+    const cleanPart = (slug || sanitizeSlug(businessName) || 'pizzaria').slice(0, 8);
+    const randomDigits = Math.floor(100 + Math.random() * 900);
+    setOwnerPassword(`Pizza@${cleanPart}${randomDigits}!`);
+    setShowPassword(true);
+  };
+
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setErrorMessage('');
 
     try {
+      const saasMonthlyFee =
+        planType === 'fixed' ? saasFeeFixed : planType === 'hybrid' ? saasFeeFixed : 0.0;
+      const saasFeeFixedPayload = planType === 'order_fee' ? saasFeePerOrder : 0.0;
+      const saasFeePercentPayload = planType === 'hybrid' ? 0.02 : 0.0;
+
       const payload: CreateTenantInput = {
         business_name: businessName,
         cnpj,
         phone,
         owner_name: ownerName || businessName,
         owner_email: ownerEmail,
+        owner_password: ownerPassword,
         slug,
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         logo_url: logoUrl,
         plan_type: planType,
-        saas_fee_fixed: planType === 'order_fee' ? saasFeePerOrder : saasFeeFixed,
-        saas_fee_percent: planType === 'order_fee' ? 0.025 : 0.0,
+        saas_monthly_fee: saasMonthlyFee,
+        saas_fee_fixed: saasFeeFixedPayload,
+        saas_fee_percent: saasFeePercentPayload,
       };
 
       const res = await fetch('/api/tenants', {
@@ -283,15 +305,52 @@ export function TenantOnboardingWizard({
               onChange={(e) => setOwnerName(e.target.value)}
             />
 
-            <div className="md:col-span-2">
+            <div>
               <Input
-                label="E-mail Administrativo do Lojista *"
+                label="E-mail Administrativo do Lojista (:3001) *"
                 type="email"
                 placeholder="contato@bellaromapizzas.com.br"
                 value={ownerEmail}
                 onChange={(e) => setOwnerEmail(e.target.value)}
+                helperText="Login que o proprietário usará no Portal Operacional (:3001)"
                 required
               />
+            </div>
+
+            <div>
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Input
+                    label="Senha Inicial de Acesso ao Painel (:3001) *"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Mínimo de 6 caracteres"
+                    value={ownerPassword}
+                    onChange={(e) => setOwnerPassword(e.target.value)}
+                    helperText="Credencial inicial criada automaticamente para o lojista"
+                    required
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="mb-5 text-xs shrink-0"
+                  title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleGeneratePassword}
+                  className="mb-5 text-xs font-bold shrink-0"
+                  title="Gerar senha segura automaticamente"
+                >
+                  🔑 Gerar
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -302,34 +361,58 @@ export function TenantOnboardingWizard({
         <div className="space-y-4 animate-in fade-in duration-200">
           <div className="border-b border-border-light dark:border-border-dark pb-3">
             <h3 className="font-extrabold text-sm text-text-main-light dark:text-text-main-dark">
-              Definição de Subdomínio / Slug White-Label
+              Definição de Subdomínio / Slug White-Label & Cardápio Base
             </h3>
             <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-              Endereço web exclusivo pelo qual os clientes da pizzaria acessarão o cardápio público
+              Endereços exclusivos para a Vitrine de Clientes (:3000) e Portal Administrativo da
+              Pizzaria (:3001)
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark">
+          <div className="p-4 rounded-2xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark space-y-3">
             <Input
               label="Slug do Subdomínio (identificador da URL) *"
-              placeholder="ex: bellaroma"
+              placeholder="ex: pizzasxpto"
               value={slug}
               onChange={(e) => handleSlugChange(e.target.value)}
               helperText="Apenas letras minúsculas, números e hífens."
             />
 
-            <div className="mt-4 p-4 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-[11px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
-                  URL Pública da Loja
-                </span>
-                <span className="font-mono text-sm font-extrabold text-primary">
-                  https://{slug || 'sualoja'}.pizzaria.app
-                </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div className="p-3.5 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
+                    🍕 Loja / Cardápio do Cliente (:3000)
+                  </span>
+                  <span className="font-mono text-xs font-extrabold text-primary">
+                    http://{slug || 'pizzasxpto'}.localhost:3000
+                  </span>
+                </div>
+                <Badge variant="success" size="sm" dot>
+                  Pronto
+                </Badge>
               </div>
-              <Badge variant="success" size="sm" dot>
-                Subdomínio Disponível
-              </Badge>
+
+              <div className="p-3.5 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
+                    🏪 Painel Admin & KDS da Pizzaria (:3001)
+                  </span>
+                  <span className="font-mono text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                    http://{slug || 'pizzasxpto'}.localhost:3001
+                  </span>
+                </div>
+                <Badge variant="info" size="sm" dot>
+                  Acesso Lojista
+                </Badge>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-900 dark:text-emerald-200">
+              <strong>📦 Cardápio Base Inicial Incluso:</strong> Ao provisionar a pizzaria, serão
+              cadastrados automaticamente 4 categorias (Tradicionais, Especiais, Doces e Bebidas), 4
+              tamanhos (Broto a Gigante), 4 tipos de massa/borda, 5 produtos iniciais e 5 itens de
+              estoque para que o lojista possa editar e adicionar novos produtos imediatamente.
             </div>
           </div>
         </div>
@@ -697,23 +780,44 @@ export function TenantOnboardingWizard({
           </div>
 
           {/* Plan Summary Box */}
-          <div className="p-4 rounded-xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="font-extrabold text-text-main-light dark:text-text-main-dark block">
-                Resumo do Contrato White-Label
-              </span>
-              <span className="text-text-sec-light dark:text-text-sec-dark">
-                Pizzaria:{' '}
-                <strong className="text-text-main-light dark:text-text-main-dark">
-                  {businessName || 'Nova Loja'}
-                </strong>{' '}
-                • Subdomínio:{' '}
-                <strong className="text-primary font-mono">{slug}.pizzaria.app</strong>
-              </span>
+          <div className="p-4 rounded-xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark text-xs space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="font-extrabold text-text-main-light dark:text-text-main-dark block">
+                  Resumo do Provisionamento White-Label
+                </span>
+                <span className="text-text-sec-light dark:text-text-sec-dark">
+                  Pizzaria:{' '}
+                  <strong className="text-text-main-light dark:text-text-main-dark">
+                    {businessName || 'Nova Loja'}
+                  </strong>{' '}
+                  • Loja:{' '}
+                  <strong className="text-primary font-mono">http://{slug}.localhost:3000</strong> •
+                  Admin:{' '}
+                  <strong className="text-indigo-600 dark:text-indigo-400 font-mono">
+                    http://{slug}.localhost:3001
+                  </strong>
+                </span>
+              </div>
+              <Badge variant="primary" size="md">
+                Primeira fatura em 30 dias
+              </Badge>
             </div>
-            <Badge variant="primary" size="md">
-              Primeira fatura em 30 dias
-            </Badge>
+            <div className="pt-2 border-t border-border-light/70 dark:border-border-dark/70 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-sec-light dark:text-text-sec-dark">
+              <span>
+                👤 <strong>Login (:3001):</strong>{' '}
+                <code className="font-mono text-text-main-light dark:text-text-main-dark">
+                  {ownerEmail}
+                </code>
+              </span>
+              <span>
+                🔑 <strong>Senha Inicial:</strong>{' '}
+                <code className="font-mono text-text-main-light dark:text-text-main-dark">
+                  {ownerPassword}
+                </code>
+              </span>
+              <span>🍕 Cardápio base inicial + estoque prontos para edição</span>
+            </div>
           </div>
         </div>
       )}

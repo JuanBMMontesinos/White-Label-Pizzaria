@@ -103,6 +103,10 @@ O cálculo do split é executado pelo domínio isolado `FeeCalculator` (`apps/ba
 |  **R$ 85,50**   |      `hybrid`      |    R$ 0,50 + 1,5%    |   **R$ 1,78**    |      R$ 83,72      |      `hybrid`      |
 |  **R$ 45,00**   | Dinheiro (`cash`)  |    Fixo: R$ 0,75     |   **R$ 0,75**    |      R$ 44,25      | `deferred_invoice` |
 
+### 2.4. Registro Automático de Split na Criação do Pedido (`public.payments`)
+
+Sempre que um pedido é criado em `POST /api/orders` no `apps/web-client`, o servidor consulta `public.tenant_settings` (`saas_fee_fixed`, `saas_fee_percent`) e o plano contratado da pizzaria (`plan_type`), calcula o valor exato da comissão da plataforma (`saas_fee`) e insere automaticamente o registro financeiro em `public.payments` com `raw_webhook_json` contendo o detalhamento do split (`gross_amount`, `saas_fee_amount`, `net_merchant_amount`). Quando o pedido é liquidado na operação (`PATCH /api/orders` em `apps/web-pizzaria` com `payment_status = 'paid'`), o registro em `public.payments` é atualizado para `status = 'paid'`, alimentando em tempo real o painel executivo do Superadmin (`http://localhost:3002/dashboard`).
+
 ---
 
 ## 3. Onboarding do Lojista via OAuth 2.0

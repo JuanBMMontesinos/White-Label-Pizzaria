@@ -411,9 +411,15 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
       // 2. Fetch Tenant Settings
       const { data: settingsRow } = await supabase
         .from('tenant_settings')
-        .select('primary_color, secondary_color, logo_url, delivery_fee_base, open_hours_json')
+        .select(
+          'primary_color, secondary_color, logo_url, delivery_fee_base, open_hours_json, gateway_settings_json',
+        )
         .eq('tenant_id', tenantId)
         .maybeSingle();
+
+      const gwJson = settingsRow?.gateway_settings_json as
+        { saas_contract?: { suspension_reason?: string | null } } | null | undefined;
+      const suspensionReason = gwJson?.saas_contract?.suspension_reason ?? null;
 
       const openHours = (settingsRow?.open_hours_json as OpenHoursRecord) ?? {};
       const pricingModel =
@@ -459,150 +465,165 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
         .eq('active', true)
         .order('sort_order', { ascending: true });
 
-      if (categoriesData && categoriesData.length > 0 && productsData && productsData.length > 0) {
-        const flavorByProduct = new Map<
-          string,
-          { id: string; additionalPrice: number; active: boolean }
-        >();
-        for (const fl of flavorsData ?? []) {
-          flavorByProduct.set(fl.product_id, {
-            id: fl.id,
-            additionalPrice: Number(fl.additional_price),
-            active: fl.active,
-          });
-        }
+      const hasDbCatalog =
+        Boolean(categoriesData && categoriesData.length > 0) &&
+        Boolean(productsData && productsData.length > 0);
 
-        const mappedSizes: PizzaSize[] = (sizesData ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          slices: s.slices,
-          maxFlavors: s.max_flavors,
-          basePrice: Number(s.base_price),
-          active: s.active,
-        }));
-
-        const minPizzaBasePrice =
-          mappedSizes.length > 0 ? Math.min(...mappedSizes.map((s) => s.basePrice)) : 38;
-
-        const mappedProducts: Product[] = productsData.map((p) => {
-          const fl = flavorByProduct.get(p.id) ?? null;
-          let calculatedPrice = 0;
-
-          if (p.is_pizza) {
-            const rawDbPrice = Number(p.base_price);
-            const flavorAdditional = fl?.additionalPrice ?? 0;
-            if (flavorAdditional > 0) {
-              calculatedPrice = minPizzaBasePrice + flavorAdditional;
-            } else if (rawDbPrice >= minPizzaBasePrice) {
-              calculatedPrice = rawDbPrice;
-            } else {
-              calculatedPrice = minPizzaBasePrice;
-            }
-          } else {
-            const rawDbPrice = Number(p.base_price);
-            if (rawDbPrice > 0) {
-              calculatedPrice = rawDbPrice;
-            } else {
-              const fallback = FALLBACK_PRODUCTS.find((fp) => fp.id === p.id || fp.name === p.name);
-              calculatedPrice = fallback?.basePrice ?? 14.0;
-            }
-          }
-
-          return {
-            id: p.id,
-            categoryId: p.category_id,
-            name: p.name,
-            description: p.description,
-            imageUrl: p.image_url,
-            isPizza: p.is_pizza,
-            active: p.active,
-            basePrice: calculatedPrice,
-            minCostPrice: p.min_cost_price ? Number(p.min_cost_price) : undefined,
-            flavor: fl,
-          };
+      const flavorByProduct = new Map<
+        string,
+        { id: string; additionalPrice: number; active: boolean }
+      >();
+      for (const fl of flavorsData ?? []) {
+        flavorByProduct.set(fl.product_id, {
+          id: fl.id,
+          additionalPrice: Number(fl.additional_price),
+          active: fl.active,
         });
+      }
 
-        const mappedCategories: Category[] = categoriesData.map((c) => ({
-          id: c.id,
-          name: c.name,
-          sortOrder: c.sort_order,
-        }));
+      const mappedSizes: PizzaSize[] =
+        sizesData && sizesData.length > 0
+          ? sizesData.map((s) => ({
+              id: s.id,
+              name: s.name,
+              slices: s.slices,
+              maxFlavors: s.max_flavors,
+              basePrice: Number(s.base_price),
+              active: s.active,
+            }))
+          : FALLBACK_PIZZA_SIZES;
 
-        const mappedFlavors: PizzaFlavor[] = mappedProducts
-          .filter((p) => p.isPizza)
-          .map((prod) => {
-            const fl = flavorByProduct.get(prod.id);
-            const additionalPrice =
-              fl?.additionalPrice !== undefined && fl.additionalPrice > 0
-                ? fl.additionalPrice
-                : Math.max(0, prod.basePrice - minPizzaBasePrice);
+      const minPizzaBasePrice =
+        mappedSizes.length > 0 ? Math.min(...mappedSizes.map((s) => s.basePrice)) : 38;
+
+      const mappedProducts: Product[] = hasDbCatalog
+        ? (productsData ?? []).map((p) => {
+            const fl = flavorByProduct.get(p.id) ?? null;
+            let calculatedPrice = 0;
+
+            if (p.is_pizza) {
+              const rawDbPrice = Number(p.base_price);
+              const flavorAdditional = fl?.additionalPrice ?? 0;
+              if (flavorAdditional > 0) {
+                calculatedPrice = minPizzaBasePrice + flavorAdditional;
+              } else if (rawDbPrice >= minPizzaBasePrice) {
+                calculatedPrice = rawDbPrice;
+              } else {
+                calculatedPrice = minPizzaBasePrice;
+              }
+            } else {
+              const rawDbPrice = Number(p.base_price);
+              if (rawDbPrice > 0) {
+                calculatedPrice = rawDbPrice;
+              } else {
+                const fallback = FALLBACK_PRODUCTS.find(
+                  (fp) => fp.id === p.id || fp.name === p.name,
+                );
+                calculatedPrice = fallback?.basePrice ?? 14.0;
+              }
+            }
 
             return {
-              id: fl?.id ?? `flavor-${prod.id}`,
-              productId: prod.id,
-              name: prod.name,
-              description: prod.description ?? undefined,
-              imageUrl: prod.imageUrl ?? undefined,
-              additionalPrice,
-              active: fl?.active ?? prod.active,
-              minCostPrice: prod.minCostPrice,
+              id: p.id,
+              categoryId: p.category_id,
+              name: p.name,
+              description: p.description,
+              imageUrl: p.image_url,
+              isPizza: p.is_pizza,
+              active: p.active,
+              basePrice: calculatedPrice,
+              minCostPrice: p.min_cost_price ? Number(p.min_cost_price) : undefined,
+              flavor: fl,
             };
-          });
+          })
+        : FALLBACK_PRODUCTS;
 
-        const tenantInfo: TenantInfo = {
-          id: tenantRow.id,
-          slug: tenantRow.slug,
-          businessName: tenantRow.business_name,
-          primaryColor: settingsRow?.primary_color || '#FA6F29',
-          secondaryColor: settingsRow?.secondary_color || '#23160F',
-          logoUrl: settingsRow?.logo_url || null,
-          bannerUrl:
-            'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80',
-          deliveryFeeBase: Number(settingsRow?.delivery_fee_base ?? 7.5),
-          deliveryEstimatedTime: '35 - 50 min',
-          pricingModel,
-          isOpen: operatingStatus.isOpen,
-          operatingStatus,
-        };
+      const mappedCategories: Category[] = hasDbCatalog
+        ? (categoriesData ?? []).map((c) => ({
+            id: c.id,
+            name: c.name,
+            sortOrder: c.sort_order,
+          }))
+        : FALLBACK_CATEGORIES;
 
-        const mappedCrusts: CrustOption[] =
-          crustsData && crustsData.length > 0
-            ? crustsData.map((c) => ({
-                type: c.slug || c.id,
-                name: c.name,
-                additionalPrice: Number(c.additional_price),
-              }))
-            : DEFAULT_CRUST_OPTIONS;
+      const mappedFlavors: PizzaFlavor[] = hasDbCatalog
+        ? mappedProducts
+            .filter((p) => p.isPizza)
+            .map((prod) => {
+              const fl = flavorByProduct.get(prod.id);
+              const additionalPrice =
+                fl?.additionalPrice !== undefined && fl.additionalPrice > 0
+                  ? fl.additionalPrice
+                  : Math.max(0, prod.basePrice - minPizzaBasePrice);
 
-        // 8. Fetch Active Dynamic Pricing Event (Flash Sale or Peak Modulation)
-        const { data: activeEventRow } = await supabase
-          .from('dynamic_pricing_events')
-          .select('*')
-          .eq('tenant_id', tenantId)
-          .eq('status', 'ACTIVE')
-          .order('activated_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+              return {
+                id: fl?.id ?? `flavor-${prod.id}`,
+                productId: prod.id,
+                name: prod.name,
+                description: prod.description ?? undefined,
+                imageUrl: prod.imageUrl ?? undefined,
+                additionalPrice,
+                active: fl?.active ?? prod.active,
+                minCostPrice: prod.minCostPrice,
+              };
+            })
+        : FALLBACK_PIZZA_FLAVORS;
 
-        const dynamicResult = applyDynamicPricingToCatalog(
-          mappedProducts,
-          mappedFlavors,
-          tenantInfo,
-          activeEventRow,
-        );
+      const tenantInfo: TenantInfo = {
+        id: tenantRow.id,
+        slug: tenantRow.slug,
+        businessName: tenantRow.business_name,
+        primaryColor: settingsRow?.primary_color || '#FA6F29',
+        secondaryColor: settingsRow?.secondary_color || '#23160F',
+        logoUrl: settingsRow?.logo_url || null,
+        bannerUrl:
+          'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1600&q=80',
+        deliveryFeeBase: Number(settingsRow?.delivery_fee_base ?? 7.5),
+        deliveryEstimatedTime: '35 - 50 min',
+        pricingModel,
+        isOpen: operatingStatus.isOpen,
+        isSuspended: !tenantRow.active,
+        suspensionReason,
+        operatingStatus,
+      };
 
-        return {
-          tenant: dynamicResult.tenant,
-          categories: mappedCategories,
-          products: dynamicResult.products,
-          pizzaSizes: mappedSizes.length > 0 ? mappedSizes : FALLBACK_PIZZA_SIZES,
-          pizzaFlavors:
-            dynamicResult.flavors.length > 0 ? dynamicResult.flavors : FALLBACK_PIZZA_FLAVORS,
-          crusts: mappedCrusts,
-          pricingModel,
-          activeDynamicPricing: dynamicResult.activeDynamicPricing,
-        };
-      }
+      const mappedCrusts: CrustOption[] =
+        crustsData && crustsData.length > 0
+          ? crustsData.map((c) => ({
+              type: c.slug || c.id,
+              name: c.name,
+              additionalPrice: Number(c.additional_price),
+            }))
+          : DEFAULT_CRUST_OPTIONS;
+
+      // 8. Fetch Active Dynamic Pricing Event (Flash Sale or Peak Modulation)
+      const { data: activeEventRow } = await supabase
+        .from('dynamic_pricing_events')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'ACTIVE')
+        .order('activated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const dynamicResult = applyDynamicPricingToCatalog(
+        mappedProducts,
+        mappedFlavors,
+        tenantInfo,
+        activeEventRow,
+      );
+
+      return {
+        tenant: dynamicResult.tenant,
+        categories: mappedCategories,
+        products: dynamicResult.products,
+        pizzaSizes: mappedSizes.length > 0 ? mappedSizes : FALLBACK_PIZZA_SIZES,
+        pizzaFlavors:
+          dynamicResult.flavors.length > 0 ? dynamicResult.flavors : FALLBACK_PIZZA_FLAVORS,
+        crusts: mappedCrusts,
+        pricingModel,
+        activeDynamicPricing: dynamicResult.activeDynamicPricing,
+      };
     }
   } catch {
     // Graceful fallback to default seed data if database is offline or not reachable

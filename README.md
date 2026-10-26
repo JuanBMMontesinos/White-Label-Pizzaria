@@ -83,7 +83,7 @@ graph TD
 ├── packages/
 │   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque e self-healing
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
-│   ├── database/                  # Cliente Supabase, 10 migrações SQL e políticas RLS
+│   ├── database/                  # Cliente Supabase, 17 migrações SQL e políticas RLS
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── tests/

@@ -80,6 +80,28 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  let effectiveSubdomainTenant = subdomainTenant;
+  if (subdomainSlug) {
+    const { data: dbSubdomainTenant } = await supabase
+      .from('tenants')
+      .select('id, slug, business_name, active')
+      .eq('slug', subdomainSlug)
+      .maybeSingle();
+
+    if (dbSubdomainTenant) {
+      effectiveSubdomainTenant = {
+        id: dbSubdomainTenant.id,
+        slug: dbSubdomainTenant.slug,
+        name: dbSubdomainTenant.business_name,
+        shortName: dbSubdomainTenant.business_name,
+        badge: effectiveSubdomainTenant?.badge || 'Unidade Operacional',
+        primaryColor: effectiveSubdomainTenant?.primaryColor || '#C1121F',
+        active: dbSubdomainTenant.active,
+      };
+      response.headers.set('x-tenant-id', dbSubdomainTenant.id);
+    }
+  }
+
   const pathname = request.nextUrl.pathname;
   const isProtectedRoute =
     pathname === '/' || PROTECTED_ROUTES.some((route) => pathname.startsWith(route));
@@ -138,7 +160,37 @@ export async function middleware(request: NextRequest) {
       profile?.tenant_id || (user.user_metadata?.['tenant_id'] as string | undefined) || null;
   }
 
-  const userTenant = resolvePortalTenant(userTenantId);
+  let userTenant = resolvePortalTenant(userTenantId);
+  if (!userTenant && userTenantId) {
+    const { data: dbUserTenant } = await supabase
+      .from('tenants')
+      .select('id, slug, business_name, active')
+      .eq('id', userTenantId)
+      .maybeSingle();
+
+    if (dbUserTenant) {
+      userTenant = {
+        id: dbUserTenant.id,
+        slug: dbUserTenant.slug,
+        name: dbUserTenant.business_name,
+        shortName: dbUserTenant.business_name,
+        badge: 'Unidade Operacional',
+        primaryColor: '#C1121F',
+        active: dbUserTenant.active,
+      };
+    }
+  } else if (userTenant && userTenantId) {
+    const { data: dbUserTenant } = await supabase
+      .from('tenants')
+      .select('active')
+      .eq('id', userTenantId)
+      .maybeSingle();
+    if (dbUserTenant) {
+      userTenant = { ...userTenant, active: dbUserTenant.active };
+    }
+  }
+
+  const targetTenant = effectiveSubdomainTenant || userTenant;
 
   if (isProtectedRoute) {
     // 4. Redirect unauthenticated requests to /login
@@ -155,8 +207,19 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(unauthorizedUrl);
     }
 
+    // 5.5. Enforce 1-Click Security Suspension (block suspended pizzerias)
+    if (targetTenant && targetTenant.active === false && userRole !== 'superadmin') {
+      const suspendedUrl = new URL('/login', request.url);
+      suspendedUrl.searchParams.set('error', 'tenant_suspended');
+      return NextResponse.redirect(suspendedUrl);
+    }
+
     // 6. Strict Multi-Tenant Subdomain Isolation
-    if (subdomainTenant && userRole !== 'superadmin' && userTenantId !== subdomainTenant.id) {
+    if (
+      effectiveSubdomainTenant &&
+      userRole !== 'superadmin' &&
+      userTenantId !== effectiveSubdomainTenant.id
+    ) {
       const wrongTenantUrl = new URL('/login', request.url);
       wrongTenantUrl.searchParams.set('error', 'wrong_tenant');
       if (userTenant) {
@@ -172,7 +235,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(defaultRoute, request.url));
     }
 
-    const activeTenant = subdomainTenant || userTenant;
+    const activeTenant = effectiveSubdomainTenant || userTenant;
     if (activeTenant) {
       response.headers.set('x-tenant-id', activeTenant.id);
       response.headers.set('x-tenant-slug', activeTenant.slug);
@@ -182,9 +245,12 @@ export async function middleware(request: NextRequest) {
   } else if (isAuthRoute && user && isOperationalRole(userRole)) {
     const hasErrorParam = request.nextUrl.searchParams.has('error');
     const isMatchingTenant =
-      !subdomainTenant || userRole === 'superadmin' || userTenantId === subdomainTenant.id;
+      !effectiveSubdomainTenant ||
+      userRole === 'superadmin' ||
+      userTenantId === effectiveSubdomainTenant.id;
+    const isSuspended = targetTenant?.active === false && userRole !== 'superadmin';
 
-    if (!hasErrorParam && isMatchingTenant) {
+    if (!hasErrorParam && isMatchingTenant && !isSuspended) {
       const defaultRoute = getDefaultRouteForRole(userRole);
       return NextResponse.redirect(new URL(defaultRoute, request.url));
     }

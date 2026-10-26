@@ -15,6 +15,7 @@ export interface TenantWithDetails {
   subscription_status: SubscriptionStatus;
   plan: string;
   plan_type: PlanPricingModel;
+  saas_monthly_fee: number;
   saas_fee_fixed: number;
   saas_fee_percent: number;
   primary_color: string;
@@ -86,11 +87,13 @@ export interface CreateTenantInput {
   phone: string;
   owner_name: string;
   owner_email: string;
+  owner_password?: string;
   slug: string;
   primary_color: string;
   secondary_color: string;
   logo_url?: string;
   plan_type: PlanPricingModel;
+  saas_monthly_fee?: number;
   saas_fee_fixed: number;
   saas_fee_percent: number;
   plan_name?: string;

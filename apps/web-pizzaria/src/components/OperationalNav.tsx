@@ -88,10 +88,19 @@ export function OperationalNav({ currentTenantId }: OperationalNavProps) {
           <div className="flex items-center gap-3">
             <Link
               href={homeHref}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-600 via-orange-500 to-red-600 text-xl shadow-md shadow-orange-950/40 hover:scale-105 active:scale-95 transition-all"
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-600 via-orange-500 to-red-600 text-xl shadow-md shadow-orange-950/40 hover:scale-105 active:scale-95 transition-all overflow-hidden border border-white/20"
+              style={
+                activeTenant.logoUrl
+                  ? {
+                      backgroundImage: `url(${activeTenant.logoUrl})`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }
+                  : { backgroundColor: activeTenant.primaryColor || '#C1121F' }
+              }
               title="Início Painel"
             >
-              🍕
+              {!activeTenant.logoUrl && '🍕'}
             </Link>
 
             <div>

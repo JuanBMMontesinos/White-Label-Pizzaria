@@ -109,7 +109,19 @@ public struct ClientMockData {
 
     public static func tenant(for slug: String) -> TenantBrand {
         let normalized = TenantResolver.normalizeTenantSlug(slug)
-        return tenants.first(where: { $0.slug == normalized }) ?? defaultTenant
+        if let found = tenants.first(where: { $0.slug == normalized }) {
+            return found
+        }
+        let formattedName = normalized
+            .split(separator: "-")
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+
+        return TenantBrand(
+            id: normalized,
+            slug: normalized,
+            name: formattedName.isEmpty ? defaultTenant.name : formattedName
+        )
     }
 
     public static let availableSizes: [PizzaSize] = [

@@ -67,9 +67,19 @@ erDiagram
         uuid id PK
         text slug UK "Subdomínio / URL"
         text business_name "Razão Social"
+        text cnpj "CNPJ formatado"
         text cnpj_hash "Hash SHA-256 do CNPJ"
+        text phone "WhatsApp comercial"
+        text owner_name "Responsável legal"
+        text owner_email "E-mail do proprietário"
         boolean active "Status operacional"
-        text plan "Plano contratado"
+        text plan "Tier (starter/standard/enterprise)"
+        text plan_type "Modelo SaaS (fixed/order_fee/hybrid)"
+        numeric saas_monthly_fee "Mensalidade fixa SaaS (R$)"
+        text subscription_status "active/trial/past_due/suspended"
+        date renewal_date "Próximo vencimento SaaS"
+        text suspension_reason "Motivo de bloqueio (1-Click)"
+        timestamptz suspended_at "Data/hora da suspensão"
         timestamptz created_at
         timestamptz updated_at
     }

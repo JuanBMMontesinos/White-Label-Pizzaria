@@ -36,10 +36,11 @@ export function TopTenantsRanking({ tenants }: TopTenantsRankingProps) {
           {sorted.map((tenant, index) => {
             const commission =
               tenant.plan_type === 'order_fee'
-                ? tenant.orders_count * 0.75 + tenant.accumulated_gmv * tenant.saas_fee_percent
+                ? tenant.orders_count * (tenant.saas_fee_fixed > 0 ? tenant.saas_fee_fixed : 0.75) +
+                  tenant.accumulated_gmv * tenant.saas_fee_percent
                 : tenant.plan_type === 'hybrid'
-                  ? tenant.saas_fee_fixed + tenant.accumulated_gmv * tenant.saas_fee_percent
-                  : tenant.saas_fee_fixed;
+                  ? tenant.saas_monthly_fee + tenant.accumulated_gmv * tenant.saas_fee_percent
+                  : tenant.saas_monthly_fee;
 
             return (
               <div

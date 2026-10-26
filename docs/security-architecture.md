@@ -98,10 +98,10 @@ graph TD
 
 Para elevar o nível de proteção do painel de operações (`apps/web-pizzaria`), a Fase 7 integrou controles avançados de identidade, autorização e integridade de código:
 
-1. **Verificação de Conta Ativa (`is_active`) no Middleware de Borda**:
-   - O middleware de autenticação (`apps/web-pizzaria/src/middleware.ts`) intercepta todas as requisições autenticadas para rotas protegidas (`/dashboard`, `/pedidos`, `/clientes`, `/usuarios`, etc.) e valida o campo `public.profiles.is_active` associado ao `user.id`.
-   - Caso um colaborador tenha sido desligado ou suspenso (`is_active === false`), sua sessão é invalidada imediatamente: os cookies de autenticação (`sb-tenant-auth-token`) são removidos e a requisição é redirecionada para `/login?error=account_deactivated`.
-   - Essa abordagem erradica a vulnerabilidade comum de tokens JWT persistirem ativos até a expiração natural após o desligamento do funcionário.
+1. **Verificação de Conta Ativa (`is_active`) e Estabelecimento Ativo (`tenants.active`) no Middleware de Borda**:
+   - O middleware de autenticação (`apps/web-pizzaria/src/middleware.ts`) intercepta todas as requisições autenticadas para rotas protegidas (`/dashboard`, `/pedidos`, `/clientes`, `/usuarios`, etc.) e valida tanto o campo `public.profiles.is_active` associado ao `user.id` quanto o status contratual `public.tenants.active` da pizzaria.
+   - Caso um colaborador tenha sido desligado (`is_active === false`), sua sessão é invalidada imediatamente e redirecionada para `/login?error=account_deactivated`. Caso a pizzaria tenha sido suspensa em 1 clique pelo Superadmin (`tenants.active === false`), a sessão é encerrada e redirecionada para `/login?error=tenant_suspended`, além de bloquear novos pedidos em `POST /api/orders` com HTTP `403 Forbidden`.
+   - Essa abordagem erradica a vulnerabilidade comum de tokens JWT persistirem ativos até a expiração natural após o desligamento do funcionário ou suspensão contratual da loja.
 
 2. **Prevenção a Injeção de Propriedades de Objeto (`security/detect-object-injection`)**:
    - Em conformidade estrita com o `GEMINI.md` e as regras de segurança ESLint do repositório (`--max-warnings=0`), todo o motor de resolução de permissões (`permissions.ts` e serviços auxiliares) elimina completamente o acesso dinâmico computado (`RECORD[variable]` ou `MAP[key]`).

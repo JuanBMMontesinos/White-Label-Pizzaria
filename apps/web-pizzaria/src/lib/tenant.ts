@@ -93,7 +93,7 @@ export async function getOperationalSession(): Promise<OperationalSession> {
           if (!resolvedTenant) {
             const { data: dbTenant } = await supabase
               .from('tenants')
-              .select('id, slug, business_name')
+              .select('id, slug, business_name, active')
               .eq('id', profile.tenant_id)
               .maybeSingle();
 
@@ -105,6 +105,7 @@ export async function getOperationalSession(): Promise<OperationalSession> {
                 shortName: dbTenant.business_name,
                 badge: 'Unidade Operacional',
                 primaryColor: '#C1121F',
+                active: dbTenant.active,
               };
             }
           }
@@ -115,7 +116,7 @@ export async function getOperationalSession(): Promise<OperationalSession> {
     if (!resolvedTenant && subdomainSlug) {
       const { data: dbTenant } = await supabase
         .from('tenants')
-        .select('id, slug, business_name')
+        .select('id, slug, business_name, active')
         .eq('slug', subdomainSlug)
         .maybeSingle();
 
@@ -127,8 +128,39 @@ export async function getOperationalSession(): Promise<OperationalSession> {
           shortName: dbTenant.business_name,
           badge: 'Unidade Operacional',
           primaryColor: '#C1121F',
+          active: dbTenant.active,
         };
       }
+    }
+
+    // Enrich resolvedTenant with live branding (primary_color, secondary_color, logo_url) and active status from Supabase
+    if (resolvedTenant) {
+      const [liveTenantRes, liveSettingsRes] = await Promise.all([
+        supabase
+          .from('tenants')
+          .select('id, slug, business_name, active')
+          .eq('id', resolvedTenant.id)
+          .maybeSingle(),
+        supabase
+          .from('tenant_settings')
+          .select('primary_color, secondary_color, logo_url, gateway_settings_json')
+          .eq('tenant_id', resolvedTenant.id)
+          .maybeSingle(),
+      ]);
+
+      const gwJson = liveSettingsRes.data?.gateway_settings_json as
+        { saas_contract?: { suspension_reason?: string | null } } | null | undefined;
+
+      resolvedTenant = {
+        ...resolvedTenant,
+        name: liveTenantRes.data?.business_name || resolvedTenant.name,
+        active: liveTenantRes.data ? liveTenantRes.data.active : (resolvedTenant.active ?? true),
+        primaryColor: liveSettingsRes.data?.primary_color || resolvedTenant.primaryColor,
+        secondaryColor:
+          liveSettingsRes.data?.secondary_color || resolvedTenant.secondaryColor || '#780000',
+        logoUrl: liveSettingsRes.data?.logo_url ?? resolvedTenant.logoUrl ?? null,
+        suspensionReason: gwJson?.saas_contract?.suspension_reason ?? null,
+      };
     }
   } catch {
     // Fallback if database connection is unavailable during static build

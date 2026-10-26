@@ -42,10 +42,13 @@ function LoginForm() {
     return extractSubdomainSlug(currentHost);
   }, [currentHost, hasSubdomain, tenant.slug]);
 
-  const subdomainTenant = useMemo(
-    () => resolvePortalTenant(currentHostSubdomain),
-    [currentHostSubdomain],
-  );
+  const subdomainTenant = useMemo(() => {
+    const resolved = resolvePortalTenant(currentHostSubdomain);
+    if (resolved) {
+      return hasSubdomain && tenant.id === resolved.id ? tenant : resolved;
+    }
+    return hasSubdomain ? tenant : null;
+  }, [currentHostSubdomain, hasSubdomain, tenant]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -64,6 +67,11 @@ function LoginForm() {
   });
 
   const [errorMessage, setErrorMessage] = useState(() => {
+    if (errorCode === 'tenant_suspended' || subdomainTenant?.active === false) {
+      return `🚫 Esta instância (${subdomainTenant?.name || tenant.name}) foi temporariamente suspensa pelo administrador da plataforma SaaS${
+        subdomainTenant?.suspensionReason ? `: "${subdomainTenant.suspensionReason}"` : ''
+      }. Regularize a assinatura junto ao Backoffice Master para reativar o painel operacional.`;
+    }
     if (errorCode === 'account_deactivated') {
       return 'Sua conta de colaborador foi desativada pelo administrador. Entre em contato com a gerência da unidade.';
     }
@@ -131,7 +139,46 @@ function LoginForm() {
         return;
       }
 
-      const userTenant = resolvePortalTenant(userTenantId);
+      let userTenant = resolvePortalTenant(userTenantId);
+      if (!userTenant && userTenantId) {
+        const { data: dbTenant } = await supabase
+          .from('tenants')
+          .select('id, slug, business_name, active')
+          .eq('id', userTenantId)
+          .maybeSingle();
+        if (dbTenant) {
+          userTenant = {
+            id: dbTenant.id,
+            slug: dbTenant.slug,
+            name: dbTenant.business_name,
+            shortName: dbTenant.business_name,
+            badge: 'Unidade Operacional',
+            primaryColor: '#C1121F',
+            active: dbTenant.active,
+          };
+        }
+      } else if (userTenant && userTenantId) {
+        const { data: dbTenant } = await supabase
+          .from('tenants')
+          .select('active')
+          .eq('id', userTenantId)
+          .maybeSingle();
+        if (dbTenant) {
+          userTenant = { ...userTenant, active: dbTenant.active };
+        }
+      }
+
+      if (
+        role !== 'superadmin' &&
+        (subdomainTenant?.active === false || userTenant?.active === false)
+      ) {
+        await supabase.auth.signOut();
+        setErrorMessage(
+          `🚫 Acesso suspenso: a instância ${subdomainTenant?.name || userTenant?.name || 'desta pizzaria'} encontra-se temporariamente bloqueada pelo administrador da plataforma SaaS.`,
+        );
+        setIsLoading(false);
+        return;
+      }
 
       // Enforce subdomain isolation if accessing a specific pizzeria subdomain
       if (subdomainTenant && role !== 'superadmin' && userTenantId !== subdomainTenant.id) {
@@ -167,6 +214,15 @@ function LoginForm() {
     <div className="w-full max-w-lg space-y-6">
       <Card className="w-full p-8 shadow-card border-border-light dark:border-border-dark">
         <div className="flex flex-col items-center gap-2 mb-4">
+          {subdomainTenant?.logoUrl && (
+            <div
+              className="w-14 h-14 rounded-2xl bg-cover bg-center border-2 shadow-md mb-1"
+              style={{
+                backgroundImage: `url(${subdomainTenant.logoUrl})`,
+                borderColor: subdomainTenant.primaryColor || '#C1121F',
+              }}
+            />
+          )}
           <Badge variant="primary" size="md">
             🍕 {subdomainTenant ? subdomainTenant.badge : 'Gestão de Cozinha & Pedidos'}
           </Badge>
@@ -174,6 +230,7 @@ function LoginForm() {
             <span
               data-testid="login-tenant-name"
               className="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400"
+              style={{ color: subdomainTenant.primaryColor || undefined }}
             >
               {subdomainTenant.name}
             </span>

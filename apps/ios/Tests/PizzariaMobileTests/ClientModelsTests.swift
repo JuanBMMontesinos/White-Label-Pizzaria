@@ -110,6 +110,11 @@ final class ClientModelsTests: XCTestCase {
         XCTAssertEqual(TenantResolver.normalizeTenantSlug("  Forneria Napoletana! "), "forneria-napoletana")
         XCTAssertEqual(TenantResolver.normalizeTenantSlug("Don_Corleone_Pizzaria"), "don-corleone-pizzaria")
         XCTAssertEqual(TenantResolver.normalizeTenantSlug("   "), "bella-napoli")
+        XCTAssertEqual(TenantResolver.normalizeTenantSlug("PizzasXpto"), "pizzasxpto")
+
+        let dynamicTenant = ClientMockData.tenant(for: "PizzasXpto")
+        XCTAssertEqual(dynamicTenant.slug, "pizzasxpto")
+        XCTAssertFalse(dynamicTenant.isSuspended)
 
         let forneria = ClientMockData.tenant(for: "forneria-napoletana")
         XCTAssertEqual(forneria.pricingRule, .weightedAverage)
@@ -117,7 +122,7 @@ final class ClientModelsTests: XCTestCase {
 
         let corleone = ClientMockData.tenant(for: "don-corleone-pizzaria")
         XCTAssertEqual(corleone.activeDynamicPricing?.type, .peakModulation)
-        XCTAssertEqual(corleone.peakSurcharge, 4.50, accuracy: 0.001)
+        XCTAssertEqual(corleone.peakSurcharge, 2.0, accuracy: 0.001)
     }
 
     @MainActor

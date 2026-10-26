@@ -34,9 +34,24 @@ export function StorePreviewModal({
             <h3 className="text-lg font-extrabold text-text-main-light dark:text-text-main-dark">
               Identidade White-Label: {tenant.business_name}
             </h3>
-            <p className="text-xs text-text-sec-light dark:text-text-sec-dark font-mono">
-              https://{tenant.slug}.pizzaria.app
-            </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono mt-0.5">
+              <a
+                href={`http://${tenant.slug}.localhost:3000`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold"
+              >
+                http://{tenant.slug}.localhost:3000 ↗
+              </a>
+              <a
+                href={`http://${tenant.slug}.localhost:3001`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold"
+              >
+                http://{tenant.slug}.localhost:3001 ↗
+              </a>
+            </div>
           </div>
         </div>
       }

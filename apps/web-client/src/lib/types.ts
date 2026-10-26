@@ -34,6 +34,8 @@ export interface TenantInfo {
   deliveryEstimatedTime: string;
   pricingModel: PizzaPricingModel;
   isOpen: boolean;
+  isSuspended?: boolean;
+  suspensionReason?: string | null;
   operatingStatus: TenantOperatingStatus;
   activeDynamicPricing?: ActiveDynamicPricing | null;
 }

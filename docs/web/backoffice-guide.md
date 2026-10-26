@@ -36,27 +36,29 @@ O middleware de segurança ([middleware.ts](file:///d:/IAProjects/Pizzaria/apps/
 
 O módulo de Tenants permite o cadastro e manutenção completa das empresas parceiras:
 
-### 3.1 Onboarding de um Novo Tenant
+### 3.1 Onboarding de um Novo Tenant (Wizard em 4 Etapas)
 
-Ao cadastrar uma nova pizzaria, os seguintes parâmetros são provisionados:
+Ao cadastrar uma nova pizzaria em `/tenants`, o Assistente de Onboarding (`TenantOnboardingWizard.tsx`) provisiona em uma única transação no Supabase (`public.tenants` + `public.tenant_settings` + `auth.users` + `public.profiles` + catálogo base):
 
-1. **Identificação Jurídica:**
-   - Razão Social e Nome Fantasia (`business_name`).
-   - CNPJ com hash criptográfico SHA-256 (`cnpj_hash`) para compliance com a LGPD.
-   - Slug de identificação único (ex: `pizzaria-teste` ou `forneria-napoletana`), que determina o subdomínio e as rotas da loja.
-2. **Identidade Visual e Branding:**
-   - Cor Primária (`primary_color`) e Secundária (`secondary_color`) aplicadas dinamicamente na vitrine do cliente.
-   - Logotipo em alta resolução e Banner promocional do forno a lenha.
-3. **Parâmetros Operacionais:**
-   - Taxa de entrega base (`delivery_fee_base`) e raio máximo em quilômetros (`delivery_radius_km`).
-   - Grade de horários de funcionamento por dia da semana (`open_hours_json`), permitindo pausas em dias específicos (ex: fechado às segundas).
-   - **Regra de Precificação de Pizzas Fracionadas:** Opção entre `highest` (cobrar pelo sabor mais caro) e `weighted_average` (média ponderada das frações).
+1. **Etapa 1 — Identificação Jurídica e Credenciais do Lojista (`:3001`):**
+   - Razão Social (`business_name`) e CNPJ com hash criptográfico SHA-256 (`cnpj_hash`) para compliance com a LGPD.
+   - Slug de subdomínio único (ex: `pizzasxpto`), que habilita automaticamente `http://pizzasxpto.localhost:3000` (Vitrine do Consumidor) e `http://pizzasxpto.localhost:3001` (Painel Administrativo, PDV & KDS).
+   - Nome, WhatsApp, E-mail e **Senha Inicial do Lojista (`owner_password`, mín. 6 caracteres)** — cria automaticamente a conta no Supabase Auth (`auth.users` com `email_confirmed_at`) e perfil `tenant_admin` em `public.profiles`.
+2. **Etapa 2 — Identidade Visual e Branding (Preview ao Vivo):**
+   - Cor Primária (`primary_color`), Cor Secundária (`secondary_color`) e URL do Logotipo (`logo_url`), aplicadas dinamicamente via CSS Variables (`--color-primary`, `--color-secondary`) e badges tanto na vitrine `:3000` quanto no topo e login do painel `:3001`.
+   - **Provisionamento Automático de Cardápio Base Inicial:** Cria 4 categorias (`Pizzas Tradicionais`, `Pizzas Especiais`, `Bebidas`, `Sobremesas`), 4 tamanhos (`Broto`, `Média`, `Grande`, `Família`), 4 bordas (`Tradicional`, `Catupiry Original`, `Cheddar Cremoso`, `Chocolate ao Leite`), 5 produtos iniciais editáveis e 5 insumos base no estoque (`inventory_items`).
+3. **Etapa 3 — Plano SaaS & Regras de Split:**
+   - Escolha entre **Mensalidade Fixa** (`fixed`: R\$ 149,00/mês, R\$ 0/pedido), **Comissão por Pedido** (`order_fee`: R\$ 0/mês + R\$ 0,75/pedido) ou **Plano Híbrido** (`hybrid`: R\$ 99,00/mês + 2,0% por pedido).
+4. **Etapa 4 — Gateway Bancário & Ativação:**
+   - Vinculação OAuth 2.0 (Mercado Pago Marketplace ou Stripe Connect) e ativação imediata da loja com registro imutável em `public.audit_logs`.
 
-### 3.2 Estados do Ciclo de Vida
+### 3.2 Estados do Ciclo de Vida e Bloqueio em 1 Clique
 
-- 🟢 **Ativo (`active: true`):** Loja operando normalmente, aceitando pedidos e aberta para o público.
-- 🟡 **Pendente:** Em processo de homologação de gateway bancário ou envio de documentação.
-- 🔴 **Suspenso (`active: false`):** Loja temporariamente desativada por solicitação do proprietário ou por inadimplência da fatura da plataforma.
+- 🟢 **Ativo (`active: true`, `subscription_status: 'active'`):** Loja operando normalmente, aceitando pedidos em `:3000` e liberando acesso operacional em `:3001`.
+- 🟡 **Inadimplente (`subscription_status: 'past_due'`):** Em período de carência operacional.
+- 🔴 **Suspenso (`active: false`, `subscription_status: 'suspended'`):** Acionado em 1 clique pelo Superadmin com motivo auditado (`suspension_reason`). Bloqueia imediatamente:
+  - O acesso ao painel `:3001` via middleware (redireciona para `/login?error=tenant_suspended`).
+  - O recebimento de pedidos na vitrine `:3000` e nos apps móveis Android/iOS (exibe banner de unidade temporariamente indisponível, desabilita o checkout e bloqueia `POST /api/orders` com HTTP `403 Forbidden`).
 
 ---
 

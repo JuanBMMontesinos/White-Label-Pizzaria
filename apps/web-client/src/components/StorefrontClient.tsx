@@ -369,6 +369,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   }, [categories, products, filteredProducts, selectedCategoryId, debouncedSearch]);
 
   const handleOpenPizzaBuilder = (product?: Product) => {
+    if (tenant.isSuspended) return;
     if (product && product.isPizza) {
       const matchedFlavor = pizzaFlavors.find(
         (f) => f.productId === product.id || f.id === product.flavor?.id,
@@ -381,6 +382,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   };
 
   const handleAddSimpleProduct = (product: Product) => {
+    if (tenant.isSuspended) return;
     addItem(
       {
         productId: product.id,
@@ -398,6 +400,7 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
   };
 
   const handleRepeatOrder = (order: OrderEntity) => {
+    if (tenant.isSuspended) return;
     for (const item of order.items) {
       addItem(
         {
@@ -523,6 +526,32 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
           </div>
         </div>
       </header>
+
+      {/* 1.1 TENANT SUSPENDED BANNER (1-CLICK SECURITY BLOCK ENFORCEMENT) */}
+      {tenant.isSuspended && (
+        <div
+          data-testid="tenant-suspended-banner"
+          className="bg-rose-950 text-rose-100 border-b border-rose-700 shadow-lg"
+        >
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl shrink-0">🚫</span>
+              <div>
+                <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-rose-300 block">
+                  Cardápio Temporariamente Indisponível
+                </span>
+                <p className="text-xs text-rose-200 mt-0.5">
+                  O atendimento online de <strong>{tenant.businessName}</strong> encontra-se
+                  temporariamente suspenso. Novos pedidos estão bloqueados no momento.
+                </p>
+              </div>
+            </div>
+            <Badge variant="error" size="sm" dot>
+              Loja Suspensa
+            </Badge>
+          </div>
+        </div>
+      )}
 
       {/* 1.2 DYNAMIC PRICING: FLASH SALE IDLE BANNER (WITH LIVE TTL COUNTDOWN) */}
       {catalog.activeDynamicPricing?.type === 'FLASH_SALE_IDLE' && (
@@ -712,10 +741,13 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
             <Button
               variant="primary"
               size="lg"
+              disabled={Boolean(tenant.isSuspended)}
               onClick={() => handleOpenPizzaBuilder()}
               leftIcon={<span className="text-xl">🍕</span>}
             >
-              Montar Minha Pizza (Até 4 Sabores)
+              {tenant.isSuspended
+                ? 'Loja Temporariamente Indisponível'
+                : 'Montar Minha Pizza (Até 4 Sabores)'}
             </Button>
             <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-surface-dark-subtle/80 backdrop-blur-md border border-border-dark text-xs sm:text-sm text-text-sec-dark">
               <span className="material-symbols-outlined text-primary text-base">moped</span>
