@@ -128,6 +128,10 @@ export interface Database {
           full_name: string;
           phone_hash: string | null;
           role: UserRole;
+          email: string | null;
+          phone: string | null;
+          is_active: boolean;
+          last_login_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -137,6 +141,10 @@ export interface Database {
           full_name: string;
           phone_hash?: string | null;
           role?: UserRole;
+          email?: string | null;
+          phone?: string | null;
+          is_active?: boolean;
+          last_login_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -146,6 +154,61 @@ export interface Database {
           full_name?: string;
           phone_hash?: string | null;
           role?: UserRole;
+          email?: string | null;
+          phone?: string | null;
+          is_active?: boolean;
+          last_login_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      role_permissions: {
+        Row: {
+          role: UserRole;
+          permission_key: string;
+          module_group: string;
+          description: string;
+          created_at: string;
+        };
+        Insert: {
+          role: UserRole;
+          permission_key: string;
+          module_group: string;
+          description: string;
+          created_at?: string;
+        };
+        Update: {
+          role?: UserRole;
+          permission_key?: string;
+          module_group?: string;
+          description?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      user_permissions: {
+        Row: {
+          user_id: string;
+          tenant_id: string;
+          permission_key: string;
+          granted: boolean;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          tenant_id: string;
+          permission_key: string;
+          granted: boolean;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          tenant_id?: string;
+          permission_key?: string;
+          granted?: boolean;
+          updated_by?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -1074,3 +1137,7 @@ export interface Database {
     };
   };
 }
+
+export type DbProfile = Database['public']['Tables']['profiles']['Row'];
+export type DbRolePermission = Database['public']['Tables']['role_permissions']['Row'];
+export type DbUserPermission = Database['public']['Tables']['user_permissions']['Row'];
