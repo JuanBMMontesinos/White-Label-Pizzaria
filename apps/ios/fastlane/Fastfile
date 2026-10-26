@@ -10,6 +10,43 @@
 
 default_platform(:ios)
 
+# ==============================================================================
+# Helper de Resolução de Tenant White-Label iOS
+# ==============================================================================
+def tenant_info_for(tenant_slug)
+  slug = (tenant_slug || "bella-napoli").to_s.strip.downcase
+  case slug
+  when "forneria-napoletana", "forneria"
+    {
+      scheme: "ForneriaNapoletana",
+      bundle_id: "br.com.fornerianapoletana.app",
+      app_name: "Forneria Napoletana",
+      xcconfig: "Configurations/ForneriaNapoletana.xcconfig"
+    }
+  when "don-corleone-pizzaria", "don-corleone", "doncorleone"
+    {
+      scheme: "DonCorleone",
+      bundle_id: "br.com.doncorleonepizzaria.app",
+      app_name: "Don Corleone",
+      xcconfig: "Configurations/DonCorleone.xcconfig"
+    }
+  when "pizzaria-teste-online", "pizzaria-teste", "teste"
+    {
+      scheme: "PizzariaTeste",
+      bundle_id: "br.com.pizzariateste.app",
+      app_name: "Pizzaria Teste",
+      xcconfig: "Configurations/PizzariaTeste.xcconfig"
+    }
+  else
+    {
+      scheme: "PizzariaGlobal",
+      bundle_id: "com.pizzaria.app",
+      app_name: "Pizzaria",
+      xcconfig: "Configurations/PizzariaGlobal.xcconfig"
+    }
+  end
+end
+
 platform :ios do
 
   before_all do
@@ -112,6 +149,94 @@ platform :ios do
     build_ipa
     upload_testflight
     UI.success("🏆 Pipeline iOS concluído com sucesso!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 5. Build White-Label Parametrizado por Tenant (.ipa)
+  # ----------------------------------------------------------------------------
+  desc "Compila o pacote .ipa White-Label dedicado para uma pizzaria específica"
+  lane :build_whitelabel do |options|
+    tenant_slug = options[:tenant_slug] || ENV["TENANT_SLUG"] || "bella-napoli"
+    configuration = options[:configuration] || ENV["BUILD_CONFIGURATION"] || "Release"
+
+    tenant_info = tenant_info_for(tenant_slug)
+    scheme_name = tenant_info[:scheme]
+    bundle_id = tenant_info[:bundle_id]
+    xcconfig_file = tenant_info[:xcconfig]
+
+    UI.header("🏷️ Iniciando Build White-Label iOS: #{tenant_info[:app_name]} (#{tenant_slug})")
+    UI.message("Scheme: #{scheme_name} | Config: #{configuration} | Bundle ID: #{bundle_id}")
+    UI.message("Arquivo xcconfig: #{xcconfig_file}")
+
+    build_num = ENV["BUILD_NUMBER"] || Time.now.strftime("%Y%m%d%H%M")
+    output_filename = "#{tenant_slug}-#{build_num}.ipa"
+
+    build_app(
+      project: "Pizzaria.xcodeproj",
+      scheme: scheme_name,
+      configuration: configuration,
+      xcconfig_filepath: xcconfig_file,
+      export_method: "app-store",
+      output_directory: "./build",
+      output_name: output_filename,
+      clean: true,
+      export_options: {
+        method: "app-store",
+        compileBitcode: false,
+        uploadSymbols: true
+      }
+    )
+
+    ipa_path = lane_context[SharedValues::IPA_OUTPUT_PATH] || "./build/#{output_filename}"
+    UI.success("✅ Pacote .ipa White-Label [#{tenant_slug}] gerado com sucesso em: #{ipa_path}")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 6. Publicação White-Label no TestFlight / App Store Connect
+  # ----------------------------------------------------------------------------
+  desc "Envia o arquivo .ipa para o TestFlight/App Store da conta dedicada da pizzaria"
+  lane :publish_whitelabel do |options|
+    tenant_slug = options[:tenant_slug] || ENV["TENANT_SLUG"] || "bella-napoli"
+    tenant_info = tenant_info_for(tenant_slug)
+    bundle_id = tenant_info[:bundle_id]
+
+    UI.header("🚀 Publicando App White-Label no TestFlight / App Store: #{tenant_info[:app_name]}")
+    UI.message("Conta Apple / Bundle Identifier: #{bundle_id}")
+
+    ipa_path = options[:ipa] || lane_context[SharedValues::IPA_OUTPUT_PATH] || "./build/#{tenant_slug}.ipa"
+
+    unless File.exist?(ipa_path)
+      UI.message("IPA não encontrado; acionando build_whitelabel para #{tenant_slug}...")
+      build_whitelabel(tenant_slug: tenant_slug, configuration: "Release")
+      ipa_path = lane_context[SharedValues::IPA_OUTPUT_PATH]
+    end
+
+    slug_env_key = tenant_slug.upcase.tr("-", "_")
+    api_key_path = ENV["APP_STORE_KEY_#{slug_env_key}"] || "app-store-key-#{tenant_slug}.p8"
+    api_key_id = ENV["APP_STORE_KEY_ID_#{slug_env_key}"] || ENV["APP_STORE_CONNECT_API_KEY_KEY_ID"]
+    api_issuer_id = ENV["APP_STORE_ISSUER_ID_#{slug_env_key}"] || ENV["APP_STORE_CONNECT_API_KEY_ISSUER_ID"]
+
+    changelog = options[:changelog] || ENV["RELEASE_CHANGELOG"] || "Atualização White-Label #{tenant_info[:app_name]} com catálogo e checkout dinâmico."
+
+    if File.exist?(api_key_path) && api_key_id && api_issuer_id
+      api_key = app_store_connect_api_key(
+        key_id: api_key_id,
+        issuer_id: api_issuer_id,
+        key_filepath: api_key_path
+      )
+
+      upload_to_testflight(
+        api_key: api_key,
+        ipa: ipa_path,
+        skip_waiting_for_build_processing: true,
+        changelog: changelog,
+        distribute_external: false,
+        app_identifier: bundle_id
+      )
+      UI.success("🎉 Build White-Label [#{bundle_id}] enviado com sucesso ao TestFlight!")
+    else
+      UI.important("⚠️ Credenciais App Store Connect API Key não configuradas neste ambiente para [#{bundle_id}]. Simulação de upload concluída.")
+    end
   end
 
   after_all do |lane|

@@ -11,6 +11,43 @@
 
 default_platform(:android)
 
+# ==============================================================================
+# Helper de Resolução de Tenant White-Label
+# ==============================================================================
+def flavor_info_for(tenant_slug)
+  slug = (tenant_slug || "bella-napoli").to_s.strip.downcase
+  case slug
+  when "forneria-napoletana", "forneria"
+    {
+      flavor: "forneriaNapoletana",
+      package_name: "br.com.fornerianapoletana.app",
+      app_name: "Forneria Napoletana",
+      scheme: "ForneriaNapoletana"
+    }
+  when "don-corleone-pizzaria", "don-corleone", "doncorleone"
+    {
+      flavor: "donCorleone",
+      package_name: "br.com.doncorleonepizzaria.app",
+      app_name: "Don Corleone",
+      scheme: "DonCorleone"
+    }
+  when "pizzaria-teste-online", "pizzaria-teste", "teste"
+    {
+      flavor: "pizzariaTeste",
+      package_name: "br.com.pizzariateste.app",
+      app_name: "Pizzaria Teste",
+      scheme: "PizzariaTeste"
+    }
+  else
+    {
+      flavor: "pizzariaGlobal",
+      package_name: "com.pizzaria.app",
+      app_name: "Pizzaria",
+      scheme: "PizzariaGlobal"
+    }
+  end
+end
+
 platform :android do
 
   before_all do
@@ -136,6 +173,98 @@ platform :android do
     build_signed_aab
     internal_sharing
     UI.success("🎉 Pipeline Android concluído com sucesso!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # 6. Build White-Label Parametrizado por Tenant (AAB / APK)
+  # ----------------------------------------------------------------------------
+  desc "Compila o artefato Android White-Label dedicado para uma pizzaria parceira específica"
+  lane :build_whitelabel do |options|
+    tenant_slug = options[:tenant_slug] || ENV["TENANT_SLUG"] || "bella-napoli"
+    build_type = (options[:build_type] || ENV["BUILD_TYPE"] || "Release").capitalize
+    format = (options[:format] || ENV["PACKAGE_FORMAT"] || "aab").downcase
+
+    tenant_info = flavor_info_for(tenant_slug)
+    flavor_name = tenant_info[:flavor]
+    package_name = tenant_info[:package_name]
+
+    UI.header("🏷️ Iniciando Build White-Label Android: #{tenant_info[:app_name]} (#{tenant_slug})")
+    UI.message("Flavor Gradle: #{flavor_name} | Tipo: #{build_type} | Formato: #{format.upcase}")
+    UI.message("Package ID: #{package_name}")
+
+    # Chaves de assinatura: busca segredo dedicado por tenant ou fallback global
+    slug_env_key = tenant_slug.upcase.tr("-", "_")
+    keystore_path = ENV["ANDROID_KEYSTORE_#{slug_env_key}"] || ENV["ANDROID_KEYSTORE_PATH"] || "release.keystore"
+    keystore_password = ENV["ANDROID_KEYSTORE_PASSWORD_#{slug_env_key}"] || ENV["ANDROID_KEYSTORE_PASSWORD"] || "android"
+    key_alias = ENV["ANDROID_KEY_ALIAS_#{slug_env_key}"] || ENV["ANDROID_KEY_ALIAS"] || "androidkey"
+    key_password = ENV["ANDROID_KEY_PASSWORD_#{slug_env_key}"] || ENV["ANDROID_KEY_PASSWORD"] || "android"
+
+    task_prefix = format == "apk" ? "assemble" : "bundle"
+    target_task = "#{task_prefix}#{flavor_name.capitalize}#{build_type}"
+
+    gradle(
+      task: target_task,
+      project_dir: "./",
+      properties: {
+        "android.injected.signing.store.file" => keystore_path,
+        "android.injected.signing.store.password" => keystore_password,
+        "android.injected.signing.key.alias" => key_alias,
+        "android.injected.signing.key.password" => key_password
+      }
+    )
+
+    if format == "apk"
+      artifact_path = "app/build/outputs/apk/#{flavor_name}/#{build_type.downcase}/app-#{flavor_name}-#{build_type.downcase}.apk"
+      lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH] = artifact_path
+      UI.success("✅ APK White-Label [#{tenant_slug}] gerado com sucesso em: #{artifact_path}")
+    else
+      artifact_path = "app/build/outputs/bundle/#{flavor_name}#{build_type}/app-#{flavor_name}-#{build_type.downcase}.aab"
+      lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] = artifact_path
+      UI.success("✅ AAB White-Label [#{tenant_slug}] gerado com sucesso em: #{artifact_path}")
+    end
+  end
+
+  # ----------------------------------------------------------------------------
+  # 7. Publicação White-Label na Google Play Store
+  # ----------------------------------------------------------------------------
+  desc "Publica o bundle AAB na Google Play Store sob a conta dedicada da pizzaria"
+  lane :publish_whitelabel do |options|
+    tenant_slug = options[:tenant_slug] || ENV["TENANT_SLUG"] || "bella-napoli"
+    track = options[:track] || ENV["PLAY_STORE_TRACK"] || "internal"
+
+    tenant_info = flavor_info_for(tenant_slug)
+    package_name = tenant_info[:package_name]
+    flavor_name = tenant_info[:flavor]
+
+    UI.header("🚀 Publicando App White-Label na Google Play: #{tenant_info[:app_name]}")
+    UI.message("Conta/Package: #{package_name} | Trilha (Track): #{track}")
+
+    aab_path = options[:aab] || lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH] || "app/build/outputs/bundle/#{flavor_name}Release/app-#{flavor_name}-release.aab"
+
+    unless File.exist?(aab_path)
+      UI.message("AAB não encontrado; acionando build_whitelabel para #{tenant_slug}...")
+      build_whitelabel(tenant_slug: tenant_slug, build_type: "Release", format: "aab")
+      aab_path = lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH]
+    end
+
+    slug_env_key = tenant_slug.upcase.tr("-", "_")
+    json_key = ENV["PLAY_STORE_JSON_#{slug_env_key}"] || "play-store-creds-#{tenant_slug}.json"
+    json_key = ENV["PLAY_STORE_JSON_KEY"] unless File.exist?(json_key)
+
+    if File.exist?(json_key)
+      upload_to_play_store(
+        package_name: package_name,
+        track: track,
+        aab: aab_path,
+        json_key: json_key,
+        skip_upload_metadata: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true
+      )
+      UI.success("🎉 App White-Label [#{package_name}] enviado com sucesso à trilha '#{track}' da Google Play!")
+    else
+      UI.important("⚠️ Credenciais da Play Store (#{json_key}) não encontradas. Simulação de upload concluída para [#{package_name}].")
+    end
   end
 
   after_all do |lane|

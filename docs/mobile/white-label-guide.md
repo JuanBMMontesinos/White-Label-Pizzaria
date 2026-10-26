@@ -430,24 +430,47 @@ Quando `tenant.isDedicatedApp == true` (aplicativo compilado para uma pizzaria e
 
 ---
 
-## 6. Automação com Fastlane para Geração de Builds Assinados
+## 6. Automação CI/CD e Fastlane para Geração de Builds Assinados
 
-Os pipelines do Fastlane permitem compilar pacotes assinados informando os parâmetros do White-Label em linha de comando ou via variáveis de ambiente.
+Os pipelines do Fastlane e GitHub Actions permitem compilar e publicar pacotes assinados informando dinamicamente o `tenant_slug` em linha de comando, no GitHub Actions (`workflow_dispatch`) ou via API de Webhook do Backoffice SaaS.
 
-### Android Fastlane ([`apps/android/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/android/fastlane/Fastfile)):
+### 6.1 Android Fastlane ([`apps/android/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/android/fastlane/Fastfile))
 
 ```bash
-# Compilação do AAB assinado para o flavor fornoNobre
+# Compilação do AAB assinado para a Forneria Napoletana
 cd apps/android
-fastlane bundle_flavor flavor:fornoNobre
+bundle exec fastlane build_whitelabel tenant_slug:forneria-napoletana build_type:Release format:aab
+
+# Compilação de APK assinado para testes diretos (Don Corleone)
+bundle exec fastlane build_whitelabel tenant_slug:don-corleone-pizzaria build_type:Release format:apk
+
+# Publicação na trilha interna da Google Play da Forneria Napoletana
+bundle exec fastlane publish_whitelabel tenant_slug:forneria-napoletana track:internal
 ```
 
-### iOS Fastlane ([`apps/ios/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/ios/fastlane/Fastfile)):
+### 6.2 iOS Fastlane ([`apps/ios/fastlane/Fastfile`](file:///d:/IAProjects/Pizzaria/apps/ios/fastlane/Fastfile))
 
 ```bash
-# Compilação do .ipa para o scheme FornoNobre
+# Compilação do .ipa assinado com o scheme da Forneria Napoletana
 cd apps/ios
-fastlane build_ipa scheme:"FornoNobre" app_identifier:"br.com.fornonobre.app"
+bundle exec fastlane build_whitelabel tenant_slug:forneria-napoletana configuration:Release
+
+# Envio para o Apple TestFlight da conta dedicada
+bundle exec fastlane publish_whitelabel tenant_slug:forneria-napoletana
+```
+
+### 6.3 Pipeline Automatizado no GitHub Actions ([`mobile-whitelabel-build.yml`](file:///.github/workflows/mobile-whitelabel-build.yml))
+
+O workflow `.github/workflows/mobile-whitelabel-build.yml` orquestra a compilação paralela com matriz de segredos por tenant (`PLAY_STORE_JSON_<SLUG>`, `ANDROID_KEYSTORE_BASE64_<SLUG>`, `APP_STORE_KEY_<SLUG>`):
+
+```bash
+# Disparo via GitHub CLI informando o tenant
+gh workflow run mobile-whitelabel-build.yml \
+  -f tenant_slug=forneria-napoletana \
+  -f platform=android \
+  -f build_type=Release \
+  -f package_format=aab \
+  -f auto_publish=true
 ```
 
 ---

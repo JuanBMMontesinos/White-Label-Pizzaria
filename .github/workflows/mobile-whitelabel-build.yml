@@ -1,0 +1,239 @@
+name: Mobile White-Label Multi-Tenant Build & Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tenant_slug:
+        description: 'Slug canônico da Pizzaria (ex: forneria-napoletana, don-corleone-pizzaria, pizzaria-teste-online)'
+        required: true
+        type: string
+        default: 'forneria-napoletana'
+      platform:
+        description: 'Plataforma para compilação'
+        required: true
+        type: choice
+        options:
+          - android
+          - ios
+          - both
+        default: 'android'
+      build_type:
+        description: 'Tipo de compilação'
+        required: true
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: 'Release'
+      package_format:
+        description: 'Formato do pacote Android (AAB para Google Play, APK para testes diretos)'
+        required: true
+        type: choice
+        options:
+          - aab
+          - apk
+        default: 'aab'
+      auto_publish:
+        description: 'Publicar automaticamente nas lojas (Google Play Internal / TestFlight)'
+        required: false
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [build_whitelabel_mobile]
+
+concurrency:
+  group: whitelabel-${{ github.event.inputs.tenant_slug || github.event.client_payload.tenant_slug }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-metadata:
+    name: Resolver Metadados do Tenant
+    runs-on: ubuntu-latest
+    outputs:
+      tenant_slug: ${{ steps.resolve.outputs.tenant_slug }}
+      platform: ${{ steps.resolve.outputs.platform }}
+      build_type: ${{ steps.resolve.outputs.build_type }}
+      package_format: ${{ steps.resolve.outputs.package_format }}
+      auto_publish: ${{ steps.resolve.outputs.auto_publish }}
+      slug_env_key: ${{ steps.resolve.outputs.slug_env_key }}
+    steps:
+      - name: Resolver Inputs
+        id: resolve
+        run: |
+          TENANT_SLUG="${{ github.event.inputs.tenant_slug || github.event.client_payload.tenant_slug || 'forneria-napoletana' }}"
+          PLATFORM="${{ github.event.inputs.platform || github.event.client_payload.platform || 'android' }}"
+          BUILD_TYPE="${{ github.event.inputs.build_type || github.event.client_payload.build_type || 'Release' }}"
+          PACKAGE_FORMAT="${{ github.event.inputs.package_format || github.event.client_payload.package_format || 'aab' }}"
+          AUTO_PUBLISH="${{ github.event.inputs.auto_publish || github.event.client_payload.auto_publish || 'false' }}"
+          SLUG_ENV_KEY=$(echo "$TENANT_SLUG" | tr '[:lower:]' '[:upper:]' | tr '-' '_')
+
+          echo "tenant_slug=$TENANT_SLUG" >> $GITHUB_OUTPUT
+          echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
+          echo "build_type=$BUILD_TYPE" >> $GITHUB_OUTPUT
+          echo "package_format=$PACKAGE_FORMAT" >> $GITHUB_OUTPUT
+          echo "auto_publish=$AUTO_PUBLISH" >> $GITHUB_OUTPUT
+          echo "slug_env_key=$SLUG_ENV_KEY" >> $GITHUB_OUTPUT
+
+  # ----------------------------------------------------------------------------
+  # Job 1: Build Android
+  # ----------------------------------------------------------------------------
+  build-android:
+    name: Build Android (${{ needs.resolve-metadata.outputs.tenant_slug }})
+    needs: resolve-metadata
+    if: needs.resolve-metadata.outputs.platform == 'android' || needs.resolve-metadata.outputs.platform == 'both'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Configurar Ruby e Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+          working-directory: apps/android
+
+      - name: Preparar Keystore de Assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets[format('ANDROID_KEYSTORE_BASE64_{0}', needs.resolve-metadata.outputs.slug_env_key)] || secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+            echo "ANDROID_KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
+          else
+            echo "Keystore secreta não configurada. Gerando keystore temporária para CI..."
+            keytool -genkeypair -v -keystore release.keystore -alias androidkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Pizzaria, OU=Mobile, O=WhiteLabel, L=SP, ST=SP, C=BR"
+            echo "ANDROID_KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
+            echo "ANDROID_KEYSTORE_PASSWORD=android" >> $GITHUB_ENV
+            echo "ANDROID_KEY_ALIAS=androidkey" >> $GITHUB_ENV
+            echo "ANDROID_KEY_PASSWORD=android" >> $GITHUB_ENV
+          fi
+
+      - name: Preparar Credenciais Google Play Store (se auto_publish)
+        if: needs.resolve-metadata.outputs.auto_publish == 'true'
+        env:
+          PLAY_STORE_JSON_SECRET: ${{ secrets[format('PLAY_STORE_JSON_{0}', needs.resolve-metadata.outputs.slug_env_key)] || secrets.PLAY_STORE_JSON_KEY }}
+        run: |
+          if [ -n "$PLAY_STORE_JSON_SECRET" ]; then
+            echo "$PLAY_STORE_JSON_SECRET" > play-store-creds-${{ needs.resolve-metadata.outputs.tenant_slug }}.json
+            echo "PLAY_STORE_JSON_KEY=play-store-creds-${{ needs.resolve-metadata.outputs.tenant_slug }}.json" >> $GITHUB_ENV
+          fi
+
+      - name: Executar Fastlane build_whitelabel
+        env:
+          TENANT_SLUG: ${{ needs.resolve-metadata.outputs.tenant_slug }}
+          BUILD_TYPE: ${{ needs.resolve-metadata.outputs.build_type }}
+          PACKAGE_FORMAT: ${{ needs.resolve-metadata.outputs.package_format }}
+        run: |
+          bundle exec fastlane build_whitelabel tenant_slug:$TENANT_SLUG build_type:$BUILD_TYPE format:$PACKAGE_FORMAT
+
+      - name: Upload de Artefato Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ needs.resolve-metadata.outputs.tenant_slug }}-${{ needs.resolve-metadata.outputs.package_format }}
+          path: |
+            apps/android/app/build/outputs/bundle/*/*.aab
+            apps/android/app/build/outputs/apk/*/*/*.apk
+          retention-days: 14
+
+      - name: Publicar na Google Play Store
+        if: needs.resolve-metadata.outputs.auto_publish == 'true'
+        env:
+          TENANT_SLUG: ${{ needs.resolve-metadata.outputs.tenant_slug }}
+        run: |
+          bundle exec fastlane publish_whitelabel tenant_slug:$TENANT_SLUG track:internal
+
+  # ----------------------------------------------------------------------------
+  # Job 2: Build iOS
+  # ----------------------------------------------------------------------------
+  build-ios:
+    name: Build iOS (${{ needs.resolve-metadata.outputs.tenant_slug }})
+    needs: resolve-metadata
+    if: needs.resolve-metadata.outputs.platform == 'ios' || needs.resolve-metadata.outputs.platform == 'both'
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: apps/ios
+
+    steps:
+      - name: Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: Selecionar Xcode 15+
+        run: sudo xcode-select -switch /Applications/Xcode_15.4.app || true
+
+      - name: Configurar Ruby e Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+          working-directory: apps/ios
+
+      - name: Executar Fastlane build_whitelabel iOS
+        env:
+          TENANT_SLUG: ${{ needs.resolve-metadata.outputs.tenant_slug }}
+          BUILD_CONFIGURATION: ${{ needs.resolve-metadata.outputs.build_type }}
+        run: |
+          bundle exec fastlane build_whitelabel tenant_slug:$TENANT_SLUG configuration:$BUILD_CONFIGURATION
+
+      - name: Upload de Artefato iOS (.ipa)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ needs.resolve-metadata.outputs.tenant_slug }}-ipa
+          path: apps/ios/build/*.ipa
+          retention-days: 14
+
+      - name: Publicar no TestFlight / App Store Connect
+        if: needs.resolve-metadata.outputs.auto_publish == 'true'
+        env:
+          TENANT_SLUG: ${{ needs.resolve-metadata.outputs.tenant_slug }}
+          APP_STORE_KEY_SECRET: ${{ secrets[format('APP_STORE_KEY_{0}', needs.resolve-metadata.outputs.slug_env_key)] || secrets.APP_STORE_CONNECT_API_KEY_KEY }}
+          APP_STORE_KEY_ID: ${{ secrets[format('APP_STORE_KEY_ID_{0}', needs.resolve-metadata.outputs.slug_env_key)] || secrets.APP_STORE_CONNECT_API_KEY_KEY_ID }}
+          APP_STORE_ISSUER_ID: ${{ secrets[format('APP_STORE_ISSUER_ID_{0}', needs.resolve-metadata.outputs.slug_env_key)] || secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+        run: |
+          if [ -n "$APP_STORE_KEY_SECRET" ]; then
+            echo "$APP_STORE_KEY_SECRET" > app-store-key-${{ needs.resolve-metadata.outputs.tenant_slug }}.p8
+            export APP_STORE_KEY_PATH="app-store-key-${{ needs.resolve-metadata.outputs.tenant_slug }}.p8"
+            export APP_STORE_CONNECT_API_KEY_KEY_ID="$APP_STORE_KEY_ID"
+            export APP_STORE_CONNECT_API_KEY_ISSUER_ID="$APP_STORE_ISSUER_ID"
+          fi
+          bundle exec fastlane publish_whitelabel tenant_slug:$TENANT_SLUG
+
+  # ----------------------------------------------------------------------------
+  # Job 3: Notificação de Status ao Backoffice-Admin
+  # ----------------------------------------------------------------------------
+  notify-backoffice:
+    name: Notificar Backoffice SaaS
+    needs: [resolve-metadata, build-android, build-ios]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disparar Webhook de Status para o Backoffice
+        env:
+          BACKOFFICE_WEBHOOK_URL: ${{ secrets.BACKOFFICE_BUILD_WEBHOOK_URL }}
+          TENANT_SLUG: ${{ needs.resolve-metadata.outputs.tenant_slug }}
+          ANDROID_RESULT: ${{ needs.build-android.result }}
+          IOS_RESULT: ${{ needs.build-ios.result }}
+        run: |
+          if [ -n "$BACKOFFICE_WEBHOOK_URL" ]; then
+            STATUS="completed"
+            if [ "$ANDROID_RESULT" = "failure" ] || [ "$IOS_RESULT" = "failure" ]; then
+              STATUS="failed"
+            fi
+            curl -X POST "$BACKOFFICE_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "{\"tenantSlug\":\"$TENANT_SLUG\",\"status\":\"$STATUS\",\"androidResult\":\"$ANDROID_RESULT\",\"iosResult\":\"$IOS_RESULT\",\"workflowUrl\":\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" || true
+          else
+            echo "BACKOFFICE_BUILD_WEBHOOK_URL não configurado; notificação ignorada."
+          fi
