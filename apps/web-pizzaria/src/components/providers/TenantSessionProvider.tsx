@@ -10,6 +10,12 @@ import {
   type OperationalRole,
   type PortalTenantInfo,
 } from '@/lib/rbac';
+import {
+  isValidPermissionKey,
+  resolveEffectivePermissions,
+  hasPermission as checkHasPermission,
+  type PermissionKey,
+} from '@/lib/permissions';
 import type { StaffUserInfo } from '@/lib/tenant';
 
 export interface TenantSessionContextValue {
@@ -18,6 +24,7 @@ export interface TenantSessionContextValue {
   hasSubdomain: boolean;
   isLoading: boolean;
   signOut: () => Promise<void>;
+  hasPermission: (permissionKey: PermissionKey) => boolean;
 }
 
 const defaultTenant = PORTAL_TENANTS[0]!;
@@ -28,6 +35,7 @@ const TenantSessionContext = createContext<TenantSessionContextValue>({
   hasSubdomain: false,
   isLoading: false,
   signOut: async () => {},
+  hasPermission: () => false,
 });
 
 interface TenantSessionProviderProps {
@@ -67,6 +75,7 @@ export function TenantSessionProvider({
     // Check URL query param for E2E compatibility (?tenant=pizzaria-teste) or subdomain
     const params = new URLSearchParams(window.location.search);
     const queryTenant = params.get('tenant');
+    const queryRole = params.get('role');
     const hostSubdomain = extractSubdomainSlug(window.location.host);
 
     if (queryTenant) {
@@ -82,6 +91,17 @@ export function TenantSessionProvider({
       }
     }
 
+    if (queryRole && isOperationalRole(queryRole)) {
+      setUser((prev) => ({
+        id: prev?.id || '33333333-0000-0000-0000-000000000002',
+        email: prev?.email || 'operador@pizzaria-teste.com.br',
+        fullName: prev?.fullName || 'Operador Teste',
+        role: queryRole,
+        tenantId: prev?.tenantId || '33333333-3333-3333-3333-333333333333',
+        permissions: resolveEffectivePermissions(queryRole, []),
+      }));
+    }
+
     const supabase = createClient();
 
     const syncProfile = async (authUserId: string, authEmail: string) => {
@@ -94,12 +114,33 @@ export function TenantSessionProvider({
           .maybeSingle();
 
         if (profile && isOperationalRole(profile.role)) {
+          let effectivePermissions: PermissionKey[] = [];
+          try {
+            const { data: overridesData } = await supabase
+              .from('user_permissions')
+              .select('permission_key, granted')
+              .eq('user_id', authUserId);
+
+            const overrides = overridesData
+              ? overridesData
+                  .filter((o) => isValidPermissionKey(o.permission_key))
+                  .map((o) => ({
+                    permissionKey: o.permission_key as PermissionKey,
+                    granted: o.granted,
+                  }))
+              : [];
+            effectivePermissions = resolveEffectivePermissions(profile.role, overrides);
+          } catch {
+            effectivePermissions = resolveEffectivePermissions(profile.role, []);
+          }
+
           const staff: StaffUserInfo = {
             id: authUserId,
             email: authEmail,
             fullName: profile.full_name || authEmail || 'Operador',
             role: profile.role as OperationalRole,
             tenantId: profile.tenant_id,
+            permissions: effectivePermissions,
           };
           setUser(staff);
 
@@ -143,8 +184,21 @@ export function TenantSessionProvider({
     }
   }, []);
 
+  const hasPermission = useCallback(
+    (permissionKey: PermissionKey): boolean => {
+      if (!user) return false;
+      if (user.permissions && Array.isArray(user.permissions)) {
+        return user.permissions.includes(permissionKey);
+      }
+      return checkHasPermission(user.role, permissionKey);
+    },
+    [user],
+  );
+
   return (
-    <TenantSessionContext.Provider value={{ tenant, user, hasSubdomain, isLoading, signOut }}>
+    <TenantSessionContext.Provider
+      value={{ tenant, user, hasSubdomain, isLoading, signOut, hasPermission }}
+    >
       {children}
     </TenantSessionContext.Provider>
   );

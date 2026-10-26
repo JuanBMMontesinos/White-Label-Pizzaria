@@ -127,6 +127,16 @@ export default function PizzariaDashboardPage() {
                   <span>Fechamento de Caixa</span>
                 </Link>
               )}
+
+              {isRouteAllowedForRole('/usuarios', role) && (
+                <Link
+                  href="/usuarios"
+                  className="flex items-center gap-2 bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-extrabold px-4 py-3 rounded-2xl text-xs shadow-lg shadow-red-950/50 transition-all hover:scale-105 active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-lg">admin_panel_settings</span>
+                  <span>Equipe & RBAC</span>
+                </Link>
+              )}
             </div>
           </div>
         </section>
@@ -359,6 +369,37 @@ export default function PizzariaDashboardPage() {
               </div>
               <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-rose-400">
                 <span>Acessar Cardápio Geral</span>
+                <span className="material-symbols-outlined text-sm">arrow_forward</span>
+              </div>
+            </Link>
+          )}
+
+          {/* Card 7: Equipe, Usuários & Acessos (RBAC) */}
+          {isRouteAllowedForRole('/usuarios', role) && (
+            <Link
+              href="/usuarios"
+              data-testid="dashboard-card-usuarios"
+              className="group rounded-3xl bg-slate-900/80 border border-slate-800 p-6 hover:border-red-500/50 hover:shadow-xl hover:shadow-red-950/20 transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="w-12 h-12 rounded-2xl bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400 group-hover:scale-110 transition-transform">
+                    <span className="material-symbols-outlined text-2xl">admin_panel_settings</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red-500/20 border border-red-500/40 px-2.5 py-1 text-[11px] font-black text-red-300">
+                    RBAC
+                  </span>
+                </div>
+                <h2 className="text-lg font-black text-white group-hover:text-red-300 transition-colors">
+                  Equipe, Usuários & Acessos (RBAC)
+                </h2>
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                  Gestão de colaboradores, convites por e-mail, auditoria de ações e matriz de
+                  permissões granulares por cargo para {tenant.shortName}.
+                </p>
+              </div>
+              <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-bold text-red-400">
+                <span>Gerenciar Equipe e Permissões</span>
                 <span className="material-symbols-outlined text-sm">arrow_forward</span>
               </div>
             </Link>

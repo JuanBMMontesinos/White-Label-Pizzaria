@@ -64,6 +64,9 @@ function LoginForm() {
   });
 
   const [errorMessage, setErrorMessage] = useState(() => {
+    if (errorCode === 'account_deactivated') {
+      return 'Sua conta de colaborador foi desativada pelo administrador. Entre em contato com a gerência da unidade.';
+    }
     if (errorCode === 'unauthorized_role') {
       return 'Esta conta não possui permissão operacional. Clientes devem utilizar o portal de pedidos (porta 3000).';
     }
@@ -97,9 +100,18 @@ function LoginForm() {
 
       const { data: profile } = await supabase
         .from('profiles')
-        .select('id, tenant_id, full_name, role')
+        .select('id, tenant_id, full_name, role, is_active')
         .eq('id', authData.user.id)
         .maybeSingle();
+
+      if (profile?.is_active === false) {
+        await supabase.auth.signOut();
+        setErrorMessage(
+          'Sua conta de colaborador foi desativada pelo administrador. Entre em contato com a gerência da unidade.',
+        );
+        setIsLoading(false);
+        return;
+      }
 
       const role =
         profile?.role ||

@@ -284,7 +284,10 @@ export function UserPermissionsModal({
       aria-modal="true"
       aria-labelledby="user-permissions-modal-title"
     >
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden">
+      <div
+        data-testid="user-permissions-modal"
+        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-800 bg-slate-950/60">
           <div className="flex items-center gap-3">

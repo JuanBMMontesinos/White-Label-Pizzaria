@@ -89,7 +89,7 @@ function formatDateBR(isoString: string | null | undefined): string {
 
 export default function ClientesPage() {
   const router = useRouter();
-  const { tenant } = useTenantSession();
+  const { tenant, hasPermission } = useTenantSession();
 
   // Modal active states
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -231,6 +231,14 @@ export default function ClientesPage() {
 
   // Open creation modal
   const handleOpenCreateModal = () => {
+    if (!hasPermission('customers.create')) {
+      setToastNotice({
+        type: 'error',
+        message:
+          'Acesso negado: seu usuário não possui permissão para cadastrar novos clientes (customers.create).',
+      });
+      return;
+    }
     setSelectedCustomer(null);
     setIsFormModalOpen(true);
   };
@@ -238,6 +246,14 @@ export default function ClientesPage() {
   // Open edit modal
   const handleOpenEditModal = (customer: TenantCustomer, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (!hasPermission('customers.edit')) {
+      setToastNotice({
+        type: 'error',
+        message:
+          'Acesso negado: seu usuário não possui permissão para editar dados de clientes (customers.edit).',
+      });
+      return;
+    }
     setSelectedCustomer(customer);
     setIsFormModalOpen(true);
   };
@@ -1068,6 +1084,14 @@ export default function ClientesPage() {
         customerId={selectedCustomer?.id || null}
         tenantId={tenant.id}
         onEdit={(customerToEdit) => {
+          if (!hasPermission('customers.edit')) {
+            setToastNotice({
+              type: 'error',
+              message:
+                'Acesso negado: seu usuário não possui permissão para editar dados de clientes (customers.edit).',
+            });
+            return;
+          }
           setIsDetailsModalOpen(false);
           setSelectedCustomer(customerToEdit);
           setIsFormModalOpen(true);

@@ -20,7 +20,7 @@ import {
 } from '../../../lib/orders-history-service';
 
 export default function PedidosPage() {
-  const { tenant } = useTenantSession();
+  const { tenant, hasPermission } = useTenantSession();
   const [isPending, startTransition] = useTransition();
 
   const [filters, setFilters] = useState<OrderFilters>({
@@ -133,8 +133,17 @@ export default function PedidosPage() {
     });
   };
 
-  // Simple CSV export of the visible list
+  // Simple CSV export of the visible list conditioned on orders.export_csv
   const handleExportVisibleCsv = useCallback(() => {
+    if (!hasPermission('orders.export_csv')) {
+      setFeedbackMessage({
+        type: 'error',
+        text: 'Acesso negado: seu usuário não possui permissão para exportação de dados em CSV (orders.export_csv).',
+      });
+      setTimeout(() => setFeedbackMessage(null), 5000);
+      return;
+    }
+
     if (!orders || orders.length === 0) {
       setFeedbackMessage({
         type: 'info',
@@ -156,7 +165,39 @@ export default function PedidosPage() {
     setTimeout(() => {
       setFeedbackMessage(null);
     }, 5000);
-  }, [orders, tenant.slug]);
+  }, [hasPermission, orders, tenant.slug]);
+
+  // Handle thermal reprint conditioned on orders.reprint_ticket
+  const handleOpenThermalModal = useCallback(
+    (order: OrderHistoryItem) => {
+      if (!hasPermission('orders.reprint_ticket')) {
+        setFeedbackMessage({
+          type: 'error',
+          text: 'Acesso negado: seu usuário não possui permissão para reimpressão de comandas (orders.reprint_ticket).',
+        });
+        setTimeout(() => setFeedbackMessage(null), 5000);
+        return;
+      }
+      setSelectedThermalOrder(order);
+    },
+    [hasPermission],
+  );
+
+  // Handle order cancellation conditioned on orders.cancel
+  const handleOpenCancelModal = useCallback(
+    (order: OrderHistoryItem) => {
+      if (!hasPermission('orders.cancel')) {
+        setFeedbackMessage({
+          type: 'error',
+          text: 'Acesso negado: seu usuário não possui permissão para cancelamento de pedidos (orders.cancel).',
+        });
+        setTimeout(() => setFeedbackMessage(null), 5000);
+        return;
+      }
+      setSelectedCancelOrder(order);
+    },
+    [hasPermission],
+  );
 
   // Handle cancel callback from modal
   const handleOrderCanceled = (canceledOrder: OrderHistoryItem, reason: string) => {
@@ -202,16 +243,18 @@ export default function PedidosPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportVisibleCsv}
-              disabled={isLoading || isPending || orders.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-950/40 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/60 hover:text-emerald-200 disabled:opacity-40 transition-all active:scale-95 shadow-sm"
-              title="Exportar pedidos visíveis para planilha CSV compatível com Excel"
-            >
-              <span>📊</span>
-              <span>Exportar CSV ({orders.length})</span>
-            </button>
+            {hasPermission('orders.export_csv') && (
+              <button
+                type="button"
+                onClick={handleExportVisibleCsv}
+                disabled={isLoading || isPending || orders.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/40 bg-emerald-950/40 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/60 hover:text-emerald-200 disabled:opacity-40 transition-all active:scale-95 shadow-sm"
+                title="Exportar pedidos visíveis para planilha CSV compatível com Excel"
+              >
+                <span>📊</span>
+                <span>Exportar CSV ({orders.length})</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -287,8 +330,8 @@ export default function PedidosPage() {
             totalOrders={totalOrders}
             onPageChange={handlePageChange}
             onViewOrderDetails={(order) => setSelectedDetailOrder(order)}
-            onReprintOrder={(order) => setSelectedThermalOrder(order)}
-            onCancelOrder={(order) => setSelectedCancelOrder(order)}
+            onReprintOrder={handleOpenThermalModal}
+            onCancelOrder={handleOpenCancelModal}
             onOrderCanceled={handleOrderCanceled}
           />
         </section>
@@ -302,11 +345,11 @@ export default function PedidosPage() {
         tenantName={tenant.name}
         onPrintTicket={(order) => {
           setSelectedDetailOrder(null);
-          setSelectedThermalOrder(order);
+          handleOpenThermalModal(order);
         }}
         onCancelOrder={(order) => {
           setSelectedDetailOrder(null);
-          setSelectedCancelOrder(order);
+          handleOpenCancelModal(order);
         }}
       />
 

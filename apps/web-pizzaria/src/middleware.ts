@@ -18,6 +18,7 @@ const PROTECTED_ROUTES = [
   '/cardapio',
   '/estoque',
   '/precificacao',
+  '/usuarios',
 ];
 
 /**
@@ -96,23 +97,38 @@ export async function middleware(request: NextRequest) {
       resolvePortalTenant(tenantQuery) ||
       subdomainTenant ||
       resolvePortalTenant('pizzaria-teste-online')!;
+    const e2eRole =
+      request.headers.get('x-user-role') ||
+      request.nextUrl.searchParams.get('role') ||
+      (request.nextUrl.pathname.startsWith('/kds') ? 'kitchen' : 'tenant_admin');
     response.headers.set('x-tenant-id', e2eTenant.id);
     response.headers.set('x-tenant-slug', e2eTenant.slug);
     response.headers.set('x-user-id', '33333333-0000-0000-0000-000000000002');
-    response.headers.set('x-user-role', 'kitchen');
+    response.headers.set('x-user-role', e2eRole);
     return response;
   }
 
-  // Resolve authenticated user's profile (authoritative tenant_id and role)
+  // Resolve authenticated user's profile (authoritative tenant_id, role, and active status)
   let userRole: string | undefined;
   let userTenantId: string | null = null;
 
   if (user) {
     const { data: profile } = await supabase
       .from('profiles')
-      .select('role, tenant_id')
+      .select('role, tenant_id, is_active')
       .eq('id', user.id)
       .maybeSingle();
+
+    if (profile?.is_active === false) {
+      if (
+        !pathname.startsWith('/login') ||
+        request.nextUrl.searchParams.get('error') !== 'account_deactivated'
+      ) {
+        const deactivatedUrl = new URL('/login', request.url);
+        deactivatedUrl.searchParams.set('error', 'account_deactivated');
+        return NextResponse.redirect(deactivatedUrl);
+      }
+    }
 
     userRole =
       profile?.role ||
