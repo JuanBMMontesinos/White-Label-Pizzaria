@@ -1,4 +1,11 @@
 import type { OrderStatus } from '@pizzaria/database';
+import {
+  getRequiredPermissionForRoute,
+  hasPermission,
+  type UserPermissionOverride,
+} from './permissions';
+
+export type { UserPermissionOverride };
 
 export type OperationalRole = 'tenant_admin' | 'attendant' | 'kitchen' | 'courier' | 'superadmin';
 
@@ -207,18 +214,37 @@ export function getDefaultRouteForRole(role: string | null | undefined): string 
 
 /**
  * Enforces strict route-level RBAC according to the operational role matrix:
- * - tenant_admin / superadmin: Full access (/, /kds, /caixa/*, /pedidos, /clientes/*, /cardapio/*, /estoque, /precificacao)
+ * - tenant_admin / superadmin: Full access (/, /kds, /caixa/*, /pedidos, /clientes/*, /cardapio/*, /estoque, /precificacao, /usuarios/*)
  * - attendant: Front-of-house & operations (/, /kds, /caixa, /caixa/pdv, /caixa/fechamento, /pedidos, /clientes/*, /cardapio, /cardapio/disponibilidade)
  * - kitchen: Kitchen & 86 availability (/kds, /cardapio/disponibilidade)
  * - courier: Expedition / Delivery view only (/kds)
+ *
+ * If overrides are provided, route access is evaluated using the route's required permission via hasPermission.
  */
-export function isRouteAllowedForRole(pathname: string, role: string | null | undefined): boolean {
+export function isRouteAllowedForRole(
+  pathname: string,
+  role: string | null | undefined,
+  overrides?: ReadonlyArray<UserPermissionOverride>,
+): boolean {
   if (!isOperationalRole(role)) {
     return false;
   }
 
+  // If overrides are provided, check route permission via hasPermission
+  if (overrides !== undefined) {
+    const requiredPermission = getRequiredPermissionForRoute(pathname);
+    if (requiredPermission) {
+      return hasPermission(role, requiredPermission, overrides);
+    }
+  }
+
   if (role === 'tenant_admin' || role === 'superadmin') {
     return true;
+  }
+
+  // /usuarios and /usuarios/* are restricted to tenant_admin and superadmin by default
+  if (pathname === '/usuarios' || pathname.startsWith('/usuarios/')) {
+    return false;
   }
 
   if (role === 'attendant') {
@@ -290,6 +316,7 @@ export const ALL_NAV_LINKS: readonly OperationalNavLink[] = [
   { href: '/cardapio/disponibilidade', label: 'Pausar (86)', icon: '⏸️' },
   { href: '/estoque', label: 'Estoque IA', icon: '📦' },
   { href: '/precificacao', label: 'Precificação IA', icon: '📈' },
+  { href: '/usuarios', label: 'Equipe & Acessos', icon: '🔐' },
 ];
 
 export interface OperationalItem {
@@ -316,14 +343,23 @@ export const ALL_OPERATIONAL_ITEMS: readonly OperationalItem[] = [
   { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
   { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
   { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
+  {
+    href: '/usuarios',
+    label: 'Equipe & Acessos',
+    icon: 'admin_panel_settings',
+    badge: 'RBAC',
+  },
 ];
 
-export function getAllowedNavLinksForRole(role: string | null | undefined): OperationalNavLink[] {
+export function getAllowedNavLinksForRole(
+  role: string | null | undefined,
+  overrides?: ReadonlyArray<UserPermissionOverride>,
+): OperationalNavLink[] {
   if (!isOperationalRole(role)) return [];
 
-  if (role === 'courier') {
+  if (role === 'courier' && (!overrides || overrides.length === 0)) {
     return [{ href: '/kds', label: 'Expedição & Entregas', icon: '🛵' }];
   }
 
-  return ALL_NAV_LINKS.filter((link) => isRouteAllowedForRole(link.href, role));
+  return ALL_NAV_LINKS.filter((link) => isRouteAllowedForRole(link.href, role, overrides));
 }
