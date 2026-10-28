@@ -405,6 +405,12 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
       .eq('slug', cleanSlug)
       .maybeSingle();
 
+    if (tenantErr) {
+      console.warn(`[Catalog] Erro ao buscar tenant "${cleanSlug}" no Supabase:`, tenantErr);
+    } else if (!tenantRow) {
+      console.warn(`[Catalog] Tenant "${cleanSlug}" não encontrado no Supabase.`);
+    }
+
     if (!tenantErr && tenantRow) {
       const tenantId = tenantRow.id;
 
@@ -625,8 +631,12 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
         activeDynamicPricing: dynamicResult.activeDynamicPricing,
       };
     }
-  } catch {
+  } catch (catalogErr) {
     // Graceful fallback to default seed data if database is offline or not reachable
+    console.error(
+      `[Catalog] Exceção ao consultar catálogo para o tenant "${cleanSlug}":`,
+      catalogErr,
+    );
   }
 
   // Default fallback data for white-label showcase
