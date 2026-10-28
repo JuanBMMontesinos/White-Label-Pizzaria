@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent, Badge, Button } from '@pizzaria/ui';
 import { formatCurrency, formatNumber, formatDate } from '../lib/utils/formatters';
+import { getTenantAllUrls } from '../lib/utils/tenant-urls';
 import type { TenantWithDetails } from '../lib/data/types';
 
 interface TenantListTableProps {
@@ -147,6 +148,7 @@ export function TenantListTable({
                 {filteredTenants.map((tenant) => {
                   const isSuspended =
                     !tenant.active || tenant.subscription_status === 'suspended_overdue';
+                  const urls = getTenantAllUrls(tenant.slug);
 
                   return (
                     <tr
@@ -186,22 +188,22 @@ export function TenantListTable({
                                 {tenant.slug}
                               </span>
                               <a
-                                href={`http://${tenant.slug}.localhost:3000`}
+                                href={urls.storeUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
-                                title="Abrir Vitrine de Clientes (:3000)"
+                                title={`Abrir Vitrine de Clientes (${urls.storeUrl})`}
                               >
-                                [Loja :3000 ↗]
+                                {urls.isLocal ? '[Loja :3000 ↗]' : '[Loja Web ↗]'}
                               </a>
                               <a
-                                href={`http://${tenant.slug}.localhost:3001`}
+                                href={urls.adminUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-                                title="Abrir Painel Admin & KDS (:3001)"
+                                title={`Abrir Painel Admin & KDS (${urls.adminUrl})`}
                               >
-                                [Admin :3001 ↗]
+                                {urls.isLocal ? '[Admin :3001 ↗]' : '[Admin Web ↗]'}
                               </a>
                               <button
                                 onClick={() => onPreviewStore(tenant)}

@@ -273,7 +273,7 @@ A **Fase 3** concluiu o ecossistema completo de frontends Next.js 15 e validaç�
    - **Controle de Caixa:** Sangrias, suprimentos e Fechamento Cego de Turno com auditoria de quebra/sobra.
    - **Disponibilidade em 1 Clique:** Pausa instantânea de sabores ou insumos em falta com sincronização imediata no cliente.
 3. **`backoffice-admin` ([docs/web/backoffice-guide.md](docs/web/backoffice-guide.md)):**
-   - Torre de controle SaaS B2B para o Superadmin com gestão de tenants, planos e motor de split BACEN.
+   - Torre de controle SaaS B2B para o Superadmin com gestão de tenants, planos, motor de split BACEN e resolução dinâmica de URLs multi-ambiente (`.vercel.app` em produção vs. `.localhost` em desenvolvimento).
 4. **Suite de Testes E2E com Playwright ([docs/web/e2e-testing-guide.md](docs/web/e2e-testing-guide.md)):**
    - Cobertura integrada entre cliente e cozinha com simulação de webhooks de pagamento Pix e telemetria em tempo real.
    - Execute com `pnpm test:e2e` ou visualize no painel interativo com `pnpm test:e2e:ui`.

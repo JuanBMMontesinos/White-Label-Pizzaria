@@ -76,6 +76,22 @@ No modal de Identidade White-Label (`StorePreviewModal.tsx`), acessível pelo bo
 3. **Histórico de Compilações & Download de Artefatos:**
    - Exibição de cards em tempo real com o status de cada versão gerada (`🟢 Concluído`, `🟡 Compilando...`, `🔴 Falha`), data/hora, link direto para o pipeline no GitHub Actions e botões de download dos pacotes compilados (`.aab`, `.apk`, `.ipa`).
 
+### 3.4 Resolução Dinâmica de URLs e Diferenciação de Ambientes (Localhost vs. Produção Vercel)
+
+Para evitar referências incorretas a `localhost:3000` ou `:3001` quando o Backoffice é acessado através da internet (ex: `https://pizzaria-backoffice-admin.vercel.app`), o portal integra o utilitário dinâmico [`tenant-urls.ts`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/lib/utils/tenant-urls.ts):
+
+1. **Detecção Automática do Ambiente:**
+   - Inspeciona dinamicamente `window.location.hostname` no cliente e fallbacks de variáveis de ambiente (`VERCEL`, `NEXT_PUBLIC_APP_URL`).
+   - Se acessado via `localhost` ou `127.0.0.1`, opera em **Modo Local (`💻 Localhost`)**.
+   - Se acessado via domínio público (`*.vercel.app` ou domínio próprio), opera em **Modo Produção (`🌐 Produção Vercel`)**.
+2. **Padrão de Resolução por Ambiente:**
+   - **Vitrine do Cliente (`web-client`):** `http://${slug}.localhost:3000` (Local) $\leftrightarrow$ `https://${slug}.vercel.app` (Produção Web).
+   - **Painel Administrativo & KDS (`web-pizzaria`):** `http://${slug}.localhost:3001` (Local) $\leftrightarrow$ `https://${slug}-gestao.vercel.app` (Produção Web).
+3. **Experiência Visual nos Componentes:**
+   - [`StorePreviewModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/StorePreviewModal.tsx): Apresenta badge de ambiente ativo (`💻 Localhost` ou `🌐 Produção Vercel`) com links funcionais para a vitrine e painel. O botão **"Outros links ▾"** expande um painel auxiliar permitindo copiar as URLs do ambiente alternativo (ex: copiar o endereço local estando em produção ou vice-versa).
+   - [`TenantListTable.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantListTable.tsx): Botões de ação rápida contextuais (`[Loja Web ↗]` / `[Admin Web ↗]` em produção vs. `[Loja :3000 ↗]` / `[Admin :3001 ↗]` em desenvolvimento local).
+   - [`TenantOnboardingWizard.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantOnboardingWizard.tsx): Na Etapa 2 (Subdomínio) e Etapa 4 (Resumo), projeta os endereços web que serão ativados em produção e informa os equivalentes de depuração local.
+
 ---
 
 ## 4. Gestão de Planos de Assinatura e Cobrança Recorrente
@@ -162,6 +178,8 @@ O **`apps/backoffice-admin`** segue o mesmo padrão de build monorepo Turborepo 
    - `NEXT_PUBLIC_SUPABASE_URL`: URL do projeto Supabase (ex: `https://seu-projeto.supabase.co`).
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Chave pública anon do Supabase.
    - `SUPABASE_SERVICE_ROLE_KEY`: Chave secreta de serviço do Supabase (necessária para provisionar administradores em `auth.users` e semear o catálogo base).
+   - `NEXT_PUBLIC_STORE_BASE_DOMAIN`: Domínio base das lojas web (padrão: `vercel.app` ou domínio próprio `suaplataforma.com.br`).
+   - `NEXT_PUBLIC_PIZZARIA_BASE_DOMAIN`: Domínio base dos painéis da pizzaria (padrão: `vercel.app` ou domínio próprio `suaplataforma.com.br`).
    - `NODE_ENV`: `production`.
 
 ### 7.2 Configuração de Domínio e Redirect URLs no Supabase

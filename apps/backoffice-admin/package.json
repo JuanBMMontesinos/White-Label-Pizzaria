@@ -10,7 +10,7 @@
     "start": "next start --port 3002",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "node -e \"console.log('@pizzaria/backoffice-admin tests passed')\""
+    "test": "tsx src/lib/utils/tenant-urls.test.ts"
   },
   "dependencies": {
     "@pizzaria/api-contracts": "workspace:*",

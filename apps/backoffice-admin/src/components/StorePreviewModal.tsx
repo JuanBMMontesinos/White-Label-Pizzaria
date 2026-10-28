@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Modal, Badge, Button } from '@pizzaria/ui';
 import { formatCurrency } from '../lib/utils/formatters';
+import { getTenantAllUrls } from '../lib/utils/tenant-urls';
 import type {
   TenantWithDetails,
   TenantMobileBuildRecord,
@@ -44,6 +45,24 @@ export function StorePreviewModal({
     text: string;
     url?: string;
   } | null>(null);
+
+  // Environment & URL state
+  const [showAltUrls, setShowAltUrls] = useState(false);
+  const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
+
+  const handleCopyUrl = (url: string, label: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard
+        .writeText(url)
+        .then(() => {
+          setCopiedLabel(label);
+          setTimeout(() => setCopiedLabel(null), 2500);
+        })
+        .catch((err) => {
+          console.error('Falha ao copiar URL:', err);
+        });
+    }
+  };
 
   // Initialize form defaults when tenant changes
   useEffect(() => {
@@ -119,6 +138,8 @@ export function StorePreviewModal({
     }
   };
 
+  const urls = getTenantAllUrls(tenant.slug);
+
   return (
     <Modal
       isOpen={isOpen}
@@ -131,32 +152,96 @@ export function StorePreviewModal({
             style={{ backgroundImage: `url(${tenant.logo_url})` }}
           />
           <div>
-            <h3 className="text-lg font-extrabold text-text-main-light dark:text-text-main-dark">
-              Identidade White-Label: {tenant.business_name}
-            </h3>
-            <div className="flex flex-wrap items-center gap-3 text-xs font-mono mt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-extrabold text-text-main-light dark:text-text-main-dark">
+                Identidade White-Label: {tenant.business_name}
+              </h3>
+              <Badge variant={urls.isLocal ? 'warning' : 'primary'} size="sm">
+                {urls.isLocal ? '💻 Localhost' : '🌐 Produção Vercel'}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono mt-0.5">
               <a
-                href={`http://${tenant.slug}.localhost:3000`}
+                href={urls.storeUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold"
+                title={`Abrir Vitrine de Clientes (${urls.storeUrl})`}
               >
-                http://{tenant.slug}.localhost:3000 ↗
+                {urls.storeUrl} ↗
               </a>
+              <span className="text-text-sec-light/40 dark:text-text-sec-dark/40">•</span>
               <a
-                href={`http://${tenant.slug}.localhost:3001`}
+                href={urls.adminUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold"
+                title={`Abrir Painel Admin & KDS (${urls.adminUrl})`}
               >
-                http://{tenant.slug}.localhost:3001 ↗
+                {urls.adminUrl} ↗
               </a>
+              <button
+                type="button"
+                onClick={() => setShowAltUrls(!showAltUrls)}
+                className="text-[11px] font-sans font-semibold text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light dark:hover:text-text-main-dark underline ml-1 cursor-pointer"
+                title="Alternar exibição de URLs de produção e desenvolvimento local"
+              >
+                {showAltUrls ? 'Ocultar outros links' : 'Outros links ▾'}
+              </button>
             </div>
           </div>
         </div>
       }
     >
       <div className="space-y-5">
+        {/* Alternate URLs Collapsible Panel */}
+        {showAltUrls && (
+          <div className="p-3 rounded-xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in duration-150">
+            <div>
+              <span className="text-text-sec-light dark:text-text-sec-dark font-medium block">
+                {urls.isLocal
+                  ? '🌐 Links Públicos de Produção (Vercel):'
+                  : '💻 Links de Desenvolvimento Local (:3000 / :3001):'}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 font-mono mt-1">
+                <span className="text-emerald-700 dark:text-emerald-300">
+                  Loja: {urls.isLocal ? urls.productionStoreUrl : urls.localStoreUrl}
+                </span>
+                <span className="text-text-sec-light/40 dark:text-text-sec-dark/40">•</span>
+                <span className="text-indigo-700 dark:text-indigo-300">
+                  Admin: {urls.isLocal ? urls.productionAdminUrl : urls.localAdminUrl}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  handleCopyUrl(urls.isLocal ? urls.productionStoreUrl : urls.localStoreUrl, 'loja')
+                }
+                title="Copiar URL alternativa da Loja"
+              >
+                {copiedLabel === 'loja' ? '✓ Copiado!' : 'Copiar Loja'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  handleCopyUrl(
+                    urls.isLocal ? urls.productionAdminUrl : urls.localAdminUrl,
+                    'admin',
+                  )
+                }
+                title="Copiar URL alternativa do Admin"
+              >
+                {copiedLabel === 'admin' ? '✓ Copiado!' : 'Copiar Admin'}
+              </Button>
+            </div>
+          </div>
+        )}
         {/* Navigation Tabs: Web Preview vs Mobile Native Apps */}
         <div className="flex border-b border-border-light dark:border-border-dark gap-2">
           <button

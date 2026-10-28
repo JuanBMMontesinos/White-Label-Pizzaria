@@ -3,6 +3,7 @@
 import { useState, useId } from 'react';
 import { Modal, Input, Button, Badge } from '@pizzaria/ui';
 import { maskCNPJ, maskPhone, sanitizeSlug } from '../lib/utils/formatters';
+import { getTenantAllUrls } from '../lib/utils/tenant-urls';
 import type { CreateTenantInput, PlanPricingModel, TenantWithDetails } from '../lib/data/types';
 
 interface TenantOnboardingWizardProps {
@@ -73,6 +74,9 @@ export function TenantOnboardingWizard({
   const primaryColorInputId = useId();
   const secondaryColorInputId = useId();
 
+  // Dynamic white-label URLs matching the active environment (Localhost vs Vercel)
+  const wizardUrls = getTenantAllUrls(slug || 'pizzasxpto');
+
   // Auto-generate slug when typing business name if not manually modified
   const handleBusinessNameChange = (val: string) => {
     setBusinessName(val);
@@ -118,7 +122,7 @@ export function TenantOnboardingWizard({
     }
     if (!ownerPassword.trim() || ownerPassword.trim().length < 6) {
       setErrorMessage(
-        'A senha inicial de acesso ao painel (:3001) deve ter no mínimo 6 caracteres.',
+        'A senha inicial de acesso ao painel do lojista deve ter no mínimo 6 caracteres.',
       );
       return false;
     }
@@ -307,12 +311,12 @@ export function TenantOnboardingWizard({
 
             <div>
               <Input
-                label="E-mail Administrativo do Lojista (:3001) *"
+                label="E-mail Administrativo do Lojista *"
                 type="email"
                 placeholder="contato@bellaromapizzas.com.br"
                 value={ownerEmail}
                 onChange={(e) => setOwnerEmail(e.target.value)}
-                helperText="Login que o proprietário usará no Portal Operacional (:3001)"
+                helperText="Login que o proprietário usará no Portal Operacional da Pizzaria"
                 required
               />
             </div>
@@ -321,7 +325,7 @@ export function TenantOnboardingWizard({
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <Input
-                    label="Senha Inicial de Acesso ao Painel (:3001) *"
+                    label="Senha Inicial de Acesso ao Painel *"
                     type={showPassword ? 'text' : 'password'}
                     placeholder="Mínimo de 6 caracteres"
                     value={ownerPassword}
@@ -364,8 +368,11 @@ export function TenantOnboardingWizard({
               Definição de Subdomínio / Slug White-Label & Cardápio Base
             </h3>
             <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
-              Endereços exclusivos para a Vitrine de Clientes (:3000) e Portal Administrativo da
-              Pizzaria (:3001)
+              Endereços exclusivos para a Vitrine de Clientes e Portal Administrativo da Pizzaria (
+              {wizardUrls.isLocal
+                ? 'Ambiente Local :3000 e :3001'
+                : 'Ambiente Produção Web & Local'}
+              )
             </p>
           </div>
 
@@ -382,11 +389,16 @@ export function TenantOnboardingWizard({
               <div className="p-3.5 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
-                    🍕 Loja / Cardápio do Cliente (:3000)
+                    🍕 Loja / Cardápio do Cliente {wizardUrls.isLocal ? '(:3000)' : '(Web)'}
                   </span>
-                  <span className="font-mono text-xs font-extrabold text-primary">
-                    http://{slug || 'pizzasxpto'}.localhost:3000
+                  <span className="font-mono text-xs font-extrabold text-primary block">
+                    {wizardUrls.storeUrl}
                   </span>
+                  {!wizardUrls.isLocal && (
+                    <span className="text-[10px] font-mono text-text-sec-light dark:text-text-sec-dark block mt-0.5">
+                      Dev Local: {wizardUrls.localStoreUrl}
+                    </span>
+                  )}
                 </div>
                 <Badge variant="success" size="sm" dot>
                   Pronto
@@ -396,11 +408,16 @@ export function TenantOnboardingWizard({
               <div className="p-3.5 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-bold text-text-sec-light dark:text-text-sec-dark uppercase tracking-wider block">
-                    🏪 Painel Admin & KDS da Pizzaria (:3001)
+                    🏪 Painel Admin & KDS da Pizzaria {wizardUrls.isLocal ? '(:3001)' : '(Web)'}
                   </span>
-                  <span className="font-mono text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
-                    http://{slug || 'pizzasxpto'}.localhost:3001
+                  <span className="font-mono text-xs font-extrabold text-indigo-600 dark:text-indigo-400 block">
+                    {wizardUrls.adminUrl}
                   </span>
+                  {!wizardUrls.isLocal && (
+                    <span className="text-[10px] font-mono text-text-sec-light dark:text-text-sec-dark block mt-0.5">
+                      Dev Local: {wizardUrls.localAdminUrl}
+                    </span>
+                  )}
                 </div>
                 <Badge variant="info" size="sm" dot>
                   Acesso Lojista
@@ -791,12 +808,16 @@ export function TenantOnboardingWizard({
                   <strong className="text-text-main-light dark:text-text-main-dark">
                     {businessName || 'Nova Loja'}
                   </strong>{' '}
-                  • Loja:{' '}
-                  <strong className="text-primary font-mono">http://{slug}.localhost:3000</strong> •
-                  Admin:{' '}
+                  • Loja: <strong className="text-primary font-mono">{wizardUrls.storeUrl}</strong>{' '}
+                  • Admin:{' '}
                   <strong className="text-indigo-600 dark:text-indigo-400 font-mono">
-                    http://{slug}.localhost:3001
+                    {wizardUrls.adminUrl}
                   </strong>
+                  {!wizardUrls.isLocal && (
+                    <span className="block text-[10px] font-mono text-text-sec-light dark:text-text-sec-dark mt-0.5">
+                      (Acesso Localhost: {wizardUrls.localStoreUrl} • {wizardUrls.localAdminUrl})
+                    </span>
+                  )}
                 </span>
               </div>
               <Badge variant="primary" size="md">
@@ -805,7 +826,7 @@ export function TenantOnboardingWizard({
             </div>
             <div className="pt-2 border-t border-border-light/70 dark:border-border-dark/70 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-sec-light dark:text-text-sec-dark">
               <span>
-                👤 <strong>Login (:3001):</strong>{' '}
+                👤 <strong>Login do Lojista:</strong>{' '}
                 <code className="font-mono text-text-main-light dark:text-text-main-dark">
                   {ownerEmail}
                 </code>
