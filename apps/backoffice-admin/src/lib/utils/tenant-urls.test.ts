@@ -95,5 +95,29 @@ assert.equal(localBundle.isLocal, true);
 assert.equal(localBundle.storeUrl, 'http://bella-napoli.localhost:3000');
 assert.equal(localBundle.adminUrl, 'http://bella-napoli.localhost:3001');
 
+console.info('--- Testando Custom URLs personalizadas ---');
+
+// 9. Custom URLs em ambiente de produção
+const customBundle = getTenantAllUrls(
+  'bella-napoli',
+  'pizzaria-backoffice-admin.vercel.app',
+  'https://pizzaria-web-client.vercel.app/?tenant=bella-napoli',
+  'https://pizzaria-web-gestao.vercel.app/?tenant=bella-napoli',
+);
+assert.equal(customBundle.hasCustomUrls, true);
+assert.equal(customBundle.storeUrl, 'https://pizzaria-web-client.vercel.app/?tenant=bella-napoli');
+assert.equal(customBundle.adminUrl, 'https://pizzaria-web-gestao.vercel.app/?tenant=bella-napoli');
+assert.equal(
+  customBundle.productionStoreUrl,
+  'https://pizzaria-web-client.vercel.app/?tenant=bella-napoli',
+);
+assert.equal(
+  customBundle.productionAdminUrl,
+  'https://pizzaria-web-gestao.vercel.app/?tenant=bella-napoli',
+);
+assert.equal(customBundle.localStoreUrl, 'http://bella-napoli.localhost:3000');
+assert.equal(customBundle.localAdminUrl, 'http://bella-napoli.localhost:3001');
+
+console.info('✅ Custom URLs personalizadas passaram com sucesso!');
 console.info('✅ Pacote getTenantAllUrls passou em todos os testes!');
 console.info('🎉 Todos os testes de tenant-urls foram concluídos com sucesso!');

@@ -19,16 +19,24 @@ export interface TenantUrlBundle {
   localStoreUrl: string;
   /** URL canônica para ambiente de desenvolvimento local (:3001) */
   localAdminUrl: string;
-  /** URL canônica para ambiente de produção / Vercel */
+  /** URL canônica para ambiente de produção / Vercel (customizada ou padrão) */
   productionStoreUrl: string;
-  /** URL canônica para ambiente de produção / Vercel */
+  /** URL canônica para ambiente de produção / Vercel (customizada ou padrão) */
   productionAdminUrl: string;
+  /** Indica se o tenant possui URLs personalizadas cadastradas */
+  hasCustomUrls: boolean;
+  /** URL customizada da loja, se houver */
+  customStoreUrl: string | null;
+  /** URL customizada do painel, se houver */
+  customAdminUrl: string | null;
 }
 
 export interface ResolveUrlOptions {
   forceEnv?: 'local' | 'production';
   hostname?: string;
   port?: string | number;
+  customStoreUrl?: string | null;
+  customAdminUrl?: string | null;
 }
 
 /**
@@ -136,6 +144,11 @@ export function getTenantStoreUrl(slug: string, options?: ResolveUrlOptions): st
     return `http://${cleanSlug}.localhost${port}`;
   }
 
+  // Se houver URL customizada para a loja, ela tem precedência em ambiente de produção
+  if (options?.customStoreUrl && options.customStoreUrl.trim()) {
+    return options.customStoreUrl.trim();
+  }
+
   const storeDomain = getStoreBaseDomain(options?.hostname);
   return `https://${cleanSlug}.${storeDomain}`;
 }
@@ -157,6 +170,11 @@ export function getTenantAdminUrl(slug: string, options?: ResolveUrlOptions): st
     return `http://${cleanSlug}.localhost${port}`;
   }
 
+  // Se houver URL customizada para o painel, ela tem precedência em ambiente de produção
+  if (options?.customAdminUrl && options.customAdminUrl.trim()) {
+    return options.customAdminUrl.trim();
+  }
+
   const pizzariaDomain = getPizzariaBaseDomain(options?.hostname);
   const suffix = getOperationalSuffix();
   return `https://${cleanSlug}${suffix}.${pizzariaDomain}`;
@@ -165,7 +183,12 @@ export function getTenantAdminUrl(slug: string, options?: ResolveUrlOptions): st
 /**
  * Retorna um pacote consolidado contendo as URLs ativas e de ambos os ambientes.
  */
-export function getTenantAllUrls(slug: string, customHostname?: string): TenantUrlBundle {
+export function getTenantAllUrls(
+  slug: string,
+  customHostname?: string,
+  customStoreUrl?: string | null,
+  customAdminUrl?: string | null,
+): TenantUrlBundle {
   const cleanSlug = slug.trim().toLowerCase();
   const isLocal = isLocalEnvironment(customHostname);
   const environment: 'local' | 'production' = isLocal ? 'local' : 'production';
@@ -177,8 +200,14 @@ export function getTenantAllUrls(slug: string, customHostname?: string): TenantU
   const pizzariaDomain = getPizzariaBaseDomain(customHostname);
   const suffix = getOperationalSuffix();
 
-  const productionStoreUrl = `https://${cleanSlug}.${storeDomain}`;
-  const productionAdminUrl = `https://${cleanSlug}${suffix}.${pizzariaDomain}`;
+  const defaultProductionStoreUrl = `https://${cleanSlug}.${storeDomain}`;
+  const defaultProductionAdminUrl = `https://${cleanSlug}${suffix}.${pizzariaDomain}`;
+
+  const hasCustomStore = Boolean(customStoreUrl && customStoreUrl.trim());
+  const hasCustomAdmin = Boolean(customAdminUrl && customAdminUrl.trim());
+
+  const productionStoreUrl = hasCustomStore ? customStoreUrl!.trim() : defaultProductionStoreUrl;
+  const productionAdminUrl = hasCustomAdmin ? customAdminUrl!.trim() : defaultProductionAdminUrl;
 
   return {
     environment,
@@ -189,5 +218,8 @@ export function getTenantAllUrls(slug: string, customHostname?: string): TenantU
     localAdminUrl,
     productionStoreUrl,
     productionAdminUrl,
+    hasCustomUrls: hasCustomStore || hasCustomAdmin,
+    customStoreUrl: hasCustomStore ? customStoreUrl!.trim() : null,
+    customAdminUrl: hasCustomAdmin ? customAdminUrl!.trim() : null,
   };
 }

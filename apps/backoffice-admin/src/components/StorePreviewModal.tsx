@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Modal, Badge, Button } from '@pizzaria/ui';
+import { Modal, Badge, Button, Input } from '@pizzaria/ui';
 import { formatCurrency } from '../lib/utils/formatters';
 import { getTenantAllUrls } from '../lib/utils/tenant-urls';
 import type {
@@ -17,6 +17,7 @@ interface StorePreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   onToggleSecurityBlock: (tenant: TenantWithDetails) => void;
+  onUpdateTenantUrls?: (updatedTenant: TenantWithDetails) => void;
 }
 
 export function StorePreviewModal({
@@ -24,6 +25,7 @@ export function StorePreviewModal({
   isOpen,
   onClose,
   onToggleSecurityBlock,
+  onUpdateTenantUrls,
 }: StorePreviewModalProps) {
   const [activeTab, setActiveTab] = useState<'web' | 'mobile'>('web');
 
@@ -49,6 +51,14 @@ export function StorePreviewModal({
   // Environment & URL state
   const [showAltUrls, setShowAltUrls] = useState(false);
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
+  const [isEditingUrls, setIsEditingUrls] = useState(false);
+  const [customStoreInput, setCustomStoreInput] = useState('');
+  const [customAdminInput, setCustomAdminInput] = useState('');
+  const [isSavingUrls, setIsSavingUrls] = useState(false);
+  const [urlsFeedback, setUrlsFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const handleCopyUrl = (url: string, label: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -67,6 +77,11 @@ export function StorePreviewModal({
   // Initialize form defaults when tenant changes
   useEffect(() => {
     if (!tenant) return;
+
+    setCustomStoreInput(tenant.custom_store_url || '');
+    setCustomAdminInput(tenant.custom_admin_url || '');
+    setIsEditingUrls(false);
+    setUrlsFeedback(null);
 
     const shortName = tenant.business_name.split(' ')[0] || tenant.slug;
     setAppDisplayName(shortName.slice(0, 12));
@@ -138,7 +153,94 @@ export function StorePreviewModal({
     }
   };
 
-  const urls = getTenantAllUrls(tenant.slug);
+  const handleSaveCustomUrls = async () => {
+    setIsSavingUrls(true);
+    setUrlsFeedback(null);
+    try {
+      const res = await fetch(`/api/tenants/${tenant.id}/urls`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          store_url: customStoreInput.trim() || null,
+          admin_url: customAdminInput.trim() || null,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Falha ao salvar links customizados.');
+      }
+
+      setUrlsFeedback({
+        type: 'success',
+        text: 'Links do Vercel/Produção atualizados com sucesso!',
+      });
+
+      if (onUpdateTenantUrls && data.data) {
+        onUpdateTenantUrls(data.data);
+      }
+      setTimeout(() => {
+        setIsEditingUrls(false);
+        setUrlsFeedback(null);
+      }, 1500);
+    } catch (err) {
+      setUrlsFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao salvar URLs.',
+      });
+    } finally {
+      setIsSavingUrls(false);
+    }
+  };
+
+  const handleResetDefaultUrls = async () => {
+    setIsSavingUrls(true);
+    setUrlsFeedback(null);
+    try {
+      const res = await fetch(`/api/tenants/${tenant.id}/urls`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          store_url: null,
+          admin_url: null,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Falha ao restaurar links padrão.');
+      }
+
+      setCustomStoreInput('');
+      setCustomAdminInput('');
+      setUrlsFeedback({
+        type: 'success',
+        text: 'Links restaurados para o padrão automático do Vercel!',
+      });
+
+      if (onUpdateTenantUrls && data.data) {
+        onUpdateTenantUrls(data.data);
+      }
+      setTimeout(() => {
+        setIsEditingUrls(false);
+        setUrlsFeedback(null);
+      }, 1500);
+    } catch (err) {
+      setUrlsFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao restaurar URLs.',
+      });
+    } finally {
+      setIsSavingUrls(false);
+    }
+  };
+
+  const urls = getTenantAllUrls(
+    tenant.slug,
+    undefined,
+    tenant.custom_store_url,
+    tenant.custom_admin_url,
+  );
 
   return (
     <Modal
@@ -159,6 +261,11 @@ export function StorePreviewModal({
               <Badge variant={urls.isLocal ? 'warning' : 'primary'} size="sm">
                 {urls.isLocal ? '💻 Localhost' : '🌐 Produção Vercel'}
               </Badge>
+              {urls.hasCustomUrls && (
+                <Badge variant="info" size="sm">
+                  ✏️ Link Personalizado
+                </Badge>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono mt-0.5">
               <a
@@ -182,11 +289,26 @@ export function StorePreviewModal({
               </a>
               <button
                 type="button"
-                onClick={() => setShowAltUrls(!showAltUrls)}
+                onClick={() => {
+                  setShowAltUrls(!showAltUrls);
+                  if (!showAltUrls) setIsEditingUrls(false);
+                }}
                 className="text-[11px] font-sans font-semibold text-text-sec-light dark:text-text-sec-dark hover:text-text-main-light dark:hover:text-text-main-dark underline ml-1 cursor-pointer"
                 title="Alternar exibição de URLs de produção e desenvolvimento local"
               >
                 {showAltUrls ? 'Ocultar outros links' : 'Outros links ▾'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingUrls(!isEditingUrls);
+                  if (!isEditingUrls) setShowAltUrls(false);
+                }}
+                className="text-[11px] font-sans font-semibold text-brand-primary hover:underline ml-1 cursor-pointer flex items-center gap-0.5"
+                title="Editar os links remotos do Vercel/Produção para este restaurante"
+              >
+                <span>✏️</span>
+                <span>{isEditingUrls ? 'Fechar edição' : 'Customizar Links Vercel'}</span>
               </button>
             </div>
           </div>
@@ -194,6 +316,91 @@ export function StorePreviewModal({
       }
     >
       <div className="space-y-5">
+        {/* URL Customization Editing Panel */}
+        {isEditingUrls && (
+          <div className="p-4 rounded-xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-brand-primary/40 dark:border-brand-primary/40 space-y-3 animate-in fade-in duration-150 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-light dark:border-border-dark pb-2">
+              <div>
+                <h4 className="font-extrabold text-xs text-text-main-light dark:text-text-main-dark flex items-center gap-1.5">
+                  <span>⚙️</span> Personalizar Links Remotos do Vercel / Produção
+                </h4>
+                <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark mt-0.5">
+                  No plano gratuito da Vercel, novos subdomínios precisam ser vinculados em{' '}
+                  <code className="font-mono bg-black/5 dark:bg-white/10 px-1 py-0.5 rounded">
+                    Settings &gt; Domains
+                  </code>{' '}
+                  ou podem utilizar query param no domínio padrão da Vercel (ex:{' '}
+                  <code className="font-mono bg-black/5 dark:bg-white/10 px-1 py-0.5 rounded">
+                    ?tenant={tenant.slug}
+                  </code>
+                  ).
+                </p>
+              </div>
+              {urls.hasCustomUrls && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetDefaultUrls}
+                  disabled={isSavingUrls}
+                  className="text-[11px] text-rose-600 dark:text-rose-400 hover:text-rose-700 font-bold shrink-0"
+                >
+                  Restaurar Padrão Vercel
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <Input
+                label="URL da Vitrine de Clientes (Loja Vercel)"
+                placeholder={`ex: https://${tenant.slug}.vercel.app ou https://meu-projeto.vercel.app/?tenant=${tenant.slug}`}
+                value={customStoreInput}
+                onChange={(e) => setCustomStoreInput(e.target.value)}
+                helperText="URL direta ou com query param para o cardápio do cliente"
+              />
+              <Input
+                label="URL do Painel Admin & KDS (Gestão Vercel)"
+                placeholder={`ex: https://${tenant.slug}-gestao.vercel.app ou https://meu-admin.vercel.app/?tenant=${tenant.slug}`}
+                value={customAdminInput}
+                onChange={(e) => setCustomAdminInput(e.target.value)}
+                helperText="URL direta ou com query param para o painel operacional do lojista"
+              />
+            </div>
+
+            {urlsFeedback && (
+              <div
+                className={`p-2.5 rounded-lg text-xs font-medium ${
+                  urlsFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                }`}
+              >
+                {urlsFeedback.text}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsEditingUrls(false)}
+                disabled={isSavingUrls}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSaveCustomUrls}
+                disabled={isSavingUrls}
+              >
+                {isSavingUrls ? 'Salvando...' : '💾 Salvar Links'}
+              </Button>
+            </div>
+          </div>
+        )}
         {/* Alternate URLs Collapsible Panel */}
         {showAltUrls && (
           <div className="p-3 rounded-xl bg-surface-light-subtle dark:bg-surface-dark-subtle border border-border-light dark:border-border-dark flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in duration-150">

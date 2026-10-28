@@ -27,6 +27,8 @@ export interface TenantWithDetails {
   days_until_renewal: number;
   suspension_reason?: string | null;
   suspended_at?: string | null;
+  custom_store_url?: string | null;
+  custom_admin_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -97,6 +99,8 @@ export interface CreateTenantInput {
   saas_fee_fixed: number;
   saas_fee_percent: number;
   plan_name?: string;
+  custom_store_url?: string;
+  custom_admin_url?: string;
 }
 
 // ==============================================================================

@@ -91,6 +91,11 @@ Para evitar referências incorretas a `localhost:3000` ou `:3001` quando o Backo
    - [`StorePreviewModal.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/StorePreviewModal.tsx): Apresenta badge de ambiente ativo (`💻 Localhost` ou `🌐 Produção Vercel`) com links funcionais para a vitrine e painel. O botão **"Outros links ▾"** expande um painel auxiliar permitindo copiar as URLs do ambiente alternativo (ex: copiar o endereço local estando em produção ou vice-versa).
    - [`TenantListTable.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantListTable.tsx): Botões de ação rápida contextuais (`[Loja Web ↗]` / `[Admin Web ↗]` em produção vs. `[Loja :3000 ↗]` / `[Admin :3001 ↗]` em desenvolvimento local).
    - [`TenantOnboardingWizard.tsx`](file:///d:/IAProjects/Pizzaria/apps/backoffice-admin/src/components/TenantOnboardingWizard.tsx): Na Etapa 2 (Subdomínio) e Etapa 4 (Resumo), projeta os endereços web que serão ativados em produção e informa os equivalentes de depuração local.
+4. **Customização de Links Remotos no Vercel (Edição 1-Click e API):**
+   - No plano gratuito/padrão da Vercel, novos subdomínios gratuitos `*.vercel.app` não possuem wildcard automático, demandando inclusão manual em `Settings > Domains` ou o uso de um domínio próprio corporativo com Wildcard DNS (`*.suaplataforma.com.br`).
+   - Para garantir autonomia total, o Superadmin dispõe do recurso **`[✏️ Customizar Links Vercel]`** no modal de visualização (`StorePreviewModal.tsx`) e na Etapa 2 do Onboarding (`TenantOnboardingWizard.tsx`), podendo cadastrar URLs personalizadas diretas ou com query param (ex: `https://pizzaria-web-client.vercel.app/?tenant=bella-napoli` ou domínio próprio `https://pedidos.bellanapoli.com.br`).
+   - As URLs customizadas são persistidas via API `PATCH /api/tenants/[id]/urls` em `public.tenant_settings.gateway_settings_json.custom_urls`, gerando evento de auditoria SIEM (`UPDATE_TENANT_CUSTOM_URLS`).
+   - O botão **`[Restaurar Padrão Vercel]`** permite retornar ao padrão automatizado a qualquer momento em 1 clique.
 
 ---
 

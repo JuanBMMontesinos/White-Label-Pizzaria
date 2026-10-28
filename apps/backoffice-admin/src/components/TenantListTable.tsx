@@ -148,7 +148,12 @@ export function TenantListTable({
                 {filteredTenants.map((tenant) => {
                   const isSuspended =
                     !tenant.active || tenant.subscription_status === 'suspended_overdue';
-                  const urls = getTenantAllUrls(tenant.slug);
+                  const urls = getTenantAllUrls(
+                    tenant.slug,
+                    undefined,
+                    tenant.custom_store_url,
+                    tenant.custom_admin_url,
+                  );
 
                   return (
                     <tr

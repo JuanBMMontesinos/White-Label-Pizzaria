@@ -203,6 +203,10 @@ interface DbTenantSettingsRow {
   saas_fee_percent: number | string;
   gateway_settings_json?: {
     saas_contract?: SaasContractMeta;
+    custom_urls?: {
+      store_url?: string | null;
+      admin_url?: string | null;
+    };
     [key: string]: unknown;
   } | null;
 }
@@ -431,6 +435,14 @@ export async function getTenants(): Promise<TenantWithDetails[]> {
         days_until_renewal: computeDaysUntilRenewal(renewalDate),
         suspension_reason: row.suspension_reason ?? contract?.suspension_reason ?? null,
         suspended_at: row.suspended_at ?? contract?.suspended_at ?? null,
+        custom_store_url:
+          settings?.gateway_settings_json?.custom_urls?.store_url ||
+          fallback?.custom_store_url ||
+          null,
+        custom_admin_url:
+          settings?.gateway_settings_json?.custom_urls?.admin_url ||
+          fallback?.custom_admin_url ||
+          null,
         created_at: row.created_at,
         updated_at: row.updated_at,
       };
@@ -917,6 +929,10 @@ export async function createTenant(input: CreateTenantInput): Promise<TenantWith
         saas_fee_percent: saasFeePercent,
         gateway_settings_json: {
           saas_contract: saasContract,
+          custom_urls: {
+            store_url: input.custom_store_url?.trim() || null,
+            admin_url: input.custom_admin_url?.trim() || null,
+          },
         },
       },
       { onConflict: 'tenant_id' },
@@ -980,6 +996,8 @@ export async function createTenant(input: CreateTenantInput): Promise<TenantWith
     orders_count: 0,
     renewal_date: renewalDateStr,
     days_until_renewal: 30,
+    custom_store_url: input.custom_store_url?.trim() || null,
+    custom_admin_url: input.custom_admin_url?.trim() || null,
     created_at: now,
     updated_at: now,
   };
@@ -1175,6 +1193,112 @@ export async function setTenantActiveStatus(
       active,
       reason: updated.suspension_reason,
       tenant_slug: updated.slug,
+    },
+  });
+
+  return { success: true, tenant: updated };
+}
+
+export async function updateTenantCustomUrls(
+  id: string,
+  urls: { store_url?: string | null; admin_url?: string | null },
+): Promise<{ success: boolean; tenant: TenantWithDetails }> {
+  const tenants = await getTenants();
+  const current = tenants.find((t) => t.id === id);
+  if (!current) {
+    throw new Error('Instância de pizzaria não encontrada.');
+  }
+
+  const cleanStoreUrl = urls.store_url?.trim() ? urls.store_url.trim() : null;
+  const cleanAdminUrl = urls.admin_url?.trim() ? urls.admin_url.trim() : null;
+  const now = new Date().toISOString();
+
+  const supabase = getSupabaseAdminClient();
+  if (supabase) {
+    const settingsRes = await supabase
+      .from('tenant_settings')
+      .select('gateway_settings_json')
+      .eq('tenant_id', id)
+      .maybeSingle();
+
+    const currentGatewayJson =
+      (settingsRes.data?.gateway_settings_json as Record<string, unknown> | null) ?? {};
+
+    await supabase
+      .from('tenant_settings')
+      .update({
+        gateway_settings_json: {
+          ...currentGatewayJson,
+          custom_urls: {
+            store_url: cleanStoreUrl,
+            admin_url: cleanAdminUrl,
+          },
+        },
+        updated_at: now,
+      })
+      .eq('tenant_id', id);
+
+    await supabase.from('audit_logs').insert({
+      tenant_id: id,
+      actor_id: '00000000-0000-0000-0000-000000000001',
+      action: 'UPDATE_TENANT_CUSTOM_URLS',
+      resource: 'tenant_settings',
+      details_json: {
+        tenant_name: current.business_name,
+        previous_store_url: current.custom_store_url,
+        previous_admin_url: current.custom_admin_url,
+        new_store_url: cleanStoreUrl,
+        new_admin_url: cleanAdminUrl,
+        slug: current.slug,
+        actor: 'superadmin@pizzaria.platform',
+      },
+      ip_address: '127.0.0.1',
+    });
+  }
+
+  const updated: TenantWithDetails = {
+    ...current,
+    custom_store_url: cleanStoreUrl,
+    custom_admin_url: cleanAdminUrl,
+    updated_at: now,
+  };
+
+  const updatedList = tenantsStore.map((t) => (t.id === id ? updated : t));
+  tenantsStore.splice(0, tenantsStore.length, ...updatedList);
+
+  const auditItem: AuditLogItem = {
+    id: `log-${Date.now()}`,
+    tenant_id: updated.id,
+    tenant_name: updated.business_name,
+    actor_id: '00000000-0000-0000-0000-000000000001',
+    actor_name: 'Superadmin Global (Dono do SaaS)',
+    action: 'UPDATE_TENANT_CUSTOM_URLS',
+    resource: 'tenant_settings',
+    details: {
+      tenant_name: current.business_name,
+      previous_store_url: current.custom_store_url,
+      previous_admin_url: current.custom_admin_url,
+      new_store_url: cleanStoreUrl,
+      new_admin_url: cleanAdminUrl,
+      slug: updated.slug,
+    },
+    ip_address: '127.0.0.1',
+    timestamp: now,
+  };
+
+  auditLogsStore.unshift(auditItem);
+
+  logSecurityAudit({
+    action: 'UPDATE_TENANT_CUSTOM_URLS',
+    actorId: '00000000-0000-0000-0000-000000000001',
+    actorRole: 'superadmin',
+    resourceType: 'tenant_settings',
+    resourceId: updated.id,
+    status: 'SUCCESS',
+    details: {
+      tenant_slug: updated.slug,
+      store_url: cleanStoreUrl,
+      admin_url: cleanAdminUrl,
     },
   });
 

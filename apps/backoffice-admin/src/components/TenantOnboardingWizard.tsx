@@ -57,9 +57,12 @@ export function TenantOnboardingWizard({
   const [ownerPassword, setOwnerPassword] = useState('PizzariaPass123!');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Slug State
+  // Slug & Custom URLs State
   const [slug, setSlug] = useState('');
   const [isSlugManual, setIsSlugManual] = useState(false);
+  const [customStoreUrl, setCustomStoreUrl] = useState('');
+  const [customAdminUrl, setCustomAdminUrl] = useState('');
+  const [showCustomUrlFields, setShowCustomUrlFields] = useState(false);
 
   // Visual Branding State
   const [primaryColor, setPrimaryColor] = useState('#C1121F');
@@ -75,7 +78,12 @@ export function TenantOnboardingWizard({
   const secondaryColorInputId = useId();
 
   // Dynamic white-label URLs matching the active environment (Localhost vs Vercel)
-  const wizardUrls = getTenantAllUrls(slug || 'pizzasxpto');
+  const wizardUrls = getTenantAllUrls(
+    slug || 'pizzasxpto',
+    undefined,
+    customStoreUrl,
+    customAdminUrl,
+  );
 
   // Auto-generate slug when typing business name if not manually modified
   const handleBusinessNameChange = (val: string) => {
@@ -171,6 +179,8 @@ export function TenantOnboardingWizard({
         saas_monthly_fee: saasMonthlyFee,
         saas_fee_fixed: saasFeeFixedPayload,
         saas_fee_percent: saasFeePercentPayload,
+        custom_store_url: customStoreUrl.trim() || undefined,
+        custom_admin_url: customAdminUrl.trim() || undefined,
       };
 
       const res = await fetch('/api/tenants', {
@@ -193,6 +203,9 @@ export function TenantOnboardingWizard({
       setPhone('');
       setOwnerEmail('');
       setSlug('');
+      setCustomStoreUrl('');
+      setCustomAdminUrl('');
+      setShowCustomUrlFields(false);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro inesperado na criação.';
       setErrorMessage(msg);
@@ -423,6 +436,44 @@ export function TenantOnboardingWizard({
                   Acesso Lojista
                 </Badge>
               </div>
+            </div>
+
+            {/* Optional Custom Vercel / Production URLs */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCustomUrlFields(!showCustomUrlFields)}
+                className="text-xs font-semibold text-brand-primary hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <span>{showCustomUrlFields ? '▾' : '▸'}</span>
+                <span>⚙️ Customizar Links do Vercel / Produção (Opcional)</span>
+              </button>
+
+              {showCustomUrlFields && (
+                <div className="mt-3 p-3.5 rounded-xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark space-y-3 animate-in fade-in duration-150">
+                  <p className="text-[11px] text-text-sec-light dark:text-text-sec-dark">
+                    Caso sua hospedagem na Vercel utilize outra URL ou query param (ex:{' '}
+                    <code className="font-mono bg-black/5 dark:bg-white/10 px-1 py-0.5 rounded">
+                      ?tenant={slug || 'pizzasxpto'}
+                    </code>
+                    ), você pode personalizar os links de produção agora:
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <Input
+                      label="URL Personalizada da Loja (Vercel)"
+                      placeholder={`ex: https://${slug || 'pizzasxpto'}.vercel.app ou https://meu-projeto.vercel.app/?tenant=${slug || 'pizzasxpto'}`}
+                      value={customStoreUrl}
+                      onChange={(e) => setCustomStoreUrl(e.target.value)}
+                    />
+                    <Input
+                      label="URL Personalizada do Painel Admin (Vercel)"
+                      placeholder={`ex: https://${slug || 'pizzasxpto'}-gestao.vercel.app ou https://meu-admin.vercel.app/?tenant=${slug || 'pizzasxpto'}`}
+                      value={customAdminUrl}
+                      onChange={(e) => setCustomAdminUrl(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-900 dark:text-emerald-200">

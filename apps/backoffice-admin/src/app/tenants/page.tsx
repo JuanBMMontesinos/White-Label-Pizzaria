@@ -218,6 +218,10 @@ export default function TenantsManagementPage() {
         isOpen={!!selectedPreviewTenant}
         onClose={() => setSelectedPreviewTenant(null)}
         onToggleSecurityBlock={(tenant) => setSelectedSecurityTenant(tenant)}
+        onUpdateTenantUrls={(updatedTenant) => {
+          setSelectedPreviewTenant(updatedTenant);
+          setTenants((prev) => prev.map((t) => (t.id === updatedTenant.id ? updatedTenant : t)));
+        }}
       />
 
       {/* Audit Logs SIEM Modal */}
