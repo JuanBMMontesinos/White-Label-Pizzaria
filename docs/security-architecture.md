@@ -115,6 +115,10 @@ Para elevar o nível de proteção do painel de operações (`apps/web-pizzaria`
      - `USER_PASSWORD_RESET`: Redefinição administrativa de senha com geração de credencial temporária.
      - `USER_PERMISSIONS_UPDATED`: Concessão individual (`+`), revogação individual (`-`) ou restauração do cargo padrão na matriz de 34 permissões.
 
+4. **Isolamento de Tenants e Prevenção de Enumeração de Clientes no Login (`apps/web-pizzaria`)**:
+   - Para prevenir **Information Exposure / Tenant Enumeration (CWE-200 / OWASP A01)**, o diretório de seleção de pizzarias na tela de login (`DevPortalDirectory`) é **estritamente desativado em produção e em deployments da Vercel** (`return null`).
+   - Cada pizzaria opera sob subdomínio isolado (ex: `forneria-napoletana-gestao.vercel.app` ou domínio customizado). Em desenvolvimento local (`*.localhost`), o diretório consulta dinamicamente o banco de dados via `fetchDynamicPortalTenants()`, refletindo novas pizzarias cadastradas no Backoffice instantaneamente para fins de teste e produtividade de engenharia.
+
 ---
 
 ## 3. Matriz de Mitigação OWASP Top 10

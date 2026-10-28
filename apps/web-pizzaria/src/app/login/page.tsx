@@ -18,13 +18,16 @@ import { useTenantSession } from '../../components/providers/TenantSessionProvid
 import {
   buildPortalTenantUrl,
   extractSubdomainSlug,
-  formatPortalTenantHost,
   getDefaultRouteForRole,
   isOperationalRole,
   isRouteAllowedForRole,
   PORTAL_TENANTS,
   resolvePortalTenant,
+  normalizeOperationalSlug,
+  type PortalTenantInfo,
 } from '../../lib/rbac';
+import { isDevPortalDirectoryEnabled } from '../../lib/portal-tenants';
+import { DevPortalDirectory } from '../../components/auth/DevPortalDirectory';
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -36,6 +39,10 @@ function LoginForm() {
   const expectedName = searchParams.get('expectedName');
 
   const currentHost = typeof window !== 'undefined' ? window.location.host : null;
+  const isDev = useMemo(() => isDevPortalDirectoryEnabled(), []);
+  const [dynamicTenants, setDynamicTenants] = useState<PortalTenantInfo[]>(() => [
+    ...PORTAL_TENANTS,
+  ]);
 
   const currentHostSubdomain = useMemo(() => {
     if (!currentHost) return hasSubdomain ? tenant.slug : null;
@@ -43,12 +50,25 @@ function LoginForm() {
   }, [currentHost, hasSubdomain, tenant.slug]);
 
   const subdomainTenant = useMemo(() => {
+    if (currentHostSubdomain) {
+      const normalizedSub = normalizeOperationalSlug(currentHostSubdomain);
+      const matched = dynamicTenants.find(
+        (t) =>
+          t.slug === currentHostSubdomain ||
+          normalizeOperationalSlug(t.slug) === normalizedSub ||
+          t.id === currentHostSubdomain,
+      );
+      if (matched) {
+        return matched;
+      }
+    }
+
     const resolved = resolvePortalTenant(currentHostSubdomain);
     if (resolved) {
       return hasSubdomain && tenant.id === resolved.id ? tenant : resolved;
     }
     return hasSubdomain ? tenant : null;
-  }, [currentHostSubdomain, hasSubdomain, tenant]);
+  }, [currentHostSubdomain, dynamicTenants, hasSubdomain, tenant]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -244,7 +264,9 @@ function LoginForm() {
           <CardDescription className="text-text-sec-light dark:text-text-sec-dark mt-1">
             {subdomainTenant
               ? `Acesso restrito à equipe operacional de ${subdomainTenant.name}`
-              : 'Acesse com sua credencial corporativa ou selecione o portal exclusivo da sua pizzaria abaixo'}
+              : isDev
+                ? 'Acesse com sua credencial corporativa ou selecione o portal exclusivo da sua pizzaria abaixo'
+                : 'Acesse com suas credenciais corporativas autorizadas'}
           </CardDescription>
         </CardHeader>
 
@@ -280,7 +302,9 @@ function LoginForm() {
                   ? 'admin@doncorleone.com.br'
                   : subdomainTenant?.slug === 'pizzaria-teste-online'
                     ? 'admin@pizzariateste.com.br'
-                    : 'admin@napoletana.com.br'
+                    : subdomainTenant?.slug
+                      ? `admin@${subdomainTenant.slug.replace(/-(pizzaria|artesanal|gourmet|online)$/, '')}.com.br`
+                      : 'admin@napoletana.com.br'
               }
             />
 
@@ -309,44 +333,12 @@ function LoginForm() {
         </CardContent>
       </Card>
 
-      {/* Dedicated Subdomain Directory when accessing root localhost:3001 or switching portals */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-5 shadow-sm">
-        <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3 text-center">
-          Portais Operacionais Isolados por Pizzaria
-        </p>
-        <div className="grid grid-cols-1 gap-2.5">
-          {PORTAL_TENANTS.map((item) => {
-            const isCurrent = subdomainTenant?.id === item.id;
-            const portalUrl = buildPortalTenantUrl(item.slug, currentHost, '/');
-            const portalHostLabel = formatPortalTenantHost(item.slug, currentHost);
-
-            return (
-              <a
-                key={item.id}
-                href={portalUrl}
-                className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs transition-all ${
-                  isCurrent
-                    ? 'border-orange-500/60 bg-orange-500/10 text-orange-700 dark:text-orange-300 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-orange-500/40 text-slate-700 dark:text-slate-300'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span>🍕</span>
-                  <div>
-                    <div className="font-bold">{item.name}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                      {portalHostLabel}
-                    </div>
-                  </div>
-                </div>
-                <span className="text-[11px] font-bold">
-                  {isCurrent ? 'Portal Atual' : 'Acessar →'}
-                </span>
-              </a>
-            );
-          })}
-        </div>
-      </div>
+      {/* Dedicated Subdomain Directory: ONLY visible in local development, NEVER in production */}
+      <DevPortalDirectory
+        currentHost={currentHost}
+        currentSubdomainTenantId={subdomainTenant?.id}
+        onTenantsLoaded={setDynamicTenants}
+      />
     </div>
   );
 }

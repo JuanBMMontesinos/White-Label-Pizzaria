@@ -10,7 +10,7 @@
     "start": "next start --port 3001",
     "lint": "eslint src/",
     "type-check": "tsc --noEmit",
-    "test": "tsx --tsconfig tsconfig.json src/lib/rbac.test.ts"
+    "test": "tsx --tsconfig tsconfig.json src/lib/rbac.test.ts && tsx --tsconfig tsconfig.json src/lib/portal-tenants.test.ts"
   },
   "dependencies": {
     "@pizzaria/ai-engine": "workspace:*",

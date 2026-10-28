@@ -104,6 +104,17 @@ Para assegurar uma identidade visual premium nos navegadores, abas e atalhos PWA
 - **Web App Manifest (`src/app/manifest.ts` e `public/site.webmanifest`):** Metadados PWA com `theme_color: #fa6f29` e `background_color: #181311`.
 - **Integração no Layout (`src/app/layout.tsx`):** Declaração explícita no `generateMetadata` (`icons`, `manifest`) e tags `<link>` no `<head>` com `Viewport` definindo `themeColor: '#fa6f29'`.
 
+### 4.2 Isolamento Estrito de Tenants no Login (`apps/web-pizzaria`)
+
+Para atender aos mais altos requisitos de segurança multi-tenant, privacidade corporativa e conformidade B2B:
+
+- **Em Produção (Vercel e Domínios Personalizados):**
+  - O seletor/diretório de outras pizzarias no rodapé da tela de login (`DevPortalDirectory`) é **estritamente desativado** (`return null`).
+  - Nenhuma lista de pizzarias clientes da plataforma é exposta publicamente. Cada estabelecimento acessa com exclusividade o seu próprio subdomínio ou domínio customizado (ex: `https://forneria-napoletana-gestao.vercel.app` ou `https://admin.fornerianapoletana.com.br`), garantindo **Zero Information Disclosure** e isolamento absoluto de marca.
+- **Em Desenvolvimento Local (`localhost`, `127.0.0.1`, `*.localhost:3001`):**
+  - O componente [`DevPortalDirectory`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/auth/DevPortalDirectory.tsx) consulta dinamicamente o banco de dados Supabase via [`fetchDynamicPortalTenants()`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/portal-tenants.ts).
+  - Todas as pizzarias ativas cadastradas são listadas em tempo real. Sempre que uma nova unidade for provisionada no Backoffice Master (`apps/backoffice-admin`), ela passa a constar automaticamente no diretório de desenvolvimento, com botão de recarga instantânea e fallback seguro para as sementes locais.
+
 ---
 
 ## 🌐 5. Publicação do Backoffice SaaS (`apps/backoffice-admin`) na Vercel
