@@ -12,6 +12,8 @@ import { supabaseAdmin } from '../../../lib/supabase.js';
 import { logger } from '../../../lib/logger.js';
 import { NotFoundError, UnauthorizedError, BadRequestError } from '../../../lib/errors.js';
 import { customerProvisioningService } from './customer-provisioning.service.js';
+import { PizzariaOrderAgentEngine, getAiEngineClient } from '@pizzaria/ai-engine';
+import { supabaseOrderAgentDataProvider } from './supabase-data-provider.js';
 
 export interface IChannelsService {
   getPublicChannels(tenantSlugOrId: string): Promise<TenantPublicChannels>;
@@ -32,6 +34,18 @@ export interface IChannelsService {
 }
 
 export class ChannelsService implements IChannelsService {
+  private agentEngine: PizzariaOrderAgentEngine | null = null;
+
+  private getAgentEngine(): PizzariaOrderAgentEngine {
+    if (!this.agentEngine) {
+      this.agentEngine = new PizzariaOrderAgentEngine({
+        aiClient: getAiEngineClient(),
+        dataProvider: supabaseOrderAgentDataProvider,
+      });
+    }
+    return this.agentEngine;
+  }
+
   private get db() {
     return supabaseAdmin;
   }
@@ -213,7 +227,9 @@ export class ChannelsService implements IChannelsService {
     // 1. Localiza a pizzaria vinculada a esta instância
     const { data: channelSettings, error: findErr } = await this.db
       .from('tenant_channel_settings')
-      .select('tenant_id, whatsapp_enabled, allow_ai_orders, agent_name')
+      .select(
+        'tenant_id, whatsapp_enabled, allow_ai_orders, agent_name, agent_tone, whatsapp_instance_name',
+      )
       .eq('whatsapp_instance_name', payload.instance)
       .maybeSingle();
 
@@ -262,7 +278,7 @@ export class ChannelsService implements IChannelsService {
       }
       case 'messages.upsert': {
         // Mensagem recebida no WhatsApp
-        return this.processWhatsAppMessageUpsert(channelSettings.tenant_id, payload.data);
+        return this.processWhatsAppMessageUpsert(channelSettings, payload.data);
       }
       default:
         return { status: 'unhandled_event', processed: false };
@@ -273,9 +289,17 @@ export class ChannelsService implements IChannelsService {
    * Processa mensagem recebida de cliente no WhatsApp e garante deduplicação.
    */
   private async processWhatsAppMessageUpsert(
-    tenantId: string,
+    channelSettings: {
+      tenant_id: string;
+      whatsapp_enabled: boolean;
+      allow_ai_orders: boolean;
+      agent_name: string;
+      agent_tone?: string | null;
+      whatsapp_instance_name?: string | null;
+    },
     data?: Record<string, unknown>,
   ): Promise<{ status: string; processed: boolean; message?: string }> {
+    const tenantId = channelSettings.tenant_id;
     if (!data) return { status: 'no_data', processed: false };
 
     const key = data.key as Record<string, unknown> | undefined;
@@ -392,6 +416,64 @@ export class ChannelsService implements IChannelsService {
       })
       .eq('id', conversation.id);
 
+    // 3. Processa através do Agente de Pedidos LangGraph (se IA permitida e não estiver em transbordo)
+    if (channelSettings.allow_ai_orders && !conversation.is_human_handoff) {
+      try {
+        const engine = this.getAgentEngine();
+        const execution = await engine.processIncomingMessage({
+          tenantId,
+          channel: 'whatsapp',
+          externalContactId: phone,
+          incomingText: text,
+          contactName: pushName,
+          pizzeriaName: channelSettings.agent_name
+            ? `${channelSettings.agent_name} Pizzaria`
+            : 'Pizzaria',
+          agentName: channelSettings.agent_name || 'Luigi',
+          agentTone: (channelSettings.agent_tone as AgentTone) || 'cordial_e_agil',
+        });
+
+        // Grava mensagem gerada pela IA
+        await this.db.from('ai_agent_messages').insert({
+          conversation_id: conversation.id,
+          tenant_id: tenantId,
+          sender_type: 'ai_agent',
+          sender_id: channelSettings.agent_name || 'Luigi',
+          content: execution.replyText,
+          raw_payload: {},
+        });
+
+        // Atualiza estágio e estado da conversa
+        await this.db
+          .from('ai_agent_conversations')
+          .update({
+            current_stage: execution.stage,
+            cart_state: execution.cart as unknown as Json,
+            active_order_id: execution.orderId || conversation.active_order_id,
+            is_human_handoff: execution.isHumanHandoff,
+            handoff_reason: execution.handoffReason || conversation.handoff_reason,
+            last_message_preview: execution.replyText.slice(0, 100),
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversation.id);
+
+        if (channelSettings.whatsapp_instance_name) {
+          await this.sendWhatsAppMessage({
+            instanceName: channelSettings.whatsapp_instance_name,
+            number: phone,
+            text: execution.replyText,
+          });
+        }
+
+        return { status: 'processed_by_ai', processed: true, message: execution.replyText };
+      } catch (agentErr) {
+        logger.error(
+          { err: agentErr, tenantId, phone },
+          '[ChannelsService] Erro ao processar mensagem com agente IA no WhatsApp',
+        );
+      }
+    }
+
     return { status: 'message_queued', processed: true };
   }
 
@@ -405,7 +487,9 @@ export class ChannelsService implements IChannelsService {
   ): Promise<{ status: string; processed: boolean; message?: string }> {
     const { data: settings } = await this.db
       .from('tenant_channel_settings')
-      .select('tenant_id, telegram_enabled, telegram_webhook_secret')
+      .select(
+        'tenant_id, telegram_enabled, telegram_webhook_secret, telegram_bot_token, agent_name, agent_tone, allow_ai_orders',
+      )
       .eq('tenant_id', tenantId)
       .maybeSingle();
 
@@ -485,7 +569,117 @@ export class ChannelsService implements IChannelsService {
       })
       .eq('id', conversation.id);
 
+    // 3. Processa através do Agente de Pedidos LangGraph (se IA permitida e não estiver em transbordo)
+    if (settings.allow_ai_orders && !conversation.is_human_handoff) {
+      try {
+        const engine = this.getAgentEngine();
+        const execution = await engine.processIncomingMessage({
+          tenantId,
+          channel: 'telegram',
+          externalContactId: chatId,
+          incomingText: text,
+          contactName: senderName,
+          pizzeriaName: settings.agent_name ? `${settings.agent_name} Pizzaria` : 'Pizzaria',
+          agentName: settings.agent_name || 'Luigi',
+          agentTone: (settings.agent_tone as AgentTone) || 'cordial_e_agil',
+        });
+
+        await this.db.from('ai_agent_messages').insert({
+          conversation_id: conversation.id,
+          tenant_id: tenantId,
+          sender_type: 'ai_agent',
+          sender_id: settings.agent_name || 'Luigi',
+          content: execution.replyText,
+          raw_payload: {},
+        });
+
+        await this.db
+          .from('ai_agent_conversations')
+          .update({
+            current_stage: execution.stage,
+            cart_state: execution.cart as unknown as Json,
+            active_order_id: execution.orderId || conversation.active_order_id,
+            is_human_handoff: execution.isHumanHandoff,
+            handoff_reason: execution.handoffReason || conversation.handoff_reason,
+            last_message_preview: execution.replyText.slice(0, 100),
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversation.id);
+
+        if (settings.telegram_bot_token) {
+          await this.sendTelegramMessage({
+            botToken: settings.telegram_bot_token,
+            chatId,
+            text: execution.replyText,
+          });
+        }
+
+        return { status: 'processed_by_ai', processed: true, message: execution.replyText };
+      } catch (agentErr) {
+        logger.error(
+          { err: agentErr, tenantId, chatId },
+          '[ChannelsService] Erro ao processar mensagem com agente IA no Telegram',
+        );
+      }
+    }
+
     return { status: 'message_queued', processed: true };
+  }
+
+  /**
+   * Despacha mensagem de texto via Evolution API para o WhatsApp do cliente.
+   */
+  async sendWhatsAppMessage(params: {
+    instanceName: string;
+    number: string;
+    text: string;
+  }): Promise<void> {
+    const evolutionUrl = process.env.EVOLUTION_API_URL || 'http://localhost:8080';
+    const apiKey = process.env.EVOLUTION_API_KEY || 'pizzaria_evolution_master_key_2026';
+
+    try {
+      await fetch(`${evolutionUrl}/message/sendText/${params.instanceName}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: apiKey,
+        },
+        body: JSON.stringify({
+          number: params.number,
+          text: params.text,
+        }),
+      });
+    } catch (err) {
+      logger.warn(
+        { err, params },
+        '[ChannelsService] Não foi possível despachar mensagem WhatsApp (Evolution API offline)',
+      );
+    }
+  }
+
+  /**
+   * Despacha mensagem de texto para o chat do Telegram do cliente via Telegram Bot API.
+   */
+  async sendTelegramMessage(params: {
+    botToken: string;
+    chatId: string;
+    text: string;
+  }): Promise<void> {
+    try {
+      await fetch(`https://api.telegram.org/bot${params.botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: params.chatId,
+          text: params.text,
+        }),
+      });
+    } catch (err) {
+      logger.warn(
+        { err, params },
+        '[ChannelsService] Não foi possível despachar mensagem Telegram',
+      );
+    }
   }
 
   private mapToSettings(row: Record<string, unknown>): TenantChannelSettings {

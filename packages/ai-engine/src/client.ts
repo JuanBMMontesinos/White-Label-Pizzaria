@@ -117,11 +117,12 @@ export class AiEngineClient {
   /**
    * Retrieves or instantiates a cached GoogleGenAI client for the given API key.
    */
-  private getGenAi(apiKey: string): GoogleGenAI {
-    let client = this.genAiInstances.get(apiKey);
+  public getGenAi(apiKey?: string): GoogleGenAI {
+    const key = apiKey || this.keyManager.getActiveKey().key;
+    let client = this.genAiInstances.get(key);
     if (!client) {
-      client = new GoogleGenAI({ apiKey });
-      this.genAiInstances.set(apiKey, client);
+      client = new GoogleGenAI({ apiKey: key });
+      this.genAiInstances.set(key, client);
     }
     return client;
   }

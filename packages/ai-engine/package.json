@@ -41,6 +41,11 @@
       "types": "./dist/dynamic-pricing/index.d.ts",
       "import": "./dist/dynamic-pricing/index.js",
       "default": "./dist/dynamic-pricing/index.js"
+    },
+    "./order-agent": {
+      "types": "./dist/order-agent/index.d.ts",
+      "import": "./dist/order-agent/index.js",
+      "default": "./dist/order-agent/index.js"
     }
   },
   "files": [
@@ -55,6 +60,10 @@
   },
   "dependencies": {
     "@google/genai": "^2.27.0",
+    "@langchain/core": "^1.3.5",
+    "@langchain/langgraph": "^1.7.2",
+    "@pizzaria/api-contracts": "workspace:*",
+    "@pizzaria/database": "workspace:*",
     "zod": "^3.24.2",
     "zod-to-json-schema": "^3.25.2"
   },

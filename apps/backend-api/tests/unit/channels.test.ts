@@ -5,8 +5,9 @@ import {
   TelegramWebhookPayloadSchema,
   TenantPublicChannelsSchema,
 } from '@pizzaria/api-contracts';
+import { SupabaseOrderAgentDataProvider } from '../../src/modules/channels/services/supabase-data-provider.js';
 
-describe('Unit: Channels & AI Agent Schema Validation (Fase 1)', () => {
+describe('Unit: Channels & AI Agent Schema Validation (Fase 1 e 2)', () => {
   it('deve validar payload de atualização de configurações de canais com sucesso', () => {
     const validPayload = {
       whatsappEnabled: true,
@@ -95,5 +96,19 @@ describe('Unit: Channels & AI Agent Schema Validation (Fase 1)', () => {
     const parsed = TelegramWebhookPayloadSchema.parse(tgPayload);
     expect(parsed.message?.text).toBe('Qual o cardápio de hoje?');
     expect(parsed.message?.chat.id).toBe(12345678);
+  });
+
+  it('SupabaseOrderAgentDataProvider expõe todos os métodos da interface OrderAgentDataProvider', () => {
+    const provider = new SupabaseOrderAgentDataProvider();
+    expect(typeof provider.findCustomerByPhone).toBe('function');
+    expect(typeof provider.provisionCustomer).toBe('function');
+    expect(typeof provider.getCatalog).toBe('function');
+    expect(typeof provider.getSizesAndCrusts).toBe('function');
+    expect(typeof provider.getOperatingHours).toBe('function');
+    expect(typeof provider.calculateFreight).toBe('function');
+    expect(typeof provider.calculatePizzaPrice).toBe('function');
+    expect(typeof provider.createOfficialOrder).toBe('function');
+    expect(typeof provider.getOrderStatus).toBe('function');
+    expect(typeof provider.searchKnowledgeBase).toBe('function');
   });
 });
