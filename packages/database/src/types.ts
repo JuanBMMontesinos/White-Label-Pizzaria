@@ -259,6 +259,8 @@ export interface Database {
           city: string;
           state: string;
           reference_point: string | null;
+          channel_origin: 'web' | 'whatsapp' | 'telegram' | 'phone' | 'balcao';
+          notes: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -277,6 +279,8 @@ export interface Database {
           city?: string;
           state?: string;
           reference_point?: string | null;
+          channel_origin?: 'web' | 'whatsapp' | 'telegram' | 'phone' | 'balcao';
+          notes?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -295,6 +299,8 @@ export interface Database {
           city?: string;
           state?: string;
           reference_point?: string | null;
+          channel_origin?: 'web' | 'whatsapp' | 'telegram' | 'phone' | 'balcao';
+          notes?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -498,6 +504,8 @@ export interface Database {
           payment_method: PaymentMethod;
           payment_status: PaymentStatus;
           delivery_address_json: Json;
+          channel_origin: 'web' | 'whatsapp' | 'telegram' | 'kds_manual';
+          ai_conversation_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -524,6 +532,8 @@ export interface Database {
           payment_method: PaymentMethod;
           payment_status?: PaymentStatus;
           delivery_address_json?: Json;
+          channel_origin?: 'web' | 'whatsapp' | 'telegram' | 'kds_manual';
+          ai_conversation_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -550,6 +560,8 @@ export interface Database {
           payment_method?: PaymentMethod;
           payment_status?: PaymentStatus;
           delivery_address_json?: Json;
+          channel_origin?: 'web' | 'whatsapp' | 'telegram' | 'kds_manual';
+          ai_conversation_id?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -1138,9 +1150,267 @@ export interface Database {
         };
         Relationships: [];
       };
+      tenant_channel_settings: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          whatsapp_enabled: boolean;
+          whatsapp_phone_number: string | null;
+          whatsapp_phone_number_clean: string | null;
+          whatsapp_instance_name: string | null;
+          whatsapp_instance_token: string | null;
+          whatsapp_connection_status: 'disconnected' | 'qrcode' | 'connecting' | 'connected';
+          whatsapp_qrcode_base64: string | null;
+          telegram_enabled: boolean;
+          telegram_bot_token: string | null;
+          telegram_bot_username: string | null;
+          telegram_webhook_secret: string | null;
+          telegram_connection_status: 'disconnected' | 'connecting' | 'connected';
+          agent_name: string;
+          agent_welcome_message: string | null;
+          agent_tone: 'cordial_e_agil' | 'tradicional_italiano' | 'descontraido';
+          agent_auto_handoff_minutes: number;
+          proactive_order_updates: boolean;
+          allow_ai_orders: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          whatsapp_enabled?: boolean;
+          whatsapp_phone_number?: string | null;
+          whatsapp_phone_number_clean?: string | null;
+          whatsapp_instance_name?: string | null;
+          whatsapp_instance_token?: string | null;
+          whatsapp_connection_status?: 'disconnected' | 'qrcode' | 'connecting' | 'connected';
+          whatsapp_qrcode_base64?: string | null;
+          telegram_enabled?: boolean;
+          telegram_bot_token?: string | null;
+          telegram_bot_username?: string | null;
+          telegram_webhook_secret?: string | null;
+          telegram_connection_status?: 'disconnected' | 'connecting' | 'connected';
+          agent_name?: string;
+          agent_welcome_message?: string | null;
+          agent_tone?: 'cordial_e_agil' | 'tradicional_italiano' | 'descontraido';
+          agent_auto_handoff_minutes?: number;
+          proactive_order_updates?: boolean;
+          allow_ai_orders?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          whatsapp_enabled?: boolean;
+          whatsapp_phone_number?: string | null;
+          whatsapp_phone_number_clean?: string | null;
+          whatsapp_instance_name?: string | null;
+          whatsapp_instance_token?: string | null;
+          whatsapp_connection_status?: 'disconnected' | 'qrcode' | 'connecting' | 'connected';
+          whatsapp_qrcode_base64?: string | null;
+          telegram_enabled?: boolean;
+          telegram_bot_token?: string | null;
+          telegram_bot_username?: string | null;
+          telegram_webhook_secret?: string | null;
+          telegram_connection_status?: 'disconnected' | 'connecting' | 'connected';
+          agent_name?: string;
+          agent_welcome_message?: string | null;
+          agent_tone?: 'cordial_e_agil' | 'tradicional_italiano' | 'descontraido';
+          agent_auto_handoff_minutes?: number;
+          proactive_order_updates?: boolean;
+          allow_ai_orders?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ai_agent_conversations: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          channel: 'whatsapp' | 'telegram' | 'web';
+          external_contact_id: string;
+          contact_name: string | null;
+          customer_id: string | null;
+          active_order_id: string | null;
+          current_stage:
+            | 'greeting'
+            | 'browsing_menu'
+            | 'configuring_pizza'
+            | 'reviewing_cart'
+            | 'collecting_address'
+            | 'calculating_delivery'
+            | 'selecting_payment'
+            | 'awaiting_payment'
+            | 'tracking_order'
+            | 'human_handoff'
+            | 'completed';
+          is_human_handoff: boolean;
+          human_operator_id: string | null;
+          handoff_requested_at: string | null;
+          handoff_reason: string | null;
+          cart_state: Json;
+          metadata: Json;
+          last_message_preview: string | null;
+          last_message_at: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          channel: 'whatsapp' | 'telegram' | 'web';
+          external_contact_id: string;
+          contact_name?: string | null;
+          customer_id?: string | null;
+          active_order_id?: string | null;
+          current_stage?:
+            | 'greeting'
+            | 'browsing_menu'
+            | 'configuring_pizza'
+            | 'reviewing_cart'
+            | 'collecting_address'
+            | 'calculating_delivery'
+            | 'selecting_payment'
+            | 'awaiting_payment'
+            | 'tracking_order'
+            | 'human_handoff'
+            | 'completed';
+          is_human_handoff?: boolean;
+          human_operator_id?: string | null;
+          handoff_requested_at?: string | null;
+          handoff_reason?: string | null;
+          cart_state?: Json;
+          metadata?: Json;
+          last_message_preview?: string | null;
+          last_message_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          channel?: 'whatsapp' | 'telegram' | 'web';
+          external_contact_id?: string;
+          contact_name?: string | null;
+          customer_id?: string | null;
+          active_order_id?: string | null;
+          current_stage?:
+            | 'greeting'
+            | 'browsing_menu'
+            | 'configuring_pizza'
+            | 'reviewing_cart'
+            | 'collecting_address'
+            | 'calculating_delivery'
+            | 'selecting_payment'
+            | 'awaiting_payment'
+            | 'tracking_order'
+            | 'human_handoff'
+            | 'completed';
+          is_human_handoff?: boolean;
+          human_operator_id?: string | null;
+          handoff_requested_at?: string | null;
+          handoff_reason?: string | null;
+          cart_state?: Json;
+          metadata?: Json;
+          last_message_preview?: string | null;
+          last_message_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ai_agent_messages: {
+        Row: {
+          id: string;
+          conversation_id: string;
+          tenant_id: string;
+          sender_type: 'customer' | 'ai_agent' | 'human_operator' | 'system';
+          sender_id: string | null;
+          content: string;
+          raw_payload: Json;
+          message_id_external: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          conversation_id: string;
+          tenant_id: string;
+          sender_type: 'customer' | 'ai_agent' | 'human_operator' | 'system';
+          sender_id?: string | null;
+          content: string;
+          raw_payload?: Json;
+          message_id_external?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          conversation_id?: string;
+          tenant_id?: string;
+          sender_type?: 'customer' | 'ai_agent' | 'human_operator' | 'system';
+          sender_id?: string | null;
+          content?: string;
+          raw_payload?: Json;
+          message_id_external?: string | null;
+        };
+        Relationships: [];
+      };
+      ai_knowledge_base: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          category:
+            'alergicos' | 'ingredientes' | 'horarios' | 'entregas' | 'politicas' | 'faq_geral';
+          title: string;
+          content: string;
+          embedding: string | null;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          category:
+            'alergicos' | 'ingredientes' | 'horarios' | 'entregas' | 'politicas' | 'faq_geral';
+          title: string;
+          content: string;
+          embedding?: string | null;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          tenant_id?: string;
+          category?:
+            'alergicos' | 'ingredientes' | 'horarios' | 'entregas' | 'politicas' | 'faq_geral';
+          title?: string;
+          content?: string;
+          embedding?: string | null;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
-      [_ in never]: never;
+      tenant_public_channels: {
+        Row: {
+          tenant_id: string;
+          tenant_slug: string;
+          business_name: string;
+          whatsapp_enabled: boolean;
+          whatsapp_phone_number: string | null;
+          whatsapp_phone_number_clean: string | null;
+          telegram_enabled: boolean;
+          telegram_bot_username: string | null;
+          agent_name: string;
+          agent_welcome_message: string | null;
+          agent_tone: 'cordial_e_agil' | 'tradicional_italiano' | 'descontraido';
+          allow_ai_orders: boolean;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       current_user_tenant_id: {
@@ -1171,3 +1441,9 @@ export interface Database {
 export type DbProfile = Database['public']['Tables']['profiles']['Row'];
 export type DbRolePermission = Database['public']['Tables']['role_permissions']['Row'];
 export type DbUserPermission = Database['public']['Tables']['user_permissions']['Row'];
+export type DbTenantChannelSettings =
+  Database['public']['Tables']['tenant_channel_settings']['Row'];
+export type DbAiAgentConversation = Database['public']['Tables']['ai_agent_conversations']['Row'];
+export type DbAiAgentMessage = Database['public']['Tables']['ai_agent_messages']['Row'];
+export type DbAiKnowledgeBase = Database['public']['Tables']['ai_knowledge_base']['Row'];
+export type DbTenantPublicChannel = Database['public']['Views']['tenant_public_channels']['Row'];

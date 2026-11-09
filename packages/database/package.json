@@ -24,12 +24,14 @@
     "test": "node -e \"console.log('@pizzaria/database tests passed')\"",
     "db:lint": "supabase db lint",
     "db:test": "supabase test db",
-    "db:reset": "supabase db reset"
+    "db:reset": "supabase db reset",
+    "db:apply": "node scripts/apply-migration.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2"
   },
   "devDependencies": {
+    "postgres": "^4.1.0",
     "typescript": "^5.8.2"
   }
 }

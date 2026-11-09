@@ -103,6 +103,11 @@ erDiagram
     tenants ||--o{ dynamic_pricing_events : "1:N eventos de promoção e picos (tenant_id)"
     tenants ||--o{ tenant_customers : "1:N diretório isolado de clientes da loja (tenant_id)"
     tenants ||--o{ user_permissions : "1:N permissões customizadas por loja (tenant_id)"
+    tenants ||--o| tenant_channel_settings : "1:1 canais WhatsApp e Telegram (tenant_id)"
+    tenants ||--o{ ai_agent_conversations : "1:N sessões de atendimento IA (tenant_id)"
+    tenants ||--o{ ai_knowledge_base : "1:N base RAG pgvector (tenant_id)"
+    ai_agent_conversations ||--o{ ai_agent_messages : "1:N histórico de mensagens (conversation_id)"
+    ai_agent_conversations ||--o| orders : "1:1 origina pedido oficial (ai_conversation_id)"
 
     categories ||--o{ products : "1:N agrupa produtos (category_id)"
     products ||--o| pizza_flavors : "1:1 define preço adicional de sabor (product_id)"

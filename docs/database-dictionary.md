@@ -45,6 +45,11 @@ erDiagram
     tenants ||--o{ dynamic_pricing_events : "1:N eventos flash sale/pico (Fase 5)"
     tenants ||--o{ tenant_customers : "1:N clientes isolados por pizzaria"
     tenants ||--o{ user_permissions : "1:N permissões customizadas por loja (Fase 7)"
+    tenants ||--o| tenant_channel_settings : "1:1 canais WhatsApp e Telegram"
+    tenants ||--o{ ai_agent_conversations : "1:N sessões de atendimento IA"
+    tenants ||--o{ ai_knowledge_base : "1:N base RAG pgvector"
+    ai_agent_conversations ||--o{ ai_agent_messages : "1:N histórico mensagens"
+    ai_agent_conversations ||--o| orders : "1:1 origina pedido"
 
     categories ||--o{ products : "contém"
     products ||--o| pizza_flavors : "define sabor adicional"
@@ -1025,21 +1030,91 @@ supabase gen types typescript --local > packages/database/src/types.ts
 
 ### 8.4 Histórico de Migrações do Banco de Dados
 
-|  Versão   | Arquivo de Migração                                | Escopo e Principais Alterações                                                                                                                                                                                                                                                                                                                                                                                                   |
-| :-------: | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **00001** | `00001_initial_schema.sql`                         | Esquema base multi-tenant: `tenants`, `tenant_settings`, `profiles`, catálogo (`categories`, `products`, `sizes`, `flavors`), `orders`, `order_items`, `payments` e RLS inicial.                                                                                                                                                                                                                                                 |
-| **00002** | `00002_catalog_products_price.sql`                 | Ajustes e guardrails de precificação básica de catálogo.                                                                                                                                                                                                                                                                                                                                                                         |
-| **00003** | `00003_order_engine_lifecycle.sql`                 | Máquina de estados finita de pedidos e gatilho `handle_order_status_change()`.                                                                                                                                                                                                                                                                                                                                                   |
-| **00004** | `00004_payment_gateway_split.sql`                  | Estrutura de split de pagamentos BACEN, gateways Mercado Pago / Stripe e controle de webhooks.                                                                                                                                                                                                                                                                                                                                   |
-| **00005** | `00005_realtime_order_events.sql`                  | Configuração de publicações no `supabase_realtime` para esteira de pedidos e KDS.                                                                                                                                                                                                                                                                                                                                                |
-| **00006** | `00006_user_devices_and_push_notifications.sql`    | Registro de tokens mobile FCM/APNs (`user_devices`) e histórico de disparos push (`notification_logs`).                                                                                                                                                                                                                                                                                                                          |
-| **00007** | `00007_inventory_and_stock_prediction.sql`         | Insumos, fichas técnicas BOM (`inventory_items`) e relatórios preditivos semanais WMA (`stock_prediction_reports`).                                                                                                                                                                                                                                                                                                              |
-| **00008** | `00008_dynamic_pricing_and_peak_management.sql`    | Configurações de precificação dinâmica (`dynamic_pricing_configs`) e eventos relâmpago/picos (`dynamic_pricing_events`).                                                                                                                                                                                                                                                                                                         |
-| **00009** | `00009_tenant_customers_and_oauth_fix.sql`         | Isolamento de clientes por loja (`tenant_customers`), compatibilidade Google OAuth e blind index de telefones.                                                                                                                                                                                                                                                                                                                   |
-| **00010** | `00010_operational_rbac_and_teste_seed.sql`        | Refinamento de papéis operacionais (`kitchen`, `attendant`, `courier`) e seed multi-tenant do ambiente de testes.                                                                                                                                                                                                                                                                                                                |
-| **00011** | `00011_pizza_crusts_and_pricing_sync.sql`          | Opções de bordas recheadas (`pizza_crusts`) e triggers bidirecionais de sincronização de preços base.                                                                                                                                                                                                                                                                                                                            |
-| **00012** | `00012_dynamic_pricing_storefront_integration.sql` | Exposição pública controlada de promoções ativas via RLS e realtime para a vitrine online (Zero-F5).                                                                                                                                                                                                                                                                                                                             |
-| **00013** | `00013_inventory_movements_and_manual_entry.sql`   | Livro-razão de entradas manuais, perdas e estornos de estoque (`inventory_movements`).                                                                                                                                                                                                                                                                                                                                           |
-| **00014** | `00014_nfe_import_and_movement_keys.sql`           | Importação de XML de Notas Fiscais Eletrônicas (`nfe_imports`) e amarração com o estoque.                                                                                                                                                                                                                                                                                                                                        |
-| **00015** | `00015_tenant_customers_management_and_search.sql` | Índices de busca por telefone, e-mail e bairro em `tenant_customers` e políticas RLS de gestão.                                                                                                                                                                                                                                                                                                                                  |
-| **00016** | `00016_user_management_and_granular_rbac.sql`      | **Fase 7 — Gestão de Usuários & RBAC Granular**: Evolução de `public.profiles` (`email`, `phone`, `is_active`, `last_login_at`), criação de `public.role_permissions` (catálogo padrão de 34 permissões em 11 módulos), criação de `public.user_permissions` (overrides granulares por colaborador `+` / `-`), políticas RLS granulares, índices `idx_profiles_tenant_active_role` e atualização do trigger `handle_new_user()`. |
+|  Versão   | Arquivo de Migração                                   | Escopo e Principais Alterações                                                                                                                                                                                                                                                                                                                                                                                                   |
+| :-------: | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **00001** | `00001_initial_schema.sql`                            | Esquema base multi-tenant: `tenants`, `tenant_settings`, `profiles`, catálogo (`categories`, `products`, `sizes`, `flavors`), `orders`, `order_items`, `payments` e RLS inicial.                                                                                                                                                                                                                                                 |
+| **00002** | `00002_catalog_products_price.sql`                    | Ajustes e guardrails de precificação básica de catálogo.                                                                                                                                                                                                                                                                                                                                                                         |
+| **00003** | `00003_order_engine_lifecycle.sql`                    | Máquina de estados finita de pedidos e gatilho `handle_order_status_change()`.                                                                                                                                                                                                                                                                                                                                                   |
+| **00004** | `00004_payment_gateway_split.sql`                     | Estrutura de split de pagamentos BACEN, gateways Mercado Pago / Stripe e controle de webhooks.                                                                                                                                                                                                                                                                                                                                   |
+| **00005** | `00005_realtime_order_events.sql`                     | Configuração de publicações no `supabase_realtime` para esteira de pedidos e KDS.                                                                                                                                                                                                                                                                                                                                                |
+| **00006** | `00006_user_devices_and_push_notifications.sql`       | Registro de tokens mobile FCM/APNs (`user_devices`) e histórico de disparos push (`notification_logs`).                                                                                                                                                                                                                                                                                                                          |
+| **00007** | `00007_inventory_and_stock_prediction.sql`            | Insumos, fichas técnicas BOM (`inventory_items`) e relatórios preditivos semanais WMA (`stock_prediction_reports`).                                                                                                                                                                                                                                                                                                              |
+| **00008** | `00008_dynamic_pricing_and_peak_management.sql`       | Configurações de precificação dinâmica (`dynamic_pricing_configs`) e eventos relâmpago/picos (`dynamic_pricing_events`).                                                                                                                                                                                                                                                                                                         |
+| **00009** | `00009_tenant_customers_and_oauth_fix.sql`            | Isolamento de clientes por loja (`tenant_customers`), compatibilidade Google OAuth e blind index de telefones.                                                                                                                                                                                                                                                                                                                   |
+| **00010** | `00010_operational_rbac_and_teste_seed.sql`           | Refinamento de papéis operacionais (`kitchen`, `attendant`, `courier`) e seed multi-tenant do ambiente de testes.                                                                                                                                                                                                                                                                                                                |
+| **00011** | `00011_pizza_crusts_and_pricing_sync.sql`             | Opções de bordas recheadas (`pizza_crusts`) e triggers bidirecionais de sincronização de preços base.                                                                                                                                                                                                                                                                                                                            |
+| **00012** | `00012_dynamic_pricing_storefront_integration.sql`    | Exposição pública controlada de promoções ativas via RLS e realtime para a vitrine online (Zero-F5).                                                                                                                                                                                                                                                                                                                             |
+| **00013** | `00013_inventory_movements_and_manual_entry.sql`      | Livro-razão de entradas manuais, perdas e estornos de estoque (`inventory_movements`).                                                                                                                                                                                                                                                                                                                                           |
+| **00014** | `00014_nfe_import_and_movement_keys.sql`              | Importação de XML de Notas Fiscais Eletrônicas (`nfe_imports`) e amarração com o estoque.                                                                                                                                                                                                                                                                                                                                        |
+| **00015** | `00015_tenant_customers_management_and_search.sql`    | Índices de busca por telefone, e-mail e bairro em `tenant_customers` e políticas RLS de gestão.                                                                                                                                                                                                                                                                                                                                  |
+| **00016** | `00016_user_management_and_granular_rbac.sql`         | **Fase 7 — Gestão de Usuários & RBAC Granular**: Evolução de `public.profiles` (`email`, `phone`, `is_active`, `last_login_at`), criação de `public.role_permissions` (catálogo padrão de 34 permissões em 11 módulos), criação de `public.user_permissions` (overrides granulares por colaborador `+` / `-`), políticas RLS granulares, índices `idx_profiles_tenant_active_role` e atualização do trigger `handle_new_user()`. |
+| **00017** | `00017_superadmin_saas_billing_and_onboarding.sql`    | **SuperAdmin SaaS Billing & Onboarding**: Gestão de planos, cobrança e suspensão 1-click.                                                                                                                                                                                                                                                                                                                                        |
+| **00018** | `00018_tenant_channels_and_ai_agent.sql`              | **Fase 1 — Agente IA & Canais Multi-Tenant**: Criação de `tenant_channel_settings` (WhatsApp Evolution API + Telegram Bot), `ai_agent_conversations` e `ai_agent_messages` (sessões e deduplicação), `ai_knowledge_base` com extensão `pgvector(768)` para RAG, view segura `tenant_public_channels` e vínculo de canal em `orders`.                                                                                             |
+| **00019** | `00019_enforce_tenant_customers_user_id_not_null.sql` | **Reforço de Integridade Relacional**: Garantia de que `public.tenant_customers.user_id` é estritamente **NOT NULL**. Todo cliente oriundo de WhatsApp/Telegram tem seu usuário gerado e provisionado automaticamente em `auth.users` e `profiles` pelo `CustomerProvisioningService`.                                                                                                                                           |
+
+---
+
+## 9. Módulo de Canais & Atendimento com Agente IA (Fase 1)
+
+### 9.1 `tenant_channel_settings` (Configurações de WhatsApp & Telegram por Loja)
+
+- `id` (UUID, PK)
+- `tenant_id` (UUID, FK `tenants.id`, UNIQUE)
+- `whatsapp_enabled` (BOOLEAN, default false)
+- `whatsapp_phone_number` (TEXT)
+- `whatsapp_phone_number_clean` (TEXT, ex: 5511999998888)
+- `whatsapp_instance_name` (TEXT, UNIQUE)
+- `whatsapp_instance_token` (TEXT)
+- `whatsapp_connection_status` (TEXT: disconnected, qrcode, connecting, connected)
+- `whatsapp_qrcode_base64` (TEXT)
+- `telegram_enabled` (BOOLEAN, default false)
+- `telegram_bot_token` (TEXT)
+- `telegram_bot_username` (TEXT)
+- `telegram_webhook_secret` (TEXT)
+- `telegram_connection_status` (TEXT: disconnected, connecting, connected)
+- `agent_name` (TEXT, default 'Luigi')
+- `agent_welcome_message` (TEXT)
+- `agent_tone` (TEXT: cordial_e_agil, tradicional_italiano, descontraido)
+- `agent_auto_handoff_minutes` (INT, default 3)
+- `proactive_order_updates` (BOOLEAN, default true)
+- `allow_ai_orders` (BOOLEAN, default true)
+- `created_at`, `updated_at` (TIMESTAMPTZ)
+
+### 9.2 `ai_agent_conversations` (Sessões e Memória de Atendimento)
+
+- `id` (UUID, PK)
+- `tenant_id` (UUID, FK `tenants.id`)
+- `channel` (TEXT: whatsapp, telegram, web)
+- `external_contact_id` (TEXT, telefone ou telegram chat_id)
+- `contact_name` (TEXT)
+- `customer_id` (UUID, FK `tenant_customers.id`)
+- `active_order_id` (UUID, FK `orders.id`)
+- `current_stage` (TEXT: greeting, browsing_menu, configuring_pizza, reviewing_cart, collecting_address, calculating_delivery, selecting_payment, awaiting_payment, tracking_order, human_handoff, completed)
+- `is_human_handoff` (BOOLEAN, default false)
+- `human_operator_id` (UUID, FK `profiles.id`)
+- `handoff_requested_at` (TIMESTAMPTZ)
+- `cart_state` (JSONB)
+- `last_message_preview` (TEXT)
+- `last_message_at`, `created_at`, `updated_at` (TIMESTAMPTZ)
+
+### 9.3 `ai_agent_messages` (Histórico e Deduplicação Idempotente)
+
+- `id` (UUID, PK)
+- `conversation_id` (UUID, FK `ai_agent_conversations.id`)
+- `tenant_id` (UUID, FK `tenants.id`)
+- `sender_type` (TEXT: customer, ai_agent, human_operator, system)
+- `sender_id` (TEXT)
+- `content` (TEXT)
+- `raw_payload` (JSONB)
+- `message_id_external` (TEXT, UNIQUE per tenant para deduplicação)
+- `created_at` (TIMESTAMPTZ)
+
+### 9.4 `ai_knowledge_base` (RAG com pgvector)
+
+- `id` (UUID, PK)
+- `tenant_id` (UUID, FK `tenants.id`)
+- `category` (TEXT: alergicos, ingredientes, horarios, entregas, politicas, faq_geral)
+- `title` (TEXT)
+- `content` (TEXT)
+- `embedding` (extensions.vector(768) com índice HNSW)
+- `active` (BOOLEAN, default true)

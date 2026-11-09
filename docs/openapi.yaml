@@ -48,6 +48,8 @@ tags:
     description: Gestão multi-tenant de clientes (CRM), consulta textual, filtros por bairro/data, provisionamento transparente de identidade e busca de CEP.
   - name: Users & RBAC
     description: Gestão de colaboradores da equipe, provisionamento seguro de credenciais, motor híbrido de permissões granulares (34 permissões em 11 módulos) e auditoria LGPD.
+  - name: Channels & AI Agent
+    description: Atendimento inteligente multicanal (WhatsApp Evolution API e Telegram Bot) com instâncias isoladas por pizzaria e agente Luigi.
 
 paths:
   # ============================================================================
@@ -2409,6 +2411,88 @@ paths:
           $ref: '#/components/responses/404NotFound'
         '500':
           $ref: '#/components/responses/500InternalServerError'
+
+  # ============================================================================
+  # CHANNELS & AI AGENT (WHATSAPP & TELEGRAM)
+  # ============================================================================
+  /channels/public/{slugOrId}:
+    get:
+      tags:
+        - Channels & AI Agent
+      summary: Consulta pública dos canais e agente da pizzaria
+      description: Retorna dados públicos (WhatsApp, Telegram e agente Luigi) para a vitrine web e aplicativos móveis.
+      operationId: getPublicChannels
+      parameters:
+        - name: slugOrId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Slug ou UUID do tenant
+      responses:
+        '200':
+          description: Canais de atendimento encontrados.
+        '404':
+          description: Pizzaria não encontrada.
+
+  /channels/settings:
+    get:
+      tags:
+        - Channels & AI Agent
+      summary: Consulta configurações de canais da pizzaria autenticada
+      description: Retorna status de conexão do WhatsApp, QR code, token do Telegram e persona do agente para o painel web-pizzaria.
+      operationId: getTenantChannelSettings
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Configurações de canais carregadas com sucesso.
+    patch:
+      tags:
+        - Channels & AI Agent
+      summary: Atualiza configurações de canais e agente
+      description: Altera status, telefone, token Telegram, tom de voz ou comportamento do agente Luigi.
+      operationId: updateTenantChannelSettings
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Configurações atualizadas com sucesso.
+
+  /channels/whatsapp/webhook:
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Webhook de eventos da Evolution API v2
+      description: Recebe eventos de status de conexão, QR code e mensagens recebidas no WhatsApp por pizzaria parceira.
+      operationId: handleEvolutionWebhook
+      responses:
+        '200':
+          description: Evento processado com sucesso.
+
+  /channels/telegram/webhook/{tenantId}:
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Webhook do Telegram Bot API por pizzaria
+      description: Recebe mensagens de clientes no Telegram direcionadas ao bot daquela pizzaria parceira.
+      operationId: handleTelegramWebhook
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Mensagem do Telegram processada.
 
 # ==============================================================================
 # COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA

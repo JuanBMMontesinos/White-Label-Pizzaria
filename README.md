@@ -22,12 +22,13 @@ graph TD
         Contracts["@pizzaria/api-contracts<br>Esquemas Zod & DTOs Tipados"]
         Database["@pizzaria/database<br>Supabase Client, 9 Migrations & RLS"]
         Security["@pizzaria/security<br>Sanitização, CSP & Rate Limiting"]
-        AiEngine["@pizzaria/ai-engine<br>Gemini OCR, WMA Stock & Self-Healing"]
+        AiEngine["@pizzaria/ai-engine<br>Gemini OCR, WMA Stock, LangGraph & Agente Luigi"]
     end
 
     subgraph Infra ["Infraestrutura (infrastructure/) & CI/CD"]
-        SupabaseLocal["Supabase Local (PostgreSQL 15)"]
-        RedisLocal["Redis 7 (Cache & Rate Limit)"]
+        SupabaseLocal["Supabase (PostgreSQL 17 & pgvector)"]
+        RedisLocal["Redis 7 (Cache, Rate Limit & Filas)"]
+        EvolutionApi["Evolution API v2 (WhatsApp Multi-Tenant)"]
         Workflows[".github/workflows<br>CI, SAST & Self-Healing CI"]
     end
 
@@ -74,16 +75,16 @@ graph TD
 ├── .husky/
 │   └── pre-commit                 # Git hook acionando lint-staged
 ├── apps/
-│   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Push, IA)
+│   ├── backend-api/               # API REST Fastify v4 (Catálogo, Pedidos, Split, Push, Canais WhatsApp/Telegram & IA)
 │   ├── web-client/                # Portal Web do Consumidor (Next.js 15 App Router)
 │   ├── web-pizzaria/              # Portal da Pizzaria: KDS, PDV Balcão, Caixa, Histórico & Cardápio (Next.js 15)
 │   ├── backoffice-admin/          # Painel Superadmin, Franquias & Split BACEN (Next.js 15)
 │   ├── mobile-android/            # App Android nativo (Kotlin, Jetpack Compose, FCM)
 │   └── mobile-ios/                # App iOS nativo (Swift, SwiftUI, APNs)
 ├── packages/
-│   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque e self-healing
+│   ├── ai-engine/                 # Gemini 1.5 Flash OCR, algoritmo WMA de estoque, LangGraph e self-healing
 │   ├── api-contracts/             # Esquemas Zod, DTOs e tipos unificados
-│   ├── database/                  # Cliente Supabase, 17 migrações SQL e políticas RLS
+│   ├── database/                  # Cliente Supabase, 19 migrações SQL e políticas RLS (pgvector & canais)
 │   ├── design-tokens/             # Sistema de design tokens (Web, Compose e SwiftUI)
 │   └── security/                  # Sanitização contra XSS/SQLi, headers OWASP e crypto
 ├── tests/
