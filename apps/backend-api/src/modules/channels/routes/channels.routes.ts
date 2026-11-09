@@ -137,4 +137,20 @@ export const channelsRoutes: FastifyPluginAsync = async (app) => {
    * Webhook do Telegram Bot API exclusivo para cada pizzaria parceira.
    */
   app.post('/telegram/webhook/:tenantId', channelsController.handleTelegramWebhook);
+
+  /**
+   * POST /api/v1/channels/abandoned-carts/trigger
+   * Executa varredura e disparo de lembretes para carrinhos abandonados (Fase 7).
+   */
+  app.post(
+    '/abandoned-carts/trigger',
+    {
+      preHandler: [
+        requireTenant,
+        authGuard,
+        roleGuard(['tenant_admin', 'superadmin', 'attendant']),
+      ],
+    },
+    channelsController.triggerAbandonedCartsRecovery,
+  );
 };

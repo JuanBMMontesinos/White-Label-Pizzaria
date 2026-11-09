@@ -36,6 +36,7 @@ import type { IRealtimeService } from '../../../services/realtime.service.js';
 import { realtimeService } from '../../../services/realtime.service.js';
 import { logger } from '../../../lib/logger.js';
 import { pushNotificationService } from '../../notifications/services/push-notification.service.js';
+import { channelsService } from '../../channels/services/channels.service.js';
 
 export interface IOrderService {
   createOrder(params: {
@@ -317,6 +318,23 @@ export class OrderService implements IOrderService {
             '[OrderService] Falha ao enviar notificação push inicial (não bloqueante)',
           );
         });
+
+      // 11. Disparo Proativo de Mensagens Omnichannel (WhatsApp & Telegram) via Agente Luigi (Fase 7)
+      await channelsService
+        .notifyOrderStatusChanged({
+          tenantId,
+          orderId: createdDetailedOrder.order.id,
+          orderNumber: createdDetailedOrder.order.order_number,
+          newStatus: initialStatus,
+          previousStatus: null,
+          customerId: createdDetailedOrder.order.customer_id,
+        })
+        .catch((err) => {
+          logger.warn(
+            { err, orderId: createdDetailedOrder.order.id },
+            '[OrderService] Falha ao enviar notificação proativa omnichannel inicial (não bloqueante)',
+          );
+        });
     }
 
     return this.formatCreateOrderResponse(createdDetailedOrder);
@@ -433,6 +451,24 @@ export class OrderService implements IOrderService {
           logger.warn(
             { err, orderId, newStatus: payload.status },
             '[OrderService] Falha ao enviar notificação push de transição (não bloqueante)',
+          );
+        });
+
+      // 4. Disparo Proativo de Mensagens Omnichannel (WhatsApp & Telegram) via Agente Luigi (Fase 7)
+      await channelsService
+        .notifyOrderStatusChanged({
+          tenantId,
+          orderId,
+          orderNumber: updatedDetailed.order.order_number,
+          newStatus: payload.status,
+          previousStatus: result.previousStatus,
+          customerId: updatedDetailed.order.customer_id,
+          reason: payload.reason ?? null,
+        })
+        .catch((err) => {
+          logger.warn(
+            { err, orderId, newStatus: payload.status },
+            '[OrderService] Falha ao enviar notificação proativa omnichannel de transição (não bloqueante)',
           );
         });
     }

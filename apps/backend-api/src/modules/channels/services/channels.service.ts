@@ -53,6 +53,16 @@ export interface IChannelsService {
     payload: TelegramWebhookPayload,
     secretToken?: string,
   ): Promise<{ status: string; processed: boolean; message?: string }>;
+  notifyOrderStatusChanged(params: {
+    tenantId: string;
+    orderId: string;
+    orderNumber: string;
+    newStatus: string;
+    previousStatus: string | null;
+    customerId?: string | null;
+    reason?: string | null;
+  }): Promise<{ notified: boolean; channel?: string; stage?: string }>;
+  processAbandonedCarts(tenantId: string): Promise<{ notifiedCount: number }>;
 }
 
 export class ChannelsService implements IChannelsService {
@@ -787,6 +797,56 @@ export class ChannelsService implements IChannelsService {
       })
       .eq('id', conversation.id);
 
+    // 2.1. Se a conversa estava aguardando avaliação pós-entrega NPS (Fase 7)
+    if (conversation.current_stage === 'awaiting_nps') {
+      const trimmedText = text.trim();
+      let score: number | null = null;
+      const tokens = trimmedText.split(/\s+/);
+      for (const token of tokens) {
+        const digits = token.replace(/[^\d]/g, '');
+        if (digits.length === 1 && digits >= '1' && digits <= '5') {
+          score = Number.parseInt(digits, 10);
+          break;
+        }
+      }
+
+      if (score !== null) {
+        const agentName = channelSettings.agent_name || 'Luigi';
+        const replyText =
+          score >= 4
+            ? `Muito obrigado pela nota ${score}! ⭐ Ficamos muito felizes que tenha gostado. O ${agentName} e toda a equipe estão sempre prontos para preparar as melhores pizzas para você! 🍕❤️`
+            : `Agradecemos sinceramente pelo seu feedback (nota ${score}). Lamentamos que sua experiência não tenha sido 100%. Já encaminhei sua avaliação para a nossa gerência para aprimorarmos nosso atendimento. Obrigado por nos ajudar a melhorar! 🙏`;
+
+        await this.db.from('ai_agent_messages').insert({
+          conversation_id: conversation.id,
+          tenant_id: tenantId,
+          sender_type: 'ai_agent',
+          sender_id: agentName,
+          content: replyText,
+          raw_payload: { nps_score: score, feedback_text: text },
+        });
+
+        await this.db
+          .from('ai_agent_conversations')
+          .update({
+            current_stage: 'nps_completed',
+            last_message_preview: replyText.slice(0, 100),
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversation.id);
+
+        if (channelSettings.whatsapp_instance_name) {
+          await this.sendWhatsAppMessage({
+            instanceName: channelSettings.whatsapp_instance_name,
+            number: phone,
+            text: replyText,
+          });
+        }
+
+        return { status: 'nps_recorded', processed: true, message: replyText };
+      }
+    }
+
     // 3. Processa através do Agente de Pedidos LangGraph (se IA permitida e não estiver em transbordo)
     if (channelSettings.allow_ai_orders && !conversation.is_human_handoff) {
       try {
@@ -940,6 +1000,56 @@ export class ChannelsService implements IChannelsService {
       })
       .eq('id', conversation.id);
 
+    // 2.1. Se a conversa estava aguardando avaliação pós-entrega NPS (Fase 7)
+    if (conversation.current_stage === 'awaiting_nps') {
+      const trimmedText = text.trim();
+      let score: number | null = null;
+      const tokens = trimmedText.split(/\s+/);
+      for (const token of tokens) {
+        const digits = token.replace(/[^\d]/g, '');
+        if (digits.length === 1 && digits >= '1' && digits <= '5') {
+          score = Number.parseInt(digits, 10);
+          break;
+        }
+      }
+
+      if (score !== null) {
+        const agentName = settings.agent_name || 'Luigi';
+        const replyText =
+          score >= 4
+            ? `Muito obrigado pela nota ${score}! ⭐ Ficamos muito felizes que tenha gostado. O ${agentName} e toda a equipe estão sempre prontos para preparar as melhores pizzas para você! 🍕❤️`
+            : `Agradecemos sinceramente pelo seu feedback (nota ${score}). Lamentamos que sua experiência não tenha sido 100%. Já encaminhei sua avaliação para a nossa gerência para aprimorarmos nosso atendimento. Obrigado por nos ajudar a melhorar! 🙏`;
+
+        await this.db.from('ai_agent_messages').insert({
+          conversation_id: conversation.id,
+          tenant_id: tenantId,
+          sender_type: 'ai_agent',
+          sender_id: agentName,
+          content: replyText,
+          raw_payload: { nps_score: score, feedback_text: text },
+        });
+
+        await this.db
+          .from('ai_agent_conversations')
+          .update({
+            current_stage: 'nps_completed',
+            last_message_preview: replyText.slice(0, 100),
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversation.id);
+
+        if (settings.telegram_bot_token) {
+          await this.sendTelegramMessage({
+            botToken: settings.telegram_bot_token,
+            chatId,
+            text: replyText,
+          });
+        }
+
+        return { status: 'nps_recorded', processed: true, message: replyText };
+      }
+    }
+
     // 3. Processa através do Agente de Pedidos LangGraph (se IA permitida e não estiver em transbordo)
     if (settings.allow_ai_orders && !conversation.is_human_handoff) {
       try {
@@ -1051,6 +1161,226 @@ export class ChannelsService implements IChannelsService {
         '[ChannelsService] Não foi possível despachar mensagem Telegram',
       );
     }
+  }
+
+  /**
+   * Dispara proativamente no WhatsApp ou Telegram do cliente atualizações sobre o ciclo do pedido
+   * e convite para avaliação NPS após a entrega (Fase 7).
+   */
+  async notifyOrderStatusChanged(params: {
+    tenantId: string;
+    orderId: string;
+    orderNumber: string;
+    newStatus: string;
+    previousStatus: string | null;
+    customerId?: string | null;
+    reason?: string | null;
+  }): Promise<{ notified: boolean; channel?: string; stage?: string }> {
+    const { data: settings } = await this.db
+      .from('tenant_channel_settings')
+      .select('*')
+      .eq('tenant_id', params.tenantId)
+      .maybeSingle();
+
+    if (!settings || !settings.proactive_order_updates) {
+      return { notified: false };
+    }
+
+    // Localiza a conversa mais recente atrelada ao pedido ou ao cliente
+    let conversationQuery = this.db
+      .from('ai_agent_conversations')
+      .select('*')
+      .eq('tenant_id', params.tenantId);
+
+    if (params.orderId) {
+      conversationQuery = conversationQuery.eq('active_order_id', params.orderId);
+    }
+
+    let { data: conversation } = await conversationQuery.maybeSingle();
+
+    if (!conversation && params.customerId) {
+      const { data: fallbackConv } = await this.db
+        .from('ai_agent_conversations')
+        .select('*')
+        .eq('tenant_id', params.tenantId)
+        .eq('customer_id', params.customerId)
+        .order('last_message_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      conversation = fallbackConv;
+    }
+
+    if (!conversation) {
+      return { notified: false };
+    }
+
+    const agentName = settings.agent_name || 'Luigi';
+    let messageText = '';
+
+    switch (params.newStatus) {
+      case 'received':
+      case 'confirmed':
+        messageText = `🍕 Olá! Aqui é o ${agentName}. Seu pedido ${params.orderNumber} foi confirmado com sucesso e já está na fila de preparo da nossa cozinha!`;
+        break;
+      case 'preparing':
+        messageText = `👨‍🍳 Oba! O pizzaiolo já está preparando o seu pedido ${params.orderNumber} com todo o carinho e ingredientes frescos!`;
+        break;
+      case 'baking':
+        messageText = `🔥 Seu pedido ${params.orderNumber} acabou de entrar no forno! Logo estará crocante e quentinho!`;
+        break;
+      case 'ready':
+        messageText = `✨ O pedido ${params.orderNumber} está pronto e embalado com cuidado! Em instantes sairá para a entrega.`;
+        break;
+      case 'dispatched':
+      case 'out_for_delivery':
+        messageText = `🛵 Saiu para entrega! O motoboy já está a caminho do seu endereço com o pedido ${params.orderNumber}. Fique atento à campainha! 🔔`;
+        break;
+      case 'delivered':
+        messageText = `🎉 Pedido ${params.orderNumber} entregue! Esperamos que sua refeição esteja deliciosa!\n\nDe 1 a 5, como você avalia sua experiência com a nossa pizzaria hoje? (Responda apenas com a nota de 1 a 5) ⭐`;
+        break;
+      case 'canceled':
+        messageText = `⚠️ Informamos que o pedido ${params.orderNumber} foi cancelado.${params.reason ? ` Motivo: ${params.reason}.` : ''} Se precisar de qualquer ajuda, estou à disposição!`;
+        break;
+      default:
+        messageText = `🔔 Atualização do seu pedido ${params.orderNumber}: O status agora é ${params.newStatus}.`;
+        break;
+    }
+
+    const newStage = params.newStatus === 'delivered' ? 'awaiting_nps' : conversation.current_stage;
+
+    // Despacha no canal correspondente
+    if (
+      conversation.channel === 'whatsapp' &&
+      settings.whatsapp_enabled &&
+      settings.whatsapp_instance_name
+    ) {
+      await this.sendWhatsAppMessage({
+        instanceName: settings.whatsapp_instance_name,
+        number: conversation.external_contact_id,
+        text: messageText,
+      });
+    } else if (
+      conversation.channel === 'telegram' &&
+      settings.telegram_enabled &&
+      settings.telegram_bot_token
+    ) {
+      await this.sendTelegramMessage({
+        botToken: settings.telegram_bot_token,
+        chatId: conversation.external_contact_id,
+        text: messageText,
+      });
+    }
+
+    // Registra a mensagem proativa no histórico
+    await this.db.from('ai_agent_messages').insert({
+      conversation_id: conversation.id,
+      tenant_id: params.tenantId,
+      sender_type: 'ai_agent',
+      sender_id: agentName,
+      content: messageText,
+      raw_payload: {
+        event: 'order_status_proactive_update',
+        order_id: params.orderId,
+        order_number: params.orderNumber,
+        new_status: params.newStatus,
+      },
+    });
+
+    await this.db
+      .from('ai_agent_conversations')
+      .update({
+        current_stage: newStage,
+        last_message_preview: messageText.slice(0, 100),
+        last_message_at: new Date().toISOString(),
+      })
+      .eq('id', conversation.id);
+
+    return { notified: true, channel: conversation.channel, stage: newStage };
+  }
+
+  /**
+   * Identifica conversas em montagem de pedido (configuring_pizza, reviewing_cart)
+   * sem pedido fechado há mais de 20 minutos e envia mensagem cordial de recuperação (Fase 7).
+   */
+  async processAbandonedCarts(tenantId: string): Promise<{ notifiedCount: number }> {
+    const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    const { data: settings } = await this.db
+      .from('tenant_channel_settings')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+
+    if (!settings || !settings.allow_ai_orders) {
+      return { notifiedCount: 0 };
+    }
+
+    const { data: abandonedConversations } = await this.db
+      .from('ai_agent_conversations')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .is('active_order_id', null)
+      .eq('is_human_handoff', false)
+      .in('current_stage', ['configuring_pizza', 'reviewing_cart'])
+      .lt('last_message_at', twentyMinutesAgo)
+      .gt('last_message_at', twoHoursAgo);
+
+    if (!abandonedConversations || abandonedConversations.length === 0) {
+      return { notifiedCount: 0 };
+    }
+
+    let notifiedCount = 0;
+    const agentName = settings.agent_name || 'Luigi';
+
+    for (const conv of abandonedConversations) {
+      const greetingName = conv.contact_name ? `Oi, ${conv.contact_name}` : 'Oi';
+      const reminderText = `${greetingName}! 🍕 Sou o ${agentName}. Notei que você começou a montar seu pedido e não finalizou. Deseja continuar de onde parou para enviarmos sua pizza quentinha para o forno? Se precisar de ajuda, estou por aqui!`;
+
+      if (
+        conv.channel === 'whatsapp' &&
+        settings.whatsapp_enabled &&
+        settings.whatsapp_instance_name
+      ) {
+        await this.sendWhatsAppMessage({
+          instanceName: settings.whatsapp_instance_name,
+          number: conv.external_contact_id,
+          text: reminderText,
+        });
+      } else if (
+        conv.channel === 'telegram' &&
+        settings.telegram_enabled &&
+        settings.telegram_bot_token
+      ) {
+        await this.sendTelegramMessage({
+          botToken: settings.telegram_bot_token,
+          chatId: conv.external_contact_id,
+          text: reminderText,
+        });
+      }
+
+      await this.db.from('ai_agent_messages').insert({
+        conversation_id: conv.id,
+        tenant_id: tenantId,
+        sender_type: 'ai_agent',
+        sender_id: agentName,
+        content: reminderText,
+        raw_payload: { event: 'abandoned_cart_reminder' },
+      });
+
+      await this.db
+        .from('ai_agent_conversations')
+        .update({
+          current_stage: 'abandoned_cart_reminder',
+          last_message_preview: reminderText.slice(0, 100),
+          last_message_at: new Date().toISOString(),
+        })
+        .eq('id', conv.id);
+
+      notifiedCount++;
+    }
+
+    return { notifiedCount };
   }
 
   private mapToSettings(row: Record<string, unknown>): TenantChannelSettings {

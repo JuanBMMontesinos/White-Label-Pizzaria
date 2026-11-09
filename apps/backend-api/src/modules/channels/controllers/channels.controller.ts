@@ -221,6 +221,20 @@ export class ChannelsController {
     const result = await channelsService.handleTelegramWebhook(tenantId, validated, secretHeader);
     return reply.status(200).send(result);
   }
+
+  /**
+   * POST /api/v1/channels/abandoned-carts/trigger
+   * Executa varredura de recuperação de carrinhos abandonados (Fase 7).
+   */
+  async triggerAbandonedCartsRecovery(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+
+    const result = await channelsService.processAbandonedCarts(tenantId);
+    return reply.status(200).send(result);
+  }
 }
 
 export const channelsController = new ChannelsController();

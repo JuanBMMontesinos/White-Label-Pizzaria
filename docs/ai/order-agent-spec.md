@@ -100,3 +100,40 @@ A experiência de atendimento simula um atendente de balcão experiente que reco
 1. **Reconhecimento Imediato**: Na primeira mensagem recebida de um telefone já cadastrado, o agente identifica o cliente pelo nome, recupera a quantidade de pedidos anteriores e seus sabores favoritos.
 2. **Sugestão de Repetição**: O agente pergunta de forma amigável: _"Olá Carlos! Que bom ter você de volta! Deseja repetir seu último pedido (Pizza Calabresa Especial + Coca-Cola 2L) ou quer ver o cardápio de hoje?"_.
 3. **Ferramenta `repetir_ultimo_pedido`**: Quando o cliente confirma ("quero o de sempre", "sim, o mesmo"), a ferramenta clona automaticamente as pizzas (com seus sabores e bordas) e bebidas do pedido anterior para o carrinho atual, recalculando frete e subtotais sem exigir que o cliente selecione todos os itens novamente.
+
+---
+
+## 8. Notificações Proativas de Status do Pedido (Fase 7)
+
+Conectadas ao ciclo de vida da `OrderStateMachine` e aos eventos do KDS (`apps/backend-api/src/modules/orders/services/order.service.ts`):
+
+1. **Gatilho de Transição**: Toda alteração de status (`updateOrderStatus` e criação inicial com status `received`) aciona `channelsService.notifyOrderStatusChanged(...)`.
+2. **Respeito às Configurações do Tenant**: Verifica se `tenant_channel_settings.proactive_order_updates` está ativo.
+3. **Templates Personalizados com Tom do Agente**:
+   - `received` / `confirmed`: Confirmação imediata com aviso de inserção na fila da cozinha.
+   - `preparing`: Aviso de preparo pelo pizzaiolo.
+   - `baking`: Alerta de pizza no forno a lenha.
+   - `ready`: Notificação de embalagem e pronto para entrega.
+   - `dispatched` / `out_for_delivery`: Motoboy a caminho com aviso para campainha.
+   - `delivered`: Confirmação de entrega e disparo do convite para avaliação NPS.
+   - `canceled`: Mensagem cordial informando cancelamento e motivo.
+4. **Despacho Multicanal**: Roteia via Evolution API (WhatsApp) ou Telegram Bot API conforme o canal de origem da conversa.
+
+---
+
+## 9. Pesquisa de Satisfação Pós-Entrega (NPS)
+
+1. **Ativação**: No momento em que o status avança para `delivered`, a conversa transiciona para o estágio `awaiting_nps`.
+2. **Coleta Reativa**: Quando o cliente envia sua avaliação (ex: "5 estrelas", nota de 1 a 5), o webhook intercepta a resposta:
+   - **Notas 4 ou 5**: Resposta calorosa de agradecimento.
+   - **Notas 1 a 3**: Resposta empática com registro para aprimoramento gerencial.
+3. **Persistência**: Grava o score no `raw_payload` da mensagem e transiciona o estágio para `nps_completed`.
+
+---
+
+## 10. Recuperação de Carrinhos Abandonados
+
+1. **Detecção**: Varredura em conversas nos estágios `configuring_pizza` ou `reviewing_cart` inativas entre 20 minutos e 2 horas sem pedido fechado (`active_order_id IS NULL`).
+2. **Endpoint de Disparo**: `POST /api/v1/channels/abandoned-carts/trigger` (protegido por RBAC).
+3. **Follow-Up Amigável**: Envia mensagem personalizada chamando o cliente pelo nome e convidando-o a finalizar o pedido para que a pizza vá para o forno.
+4. **Atualização de Estado**: Estágio atualizado para `abandoned_cart_reminder` evitando duplicidade de lembretes.
