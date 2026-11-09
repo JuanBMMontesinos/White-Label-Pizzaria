@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # Local Redis for rate-limiting, caching and session storage
+  # Local Redis for rate-limiting, caching, session storage and Evolution API message queues
   redis:
     image: redis:7-alpine
     container_name: pizzaria-redis
@@ -25,6 +25,70 @@ services:
       - '1025:1025' # SMTP server
     restart: unless-stopped
 
+  # Dedicated PostgreSQL for Evolution API multi-device WhatsApp sessions and message cache
+  evolution-postgres:
+    image: postgres:15-alpine
+    container_name: pizzaria-evolution-postgres
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: ${EVOLUTION_DB_USER:-evolution}
+      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:-evolution_secret_pass_2026}
+      POSTGRES_DB: ${EVOLUTION_DB_NAME:-evolution}
+    volumes:
+      - evolution_postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U evolution -d evolution']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Evolution API v2 - Multi-tenant WhatsApp Gateway (One WhatsApp number/instance per Pizzeria)
+  evolution-api:
+    image: atendai/evolution-api:v2.2.2
+    container_name: pizzaria-evolution-api
+    ports:
+      - '8080:8080'
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      evolution-postgres:
+        condition: service_healthy
+    environment:
+      SERVER_TYPE: http
+      SERVER_PORT: 8080
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-pizzaria_evolution_master_key_2026}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: 'true'
+
+      # Database Storage for Instances and State
+      DATABASE_ENABLED: 'true'
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://${EVOLUTION_DB_USER:-evolution}:${EVOLUTION_DB_PASSWORD:-evolution_secret_pass_2026}@evolution-postgres:5432/${EVOLUTION_DB_NAME:-evolution}?schema=public
+      DATABASE_SAVE_DATA_INSTANCE: 'true'
+      DATABASE_SAVE_DATA_CHATS: 'true'
+      DATABASE_SAVE_DATA_MESSAGES: 'true'
+      DATABASE_SAVE_DATA_CONTACTS: 'true'
+      DATABASE_SAVE_MESSAGE_UPDATE: 'true'
+
+      # Redis Cache & Queue
+      REDIS_ENABLED: 'true'
+      REDIS_URI: redis://redis:6379
+      REDIS_PREFIX_KEY: evolution_
+
+      # Webhooks per Tenant Instance
+      WEBHOOK_GLOBAL_ENABLED: 'false'
+      CONFIG_SESSION_PHONE_CLIENT: 'Pizzaria SaaS'
+      DEL_INSTANCE: 'false'
+    volumes:
+      - evolution_instances:/evolution/instances
+
 volumes:
   redis_data:
+    driver: local
+  evolution_postgres_data:
+    driver: local
+  evolution_instances:
     driver: local
