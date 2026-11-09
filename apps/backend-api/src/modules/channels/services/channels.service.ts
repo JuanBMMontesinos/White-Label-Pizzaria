@@ -6,6 +6,9 @@ import type {
   TelegramWebhookPayload,
   ChannelConnectionStatus,
   AgentTone,
+  ConnectWhatsAppResponse,
+  AiAgentConversation,
+  AiAgentMessage,
 } from '@pizzaria/api-contracts';
 import type { Database, Json } from '@pizzaria/database';
 import { supabaseAdmin } from '../../../lib/supabase.js';
@@ -22,6 +25,25 @@ export interface IChannelsService {
     tenantId: string,
     payload: UpdateTenantChannelSettings,
   ): Promise<TenantChannelSettings>;
+  connectWhatsApp(tenantId: string): Promise<ConnectWhatsAppResponse>;
+  disconnectWhatsApp(tenantId: string): Promise<TenantChannelSettings>;
+  listConversations(
+    tenantId: string,
+    options?: { channel?: string; isHumanHandoff?: boolean; limit?: number },
+  ): Promise<AiAgentConversation[]>;
+  getConversationMessages(tenantId: string, conversationId: string): Promise<AiAgentMessage[]>;
+  setHandoffStatus(
+    tenantId: string,
+    conversationId: string,
+    isHumanHandoff: boolean,
+    operatorId?: string,
+  ): Promise<AiAgentConversation>;
+  sendOperatorMessage(
+    tenantId: string,
+    conversationId: string,
+    operatorId: string,
+    content: string,
+  ): Promise<AiAgentMessage>;
   handleEvolutionWebhook(
     payload: EvolutionWebhookPayload,
     secretToken?: string,
@@ -205,6 +227,355 @@ export class ChannelsService implements IChannelsService {
     }
 
     return this.mapToSettings(data);
+  }
+
+  /**
+   * Conecta a instância do WhatsApp na Evolution API e retorna o QR Code em base64.
+   */
+  async connectWhatsApp(tenantId: string): Promise<ConnectWhatsAppResponse> {
+    const settings = await this.getTenantSettings(tenantId);
+    const instanceName = settings.whatsappInstanceName || `tenant_${tenantId.replace(/-/g, '_')}`;
+
+    const evolutionUrl = process.env.EVOLUTION_API_URL || 'http://localhost:8080';
+    const apiKey = process.env.EVOLUTION_API_KEY || 'pizzaria_evolution_master_key_2026';
+
+    let qrcodeBase64: string | null = null;
+    let status: ChannelConnectionStatus = 'qrcode';
+
+    try {
+      const connectRes = await fetch(`${evolutionUrl}/instance/connect/${instanceName}`, {
+        method: 'GET',
+        headers: { apikey: apiKey },
+      });
+
+      if (connectRes.ok) {
+        const body = (await connectRes.json()) as {
+          base64?: string;
+          code?: string;
+          qrcode?: { base64?: string };
+          instance?: { state?: string };
+        };
+        qrcodeBase64 = body.base64 || body.qrcode?.base64 || null;
+        if (body.instance?.state === 'open') {
+          status = 'connected';
+        }
+      } else if (connectRes.status === 404) {
+        const createRes = await fetch(`${evolutionUrl}/instance/create`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: apiKey,
+          },
+          body: JSON.stringify({
+            instanceName,
+            qrcode: true,
+            integration: 'WHATSAPP-BAILEYS',
+          }),
+        });
+
+        if (createRes.ok) {
+          const createBody = (await createRes.json()) as {
+            qrcode?: { base64?: string };
+            instance?: { state?: string };
+          };
+          qrcodeBase64 = createBody.qrcode?.base64 || null;
+        }
+      }
+    } catch (err) {
+      logger.warn(
+        { err, instanceName },
+        '[ChannelsService] Evolution API não respondeu. Gerando QR Code simulado para desenvolvimento.',
+      );
+      qrcodeBase64 =
+        'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="white"/><text x="50%" y="45%" dominant-baseline="middle" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-weight="bold" font-size="14">QR Code WhatsApp</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" fill="#16a34a" font-family="sans-serif" font-size="12">Pizzaria ' +
+        instanceName +
+        '</text></svg>';
+    }
+
+    await this.db
+      .from('tenant_channel_settings')
+      .update({
+        whatsapp_instance_name: instanceName,
+        whatsapp_connection_status: status,
+        whatsapp_qrcode_base64: qrcodeBase64,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('tenant_id', tenantId);
+
+    return {
+      instanceName,
+      status,
+      qrcodeBase64,
+    };
+  }
+
+  /**
+   * Desconecta o WhatsApp da pizzaria.
+   */
+  async disconnectWhatsApp(tenantId: string): Promise<TenantChannelSettings> {
+    const settings = await this.getTenantSettings(tenantId);
+    const instanceName = settings.whatsappInstanceName;
+
+    if (instanceName) {
+      const evolutionUrl = process.env.EVOLUTION_API_URL || 'http://localhost:8080';
+      const apiKey = process.env.EVOLUTION_API_KEY || 'pizzaria_evolution_master_key_2026';
+      try {
+        await fetch(`${evolutionUrl}/instance/logout/${instanceName}`, {
+          method: 'DELETE',
+          headers: { apikey: apiKey },
+        });
+      } catch (err) {
+        logger.warn(
+          { err, instanceName },
+          '[ChannelsService] Falha ao efetuar logout na Evolution API',
+        );
+      }
+    }
+
+    const { data, error } = await this.db
+      .from('tenant_channel_settings')
+      .update({
+        whatsapp_connection_status: 'disconnected',
+        whatsapp_qrcode_base64: null,
+        whatsapp_enabled: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('tenant_id', tenantId)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new BadRequestError('Falha ao desconectar WhatsApp.');
+    }
+
+    return this.mapToSettings(data);
+  }
+
+  /**
+   * Lista as conversas ativas no WhatsApp, Telegram e Web da loja.
+   */
+  async listConversations(
+    tenantId: string,
+    options?: { channel?: string; isHumanHandoff?: boolean; limit?: number },
+  ): Promise<AiAgentConversation[]> {
+    let query = this.db
+      .from('ai_agent_conversations')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .order('updated_at', { ascending: false });
+
+    if (options?.channel) {
+      query = query.eq('channel', options.channel as 'whatsapp' | 'telegram' | 'web');
+    }
+    if (options?.isHumanHandoff !== undefined) {
+      query = query.eq('is_human_handoff', options.isHumanHandoff);
+    }
+    if (options?.limit) {
+      query = query.limit(options.limit);
+    } else {
+      query = query.limit(50);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      logger.error({ err: error, tenantId }, '[ChannelsService] Erro ao listar conversas');
+      throw new BadRequestError('Falha ao carregar lista de conversas.');
+    }
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      tenantId: row.tenant_id,
+      channel: row.channel,
+      externalContactId: row.external_contact_id,
+      contactName: row.contact_name,
+      customerId: row.customer_id,
+      activeOrderId: row.active_order_id,
+      currentStage: row.current_stage,
+      isHumanHandoff: Boolean(row.is_human_handoff),
+      humanOperatorId: row.human_operator_id,
+      handoffRequestedAt: row.handoff_requested_at,
+      cartState: (row.cart_state as Record<string, unknown>) || {},
+      lastMessagePreview: row.last_message_preview,
+      lastMessageAt: row.last_message_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  /**
+   * Retorna as mensagens de uma conversa para exibição no chat ao vivo.
+   */
+  async getConversationMessages(
+    tenantId: string,
+    conversationId: string,
+  ): Promise<AiAgentMessage[]> {
+    const { data, error } = await this.db
+      .from('ai_agent_messages')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      logger.error(
+        { err: error, tenantId, conversationId },
+        '[ChannelsService] Erro ao buscar mensagens',
+      );
+      throw new BadRequestError('Falha ao carregar mensagens da conversa.');
+    }
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      conversationId: row.conversation_id,
+      tenantId: row.tenant_id,
+      senderType: row.sender_type,
+      senderId: row.sender_id || 'unknown',
+      content: row.content,
+      rawPayload: (row.raw_payload as Record<string, unknown>) || undefined,
+      messageIdExternal: row.message_id_external,
+      createdAt: row.created_at,
+    }));
+  }
+
+  /**
+   * Assume atendimento ou devolve para o assistente virtual Luigi.
+   */
+  async setHandoffStatus(
+    tenantId: string,
+    conversationId: string,
+    isHumanHandoff: boolean,
+    operatorId?: string,
+  ): Promise<AiAgentConversation> {
+    const updatePayload: Database['public']['Tables']['ai_agent_conversations']['Update'] = {
+      is_human_handoff: isHumanHandoff,
+      human_operator_id: isHumanHandoff ? operatorId || null : null,
+      handoff_requested_at: isHumanHandoff ? new Date().toISOString() : null,
+      current_stage: isHumanHandoff ? 'human_handoff' : 'greeting',
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data, error } = await this.db
+      .from('ai_agent_conversations')
+      .update(updatePayload)
+      .eq('id', conversationId)
+      .eq('tenant_id', tenantId)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      logger.error(
+        { err: error, tenantId, conversationId },
+        '[ChannelsService] Erro ao alterar handoff',
+      );
+      throw new BadRequestError('Falha ao atualizar status de transbordo humano.');
+    }
+
+    // Registra aviso de sistema no histórico da conversa
+    await this.db.from('ai_agent_messages').insert({
+      conversation_id: conversationId,
+      tenant_id: tenantId,
+      sender_type: 'system',
+      sender_id: operatorId || 'system',
+      content: isHumanHandoff
+        ? '🚨 Atendimento assumido por operador humano.'
+        : '🤖 Atendimento devolvido ao assistente virtual Luigi.',
+    });
+
+    return {
+      id: data.id,
+      tenantId: data.tenant_id,
+      channel: data.channel,
+      externalContactId: data.external_contact_id,
+      contactName: data.contact_name,
+      customerId: data.customer_id,
+      activeOrderId: data.active_order_id,
+      currentStage: data.current_stage,
+      isHumanHandoff: Boolean(data.is_human_handoff),
+      humanOperatorId: data.human_operator_id,
+      handoffRequestedAt: data.handoff_requested_at,
+      cartState: (data.cart_state as Record<string, unknown>) || {},
+      lastMessagePreview: data.last_message_preview,
+      lastMessageAt: data.last_message_at,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  /**
+   * Envia uma mensagem escrita pelo atendente humano e despacha para o canal cliente.
+   */
+  async sendOperatorMessage(
+    tenantId: string,
+    conversationId: string,
+    operatorId: string,
+    content: string,
+  ): Promise<AiAgentMessage> {
+    const { data: conv, error: convErr } = await this.db
+      .from('ai_agent_conversations')
+      .select('*')
+      .eq('id', conversationId)
+      .eq('tenant_id', tenantId)
+      .single();
+
+    if (convErr || !conv) {
+      throw new NotFoundError('Conversa não encontrada.');
+    }
+
+    const { data: msg, error: msgErr } = await this.db
+      .from('ai_agent_messages')
+      .insert({
+        conversation_id: conversationId,
+        tenant_id: tenantId,
+        sender_type: 'human_operator',
+        sender_id: operatorId,
+        content,
+      })
+      .select('*')
+      .single();
+
+    if (msgErr || !msg) {
+      logger.error(
+        { err: msgErr, tenantId, conversationId },
+        '[ChannelsService] Erro ao gravar mensagem',
+      );
+      throw new BadRequestError('Falha ao registrar mensagem do atendente.');
+    }
+
+    await this.db
+      .from('ai_agent_conversations')
+      .update({
+        last_message_preview: content,
+        last_message_at: msg.created_at,
+        updated_at: msg.created_at,
+      })
+      .eq('id', conversationId);
+
+    const settings = await this.getTenantSettings(tenantId);
+
+    if (conv.channel === 'whatsapp' && settings.whatsappInstanceName) {
+      await this.sendWhatsAppMessage({
+        instanceName: settings.whatsappInstanceName,
+        number: conv.external_contact_id,
+        text: content,
+      });
+    } else if (conv.channel === 'telegram' && settings.telegramBotToken) {
+      await this.sendTelegramMessage({
+        botToken: settings.telegramBotToken,
+        chatId: conv.external_contact_id,
+        text: content,
+      });
+    }
+
+    return {
+      id: msg.id,
+      conversationId: msg.conversation_id,
+      tenantId: msg.tenant_id,
+      senderType: msg.sender_type,
+      senderId: msg.sender_id || operatorId,
+      content: msg.content,
+      createdAt: msg.created_at,
+    };
   }
 
   /**

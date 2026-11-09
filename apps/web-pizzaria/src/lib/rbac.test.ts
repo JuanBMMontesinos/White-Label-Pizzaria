@@ -161,18 +161,20 @@ console.info('✅ Operational Nav & Nav Links tests passed successfully!');
 
 console.info('--- Testing Granular Permissions Engine (permissions.ts) ---');
 
-// 13. Verify PERMISSION_CATALOG has 34 distinct permissions across 11 modules
-assert.equal(PERMISSION_CATALOG.length, 34, 'PERMISSION_CATALOG deve possuir 34 permissões');
+// 13. Verify PERMISSION_CATALOG has 36 distinct permissions across 12 modules
+assert.equal(PERMISSION_CATALOG.length, 36, 'PERMISSION_CATALOG deve possuir 36 permissões');
 const moduleIds = new Set(PERMISSION_CATALOG.map((p) => p.moduleId));
 assert.equal(
   moduleIds.size,
-  11,
-  'PERMISSION_CATALOG deve cobrir exatamente 11 módulos operacionais',
+  12,
+  'PERMISSION_CATALOG deve cobrir exatamente 12 módulos operacionais',
 );
 
 // 14. Verify isValidPermissionKey
 assert.equal(isValidPermissionKey('dashboard.view'), true);
 assert.equal(isValidPermissionKey('users.permissions'), true);
+assert.equal(isValidPermissionKey('channels.view'), true);
+assert.equal(isValidPermissionKey('channels.manage'), true);
 assert.equal(isValidPermissionKey('invalid.key'), false);
 assert.equal(isValidPermissionKey(''), false);
 assert.equal(isValidPermissionKey(null), false);
@@ -180,10 +182,10 @@ assert.equal(isValidPermissionKey(undefined), false);
 
 // 15. Verify getDefaultPermissionsForRole
 const tenantAdminDefaults = getDefaultPermissionsForRole('tenant_admin');
-assert.equal(tenantAdminDefaults.length, 34, 'tenant_admin deve possuir todas as 34 permissões');
+assert.equal(tenantAdminDefaults.length, 36, 'tenant_admin deve possuir todas as 36 permissões');
 
 const superadminDefaults = getDefaultPermissionsForRole('superadmin');
-assert.equal(superadminDefaults.length, 34, 'superadmin deve possuir todas as 34 permissões');
+assert.equal(superadminDefaults.length, 36, 'superadmin deve possuir todas as 36 permissões');
 
 const attendantDefaults = getDefaultPermissionsForRole('attendant');
 assert.ok(attendantDefaults.includes('orders.view'), 'attendant deve ter orders.view por padrão');
@@ -194,6 +196,14 @@ assert.ok(
 assert.ok(
   attendantDefaults.includes('customers.edit'),
   'attendant deve ter customers.edit por padrão',
+);
+assert.ok(
+  attendantDefaults.includes('channels.view'),
+  'attendant deve ter channels.view por padrão',
+);
+assert.ok(
+  attendantDefaults.includes('channels.manage'),
+  'attendant deve ter channels.manage por padrão',
 );
 assert.equal(
   attendantDefaults.includes('orders.cancel'),
@@ -288,7 +298,13 @@ assert.equal(getRequiredPermissionForRoute('/cardapio/importar-ia'), 'menu.ai_im
 assert.equal(getRequiredPermissionForRoute('/cardapio'), 'menu.view');
 assert.equal(getRequiredPermissionForRoute('/estoque'), 'stock.view');
 assert.equal(getRequiredPermissionForRoute('/precificacao'), 'pricing.view');
+assert.equal(getRequiredPermissionForRoute('/canais'), 'channels.view');
 assert.equal(getRequiredPermissionForRoute('/'), 'dashboard.view');
 assert.equal(getRequiredPermissionForRoute('/unknown-route'), null);
+
+assert.equal(isRouteAllowedForRole('/canais', 'tenant_admin'), true);
+assert.equal(isRouteAllowedForRole('/canais', 'attendant'), true);
+assert.equal(isRouteAllowedForRole('/canais', 'kitchen'), false);
+assert.equal(isRouteAllowedForRole('/canais', 'courier'), false);
 
 console.info('✅ Granular permissions engine tests passed successfully!');

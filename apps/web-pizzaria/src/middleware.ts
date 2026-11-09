@@ -19,6 +19,7 @@ const PROTECTED_ROUTES = [
   '/estoque',
   '/precificacao',
   '/usuarios',
+  '/canais',
 ];
 
 /**

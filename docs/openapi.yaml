@@ -2494,6 +2494,179 @@ paths:
         '200':
           description: Mensagem do Telegram processada.
 
+  /channels/whatsapp/connect:
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Solicita conexão da instância WhatsApp via Evolution API
+      description: Inicializa ou recupera a instância do WhatsApp do tenant e retorna o QR Code em Base64 para escaneamento no painel.
+      operationId: connectWhatsApp
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: QR Code ou status da instância obtido com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectWhatsAppResponse'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /channels/whatsapp/disconnect:
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Desconecta a instância de WhatsApp da pizzaria
+      description: Realiza logout da instância na Evolution API e marca o status como desconectado.
+      operationId: disconnectWhatsApp
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: WhatsApp desconectado com sucesso.
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /channels/conversations:
+    get:
+      tags:
+        - Channels & AI Agent
+      summary: Lista conversas de clientes nos canais (WhatsApp/Telegram)
+      description: Retorna as conversas ativas do tenant, com suporte a filtros por canal, status de transbordo e paginação.
+      operationId: listConversations
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [whatsapp, telegram]
+        - name: handoff_status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [bot, waiting_human, human_active, resolved]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Lista de conversas do agente e clientes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiAgentConversation'
+
+  /channels/conversations/{id}/messages:
+    get:
+      tags:
+        - Channels & AI Agent
+      summary: Histórico de mensagens de uma conversa
+      description: Retorna as mensagens trocadas entre cliente, agente IA e operador humano em ordem cronológica.
+      operationId: getConversationMessages
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+      responses:
+        '200':
+          description: Mensagens da conversa.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiAgentMessage'
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Envia mensagem manual de atendente humano para o cliente no canal
+      description: Permite ao operador responder diretamente via WhatsApp ou Telegram através do Live Chat.
+      operationId: sendOperatorMessage
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - content
+              properties:
+                content:
+                  type: string
+      responses:
+        '201':
+          description: Mensagem enviada com sucesso para o canal do cliente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiAgentMessage'
+
+  /channels/conversations/{id}/handoff:
+    post:
+      tags:
+        - Channels & AI Agent
+      summary: Altera o status de transbordo da conversa (IA vs Atendente Humano)
+      description: Permite assumir o atendimento humano (human_active) ou devolver para o robô (bot) ou encerrar (resolved).
+      operationId: setHandoffStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum: [bot, waiting_human, human_active, resolved]
+      responses:
+        '200':
+          description: Status de transbordo atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiAgentConversation'
+
 # ==============================================================================
 # COMPONENTES REUTILIZÁVEIS, SCHEMAS & SEGURANÇA
 # ==============================================================================
@@ -5414,3 +5587,109 @@ components:
         message:
           type: string
           example: Senha redefinida com sucesso.
+
+    ConnectWhatsAppResponse:
+      type: object
+      required:
+        - instanceName
+        - status
+      properties:
+        instanceName:
+          type: string
+          example: pizzaria_bella-napoli
+        status:
+          type: string
+          enum: [disconnected, connecting, connected]
+        qrcodeBase64:
+          type: string
+          nullable: true
+          description: Base64 do QR code para leitura no app do WhatsApp
+        pairingCode:
+          type: string
+          nullable: true
+
+    AiAgentConversation:
+      type: object
+      required:
+        - id
+        - tenantId
+        - channel
+        - customerPhone
+        - handoffStatus
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+          nullable: true
+        channel:
+          type: string
+          enum: [whatsapp, telegram]
+        customerPhone:
+          type: string
+          example: '5511999998888'
+        customerName:
+          type: string
+          nullable: true
+          example: 'Ana Clara'
+        telegramChatId:
+          type: string
+          nullable: true
+        handoffStatus:
+          type: string
+          enum: [bot, waiting_human, human_active, resolved]
+        assignedOperatorId:
+          type: string
+          format: uuid
+          nullable: true
+        lastMessageAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AiAgentMessage:
+      type: object
+      required:
+        - id
+        - conversationId
+        - tenantId
+        - role
+        - content
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [customer, assistant, operator, system]
+        senderId:
+          type: string
+          nullable: true
+        content:
+          type: string
+        metadata:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time

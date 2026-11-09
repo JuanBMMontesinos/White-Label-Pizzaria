@@ -270,6 +270,7 @@ export function isRouteAllowedForRole(
     if (pathname === '/pedidos' || pathname.startsWith('/pedidos/')) return true;
     if (pathname === '/clientes' || pathname.startsWith('/clientes/')) return true;
     if (pathname === '/cardapio' || pathname === '/cardapio/disponibilidade') return true;
+    if (pathname === '/canais' || pathname.startsWith('/canais/')) return true;
     return false;
   }
 
@@ -332,6 +333,7 @@ export const ALL_NAV_LINKS: readonly OperationalNavLink[] = [
   { href: '/cardapio/disponibilidade', label: 'Pausar (86)', icon: '⏸️' },
   { href: '/estoque', label: 'Estoque IA', icon: '📦' },
   { href: '/precificacao', label: 'Precificação IA', icon: '📈' },
+  { href: '/canais', label: 'Canais & IA', icon: '🤖' },
   { href: '/usuarios', label: 'Equipe & Acessos', icon: '🔐' },
 ];
 
@@ -358,6 +360,7 @@ export const ALL_OPERATIONAL_ITEMS: readonly OperationalItem[] = [
   { href: '/estoque', label: 'Estoque IA', icon: 'insights', badge: 'Predição' },
   { href: '/precificacao', label: 'Preço Dinâmico', icon: 'trending_up', badge: 'Yield' },
   { href: '/cardapio/importar-ia', label: 'Importar com IA', icon: 'auto_awesome', badge: 'IA' },
+  { href: '/canais', label: 'Canais & Live Chat', icon: 'smart_toy', badge: 'IA' },
   { href: '/cardapio', label: 'Cardápio Geral', icon: 'menu_book' },
   {
     href: '/usuarios',

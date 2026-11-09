@@ -39,6 +39,94 @@ export const channelsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
+   * POST /api/v1/channels/whatsapp/connect
+   * Inicia a conexão WhatsApp e gera o QR Code.
+   */
+  app.post(
+    '/whatsapp/connect',
+    {
+      preHandler: [requireTenant, authGuard, roleGuard(['tenant_admin', 'superadmin'])],
+    },
+    channelsController.connectWhatsApp,
+  );
+
+  /**
+   * POST /api/v1/channels/whatsapp/disconnect
+   * Desconecta o WhatsApp da pizzaria.
+   */
+  app.post(
+    '/whatsapp/disconnect',
+    {
+      preHandler: [requireTenant, authGuard, roleGuard(['tenant_admin', 'superadmin'])],
+    },
+    channelsController.disconnectWhatsApp,
+  );
+
+  /**
+   * GET /api/v1/channels/conversations
+   * Lista as conversas ativas para o painel de atendimento ao vivo.
+   */
+  app.get(
+    '/conversations',
+    {
+      preHandler: [
+        requireTenant,
+        authGuard,
+        roleGuard(['tenant_admin', 'superadmin', 'attendant']),
+      ],
+    },
+    channelsController.listConversations,
+  );
+
+  /**
+   * GET /api/v1/channels/conversations/:id/messages
+   * Lista as mensagens da conversa selecionada.
+   */
+  app.get(
+    '/conversations/:id/messages',
+    {
+      preHandler: [
+        requireTenant,
+        authGuard,
+        roleGuard(['tenant_admin', 'superadmin', 'attendant']),
+      ],
+    },
+    channelsController.getConversationMessages,
+  );
+
+  /**
+   * POST /api/v1/channels/conversations/:id/handoff
+   * Assume o atendimento humano ou devolve para o robô.
+   */
+  app.post(
+    '/conversations/:id/handoff',
+    {
+      preHandler: [
+        requireTenant,
+        authGuard,
+        roleGuard(['tenant_admin', 'superadmin', 'attendant']),
+      ],
+    },
+    channelsController.setHandoffStatus,
+  );
+
+  /**
+   * POST /api/v1/channels/conversations/:id/messages
+   * Envia mensagem escrita pelo atendente humano.
+   */
+  app.post(
+    '/conversations/:id/messages',
+    {
+      preHandler: [
+        requireTenant,
+        authGuard,
+        roleGuard(['tenant_admin', 'superadmin', 'attendant']),
+      ],
+    },
+    channelsController.sendOperatorMessage,
+  );
+
+  /**
    * POST /api/v1/channels/whatsapp/webhook
    * Webhook da Evolution API para receber mensagens e status de conexões.
    */

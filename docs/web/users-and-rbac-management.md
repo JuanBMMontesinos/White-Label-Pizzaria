@@ -19,7 +19,7 @@ graph TD
     subgraph FrontendPortal ["1. Portal Operacional (apps/web-pizzaria /usuarios)"]
         UsersPage["Página /usuarios (UsersPage)<br>• Listagem Tabular & Cards com Debounce<br>• Filtros por Cargo (Role) e Status (Ativo/Inativo)<br>• KPIs de Equipe (Total, Ativos, Admins, RBAC Customizado)"]
         StaffModal["StaffUserModal<br>• Provisionamento com Senha Temporária<br>• Edição de Nome, E-mail, Telefone e Cargo<br>• Guardrails contra Auto-Bloqueio"]
-        RbacModal["UserPermissionsModal<br>• Matriz Interativa com 34 Permissões em 11 Módulos<br>• Badges Visuais: Padrão, Concedida (+), Revogada (-)<br>• Botão 'Restaurar Padrão do Cargo'"]
+        RbacModal["UserPermissionsModal<br>• Matriz Interativa com 36 Permissões em 12 Módulos<br>• Badges Visuais: Padrão, Concedida (+), Revogada (-)<br>• Botão 'Restaurar Padrão do Cargo'"]
         AuditModal["UserAuditHistoryModal<br>• Trilha LGPD em Tempo Real<br>• Ações, IPs, Atores e Timestamps"]
     end
 
@@ -116,9 +116,9 @@ flowchart TD
 
 ---
 
-## 📊 3. Matriz Completa das 34 Permissões Granulares (11 Domínios)
+## 📊 3. Matriz Completa das 36 Permissões Granulares (12 Domínios)
 
-As **34 permissões granulares** estão organizadas em **11 domínios operacionais**, catalogadas na constante [`PERMISSION_CATALOG`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/permissions.ts#L80-L364) e semeadas em banco na migração [`00016_user_management_and_granular_rbac.sql`](file:///d:/IAProjects/Pizzaria/packages/database/supabase/migrations/00016_user_management_and_granular_rbac.sql#L247-L355).
+As **36 permissões granulares** estão organizadas em **12 domínios operacionais**, catalogadas na constante [`PERMISSION_CATALOG`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/lib/permissions.ts#L80-L364) e semeadas em banco na migração [`00016_user_management_and_granular_rbac.sql`](file:///d:/IAProjects/Pizzaria/packages/database/supabase/migrations/00016_user_management_and_granular_rbac.sql#L247-L355).
 
 A tabela abaixo detalha cada permissão e a distribuição padrão entre os cargos operacionais:
 
@@ -158,14 +158,16 @@ A tabela abaixo detalha cada permissão e a distribuição padrão entre os carg
 | **32** | **Equipe & RBAC**          | `users.view`                 | Visualizar Equipe         | Visualizar membros da equipe e colaboradores          |   ✅    |     ❌      |    ❌     |    ❌     |
 | **33** | **Equipe & RBAC**          | `users.manage`               | Gerenciar Usuários        | Convidar, ativar/desativar e editar colaboradores     |   ✅    |     ❌      |    ❌     |    ❌     |
 | **34** | **Equipe & RBAC**          | `users.permissions`          | Gerenciar Permissões      | Gerenciar permissões granulares dos colaboradores     |   ✅    |     ❌      |    ❌     |    ❌     |
+| **35** | **Canais & Atendente IA**  | `channels.view`              | Visualizar Canais & Chat  | Visualizar conversas ativas, canais e mensagens       |   ✅    |     ✅      |    ❌     |    ❌     |
+| **36** | **Canais & Atendente IA**  | `channels.manage`            | Gerenciar Conexões e IA   | Conectar WhatsApp, Telegram e assumir transbordo      |   ✅    |     ✅      |    ❌     |    ❌     |
 
 > [!NOTE]
 > **Total de Permissões por Cargo Padrão:**
 >
-> - `tenant_admin`: **34/34** (Acesso total irrestrito para sua pizzaria).
-> - `attendant`: **20/34** (Frente de caixa, balcão, caixa, pedidos, clientes, expedição e pausa de itens).
-> - `kitchen`: **7/34** (Pedidos, KDS preparo/prioridade, cardápio, pausa de insumos e consulta de estoque).
-> - `courier`: **3/34** (Pedidos para entrega, visualização de despacho e confirmação de entrega).
+> - `tenant_admin`: **36/36** (Acesso total irrestrito para sua pizzaria).
+> - `attendant`: **22/36** (Frente de caixa, balcão, caixa, pedidos, clientes, expedição, canais/chat e pausa de itens).
+> - `kitchen`: **7/36** (Pedidos, KDS preparo/prioridade, cardápio, pausa de insumos e consulta de estoque).
+> - `courier`: **3/36** (Pedidos para entrega, visualização de despacho e confirmação de entrega).
 
 ---
 
@@ -200,7 +202,7 @@ Caso o colaborador esqueça sua senha ou necessite de redefinição emergencial:
 Para flexibilizar o acesso sem alterar o cargo do colaborador:
 
 1. Localize o colaborador na tabela e clique no botão **Permissões** (ícone de escudo/chave).
-2. O modal [`UserPermissionsModal`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/usuarios/page.tsx) exibirá as 34 permissões agrupadas pelos 11 módulos funcionais.
+2. O modal [`UserPermissionsModal`](file:///d:/IAProjects/Pizzaria/apps/web-pizzaria/src/app/usuarios/page.tsx) exibirá as 36 permissões agrupadas pelos 12 módulos funcionais.
 3. Cada permissão possui três estados visíveis:
    - **Padrão do Cargo** (Azul Claro / Neutro): Conforme definido originalmente pela role.
    - **Concessão Manual (`+`)** (Verde Esmeralda): Permissão extra concedida além do cargo padrão.

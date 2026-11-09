@@ -48,7 +48,10 @@ export type PermissionKey =
   // 11. Equipe & Acessos
   | 'users.view'
   | 'users.manage'
-  | 'users.permissions';
+  | 'users.permissions'
+  // 12. Canais & IA
+  | 'channels.view'
+  | 'channels.manage';
 
 export type PermissionModuleId =
   | 'dashboard'
@@ -61,7 +64,8 @@ export type PermissionModuleId =
   | 'menu'
   | 'stock'
   | 'pricing'
-  | 'users';
+  | 'users'
+  | 'channels';
 
 export interface PermissionDefinition {
   readonly key: PermissionKey;
@@ -361,6 +365,23 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     moduleLabel: 'Equipe & Acessos',
     moduleIcon: 'admin_panel_settings',
   },
+  // 12. Canais & IA
+  {
+    key: 'channels.view',
+    label: 'Visualizar Canais & Live Chat',
+    description: 'Visualizar conversas em tempo real e configurações de WhatsApp/Telegram',
+    moduleId: 'channels',
+    moduleLabel: 'Canais & IA',
+    moduleIcon: 'smart_toy',
+  },
+  {
+    key: 'channels.manage',
+    label: 'Gerenciar Canais & Transbordo',
+    description: 'Conectar WhatsApp, configurar tokens do Telegram e assumir atendimento humano',
+    moduleId: 'channels',
+    moduleLabel: 'Canais & IA',
+    moduleIcon: 'smart_toy',
+  },
 ];
 
 /**
@@ -405,6 +426,8 @@ export function isValidPermissionKey(value: string | null | undefined): value is
     case 'users.view':
     case 'users.manage':
     case 'users.permissions':
+    case 'channels.view':
+    case 'channels.manage':
       return true;
     default:
       return false;
@@ -428,6 +451,8 @@ const ATTENDANT_DEFAULT_PERMISSIONS: readonly PermissionKey[] = [
   'customers.create',
   'customers.edit',
   'customers.contact_whatsapp',
+  'channels.view',
+  'channels.manage',
   'kds.view',
   'expedition.view',
   'expedition.dispatch',
@@ -585,6 +610,9 @@ export function getRequiredPermissionForRoute(pathname: string): PermissionKey |
   }
   if (normalized === '/precificacao' || normalized.startsWith('/precificacao/')) {
     return 'pricing.view';
+  }
+  if (normalized === '/canais' || normalized.startsWith('/canais/')) {
+    return 'channels.view';
   }
   if (normalized === '/') {
     return 'dashboard.view';

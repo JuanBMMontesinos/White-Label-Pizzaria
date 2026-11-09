@@ -3,6 +3,8 @@ import {
   UpdateTenantChannelSettingsSchema,
   EvolutionWebhookPayloadSchema,
   TelegramWebhookPayloadSchema,
+  SetHandoffStatusSchema,
+  SendOperatorMessageSchema,
 } from '@pizzaria/api-contracts';
 import { channelsService } from '../services/channels.service.js';
 import { BadRequestError, ForbiddenError } from '../../../lib/errors.js';
@@ -62,6 +64,132 @@ export class ChannelsController {
     const validated = UpdateTenantChannelSettingsSchema.parse(req.body);
     const updated = await channelsService.updateTenantSettings(tenantId, validated);
     return reply.status(200).send(updated);
+  }
+
+  /**
+   * POST /api/v1/channels/whatsapp/connect
+   * Inicia a conexão da instância WhatsApp e retorna o QR Code em base64.
+   */
+  async connectWhatsApp(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+    const result = await channelsService.connectWhatsApp(tenantId);
+    return reply.status(200).send(result);
+  }
+
+  /**
+   * POST /api/v1/channels/whatsapp/disconnect
+   * Desconecta o WhatsApp da pizzaria.
+   */
+  async disconnectWhatsApp(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+    const result = await channelsService.disconnectWhatsApp(tenantId);
+    return reply.status(200).send(result);
+  }
+
+  /**
+   * GET /api/v1/channels/conversations
+   * Lista as conversas da loja (WhatsApp, Telegram e Web) para o Live Chat.
+   */
+  async listConversations(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+
+    const { channel, isHumanHandoff, limit } = req.query as {
+      channel?: string;
+      isHumanHandoff?: string;
+      limit?: string;
+    };
+
+    const conversations = await channelsService.listConversations(tenantId, {
+      channel,
+      isHumanHandoff: isHumanHandoff !== undefined ? isHumanHandoff === 'true' : undefined,
+      limit: limit ? Number.parseInt(limit, 10) : undefined,
+    });
+
+    return reply.status(200).send(conversations);
+  }
+
+  /**
+   * GET /api/v1/channels/conversations/:id/messages
+   * Retorna as mensagens de uma conversa.
+   */
+  async getConversationMessages(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+
+    const { id } = req.params as { id: string };
+    if (!id) {
+      throw new BadRequestError('ID da conversa obrigatório.');
+    }
+
+    const messages = await channelsService.getConversationMessages(tenantId, id);
+    return reply.status(200).send(messages);
+  }
+
+  /**
+   * POST /api/v1/channels/conversations/:id/handoff
+   * Assume atendimento ou devolve para o assistente virtual.
+   */
+  async setHandoffStatus(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+
+    const { id } = req.params as { id: string };
+    if (!id) {
+      throw new BadRequestError('ID da conversa obrigatório.');
+    }
+
+    const validated = SetHandoffStatusSchema.parse(req.body);
+    const operatorId = req.user?.id;
+
+    const conversation = await channelsService.setHandoffStatus(
+      tenantId,
+      id,
+      validated.isHumanHandoff,
+      operatorId,
+    );
+
+    return reply.status(200).send(conversation);
+  }
+
+  /**
+   * POST /api/v1/channels/conversations/:id/messages
+   * Envia uma mensagem escrita pelo operador humano para o cliente no canal original.
+   */
+  async sendOperatorMessage(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const tenantId = req.tenant?.id;
+    if (!tenantId) {
+      throw new BadRequestError('Tenant obrigatório.');
+    }
+
+    const { id } = req.params as { id: string };
+    if (!id) {
+      throw new BadRequestError('ID da conversa obrigatório.');
+    }
+
+    const validated = SendOperatorMessageSchema.parse(req.body);
+    const operatorId = req.user?.id || 'human_operator';
+
+    const message = await channelsService.sendOperatorMessage(
+      tenantId,
+      id,
+      operatorId,
+      validated.content,
+    );
+
+    return reply.status(201).send(message);
   }
 
   /**

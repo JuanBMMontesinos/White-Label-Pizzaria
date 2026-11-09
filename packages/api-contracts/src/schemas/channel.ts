@@ -97,3 +97,49 @@ export const TelegramWebhookPayloadSchema = z.object({
     })
     .optional(),
 });
+
+export const ConnectWhatsAppResponseSchema = z.object({
+  instanceName: z.string(),
+  status: ChannelConnectionStatusSchema,
+  qrcodeBase64: z.string().nullable().optional(),
+  pairingCode: z.string().nullable().optional(),
+});
+
+export const AiAgentConversationSchema = z.object({
+  id: UuidSchema,
+  tenantId: UuidSchema,
+  channel: z.enum(['whatsapp', 'telegram', 'web']),
+  externalContactId: z.string(),
+  contactName: z.string().nullable().optional(),
+  customerId: UuidSchema.nullable().optional(),
+  activeOrderId: UuidSchema.nullable().optional(),
+  currentStage: z.string(),
+  isHumanHandoff: z.boolean(),
+  humanOperatorId: UuidSchema.nullable().optional(),
+  handoffRequestedAt: z.string().nullable().optional(),
+  cartState: z.record(z.unknown()).optional(),
+  lastMessagePreview: z.string().nullable().optional(),
+  lastMessageAt: z.string().nullable().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const AiAgentMessageSchema = z.object({
+  id: UuidSchema,
+  conversationId: UuidSchema,
+  tenantId: UuidSchema,
+  senderType: z.enum(['customer', 'ai_agent', 'human_operator', 'system']),
+  senderId: z.string(),
+  content: z.string(),
+  rawPayload: z.record(z.unknown()).optional(),
+  messageIdExternal: z.string().nullable().optional(),
+  createdAt: z.string(),
+});
+
+export const SetHandoffStatusSchema = z.object({
+  isHumanHandoff: z.boolean(),
+});
+
+export const SendOperatorMessageSchema = z.object({
+  content: z.string().min(1).max(2000),
+});

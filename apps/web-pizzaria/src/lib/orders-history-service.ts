@@ -26,7 +26,9 @@ export interface OrderHistoryAddress {
   postalCode?: string | null;
 }
 
-export interface OrderHistoryItem extends DbOrder {
+export interface OrderHistoryItem extends Omit<DbOrder, 'channel_origin' | 'ai_conversation_id'> {
+  channel_origin?: string | null;
+  ai_conversation_id?: string | null;
   items: OrderHistoryParsedItem[];
   deliveryType?: 'delivery' | 'takeaway';
   parsedAddress?: OrderHistoryAddress | null;

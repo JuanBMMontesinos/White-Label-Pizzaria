@@ -56,6 +56,8 @@ function getOperationalModuleName(moduleId: PermissionModuleId): string {
       return 'Precificação Dinâmica IA';
     case 'users':
       return 'Equipe & Acessos';
+    case 'channels':
+      return 'Canais & Atendente IA';
   }
 }
 
@@ -86,6 +88,8 @@ function getOperationalModuleIcon(moduleId: PermissionModuleId): string {
       return 'trending_up';
     case 'users':
       return 'admin_panel_settings';
+    case 'channels':
+      return 'smart_toy';
   }
 }
 
@@ -101,6 +105,7 @@ const ORDERED_MODULE_IDS: readonly PermissionModuleId[] = [
   'stock',
   'pricing',
   'users',
+  'channels',
 ];
 
 export function UserPermissionsModal({
