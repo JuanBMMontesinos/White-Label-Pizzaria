@@ -368,4 +368,72 @@ export class MockOrderAgentDataProvider implements OrderAgentDataProvider {
       sources: ['FAQ Geral'],
     };
   }
+
+  public async getCustomerOrderHistory(
+    _tenantId: string,
+    customerIdOrPhone: string,
+  ): Promise<import('./types.js').CustomerOrderHistorySummary> {
+    let customer = await this.findCustomerByPhone(_tenantId, customerIdOrPhone);
+    if (!customer) {
+      for (const c of this.customers.values()) {
+        if (c.userId === customerIdOrPhone || c.id === customerIdOrPhone) {
+          customer = c;
+          break;
+        }
+      }
+    }
+
+    const hasOrders = customer
+      ? !customer.isNewCustomer
+      : customerIdOrPhone.includes('123') ||
+        customerIdOrPhone.includes('registered') ||
+        customerIdOrPhone.includes('8888');
+
+    if (!hasOrders) {
+      return {
+        hasPreviousOrders: false,
+        totalOrdersCount: 0,
+        favoriteFlavors: [],
+      };
+    }
+
+    return {
+      hasPreviousOrders: true,
+      totalOrdersCount: 3,
+      favoriteFlavors: ['Pizza Calabresa Especial', 'Pizza Margherita Verace'],
+      lastOrder: {
+        id: 'ord_mock_prev_1',
+        orderNumber: '#B7F102',
+        createdAt: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
+        itemsDescription:
+          '1x Pizza Grande (Calabresa Especial) com Borda Catupiry + 1x Coca-Cola 2L',
+        totalAmount: 90.9,
+        deliveryAddress: 'Rua Augusta, 500 - Consolação',
+        pizzas: [
+          {
+            id: 'pizza_prev_1',
+            sizeId: 'size_grande',
+            sizeName: 'Grande (8 fatias)',
+            flavorIds: ['prod_calabresa'],
+            flavorNames: ['Pizza Calabresa Especial'],
+            crustId: 'crust_catupiry',
+            crustName: 'Catupiry Original',
+            quantity: 1,
+            unitPrice: 71.9,
+            subtotal: 71.9,
+          },
+        ],
+        items: [
+          {
+            id: 'item_prev_1',
+            productId: 'prod_coca_cola_2l',
+            productName: 'Coca-Cola 2L',
+            quantity: 1,
+            unitPrice: 14.0,
+            subtotal: 14.0,
+          },
+        ],
+      },
+    };
+  }
 }

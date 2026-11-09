@@ -305,5 +305,189 @@ describe('@pizzaria/ai-engine - Order Agent (Luigi) & Deterministic Tools', () =
       assert.ok(prompt.includes('Mamma mia'));
       assert.ok(prompt.includes('ZERO ALUCINAÇÃO'));
     });
+
+    test('injects customer order history and favorite flavors into prompt for personalized greeting', () => {
+      const prompt = buildAgentSystemPrompt({
+        messages: [],
+        threadId: 't1',
+        tenantId,
+        channel: 'whatsapp',
+        externalContactId: '5511999999999',
+        agentName: 'Luigi',
+        agentTone: 'cordial_e_agil',
+        currentStage: 'greeting',
+        cart: {
+          pizzas: [],
+          items: [],
+          subtotal: 0,
+          deliveryFee: 0,
+          discountAmount: 0,
+          totalAmount: 0,
+        },
+        delivery: { type: 'delivery', isValidCoverage: false },
+        isHumanHandoff: false,
+        customer: {
+          id: 'cust_123',
+          userId: 'user_123',
+          phone: '11988887777',
+          name: 'Renata Vasconcellos',
+          isNewCustomer: false,
+          savedAddresses: [
+            {
+              street: 'Av Paulista',
+              number: '1000',
+              neighborhood: 'Bela Vista',
+            },
+          ],
+          orderHistory: {
+            hasPreviousOrders: true,
+            totalOrdersCount: 4,
+            favoriteFlavors: ['Pizza Calabresa Especial', 'Pizza Margherita Gourmet'],
+            lastOrder: {
+              id: 'ord_prev_001',
+              orderNumber: '#B7F102',
+              createdAt: '2026-11-05T20:30:00Z',
+              itemsDescription: '1x Pizza Calabresa Especial + 1x Coca-Cola 2L',
+              totalAmount: 85.9,
+              pizzas: [],
+              items: [],
+            },
+          },
+        },
+      });
+
+      assert.ok(prompt.includes('Renata Vasconcellos'));
+      assert.ok(prompt.includes('Pizza Calabresa Especial'));
+      assert.ok(prompt.includes('#B7F102'));
+      assert.ok(prompt.includes('repetir_ultimo_pedido'));
+    });
+  });
+
+  describe('5. Phase 3 - RAG Semantic Knowledge & Order History Tools', () => {
+    test('MockOrderAgentDataProvider returns mock order history and knowledge chunks', async () => {
+      const provider = new MockOrderAgentDataProvider();
+
+      const history = await provider.getCustomerOrderHistory(tenantId, 'user_123');
+      assert.strictEqual(history.totalOrdersCount, 3);
+      assert.ok(history.lastOrder);
+      assert.strictEqual(history.lastOrder?.pizzas.length, 1);
+      assert.strictEqual(history.favoriteFlavors.includes('Pizza Calabresa Especial'), true);
+
+      const faq = await provider.searchKnowledgeBase(tenantId, 'qual a política de borda recheada');
+      assert.ok(faq.answer.includes('Catupiry Original'));
+      assert.ok(faq.sources.includes('Políticas de Ingredientes'));
+    });
+
+    test('consultar_historico_pedidos and repetir_ultimo_pedido tools populate cart with previous order', async () => {
+      const provider = new MockOrderAgentDataProvider();
+
+      let state = {
+        messages: [],
+        threadId: 't1',
+        tenantId,
+        channel: 'whatsapp',
+        externalContactId: '5511999999999',
+        agentName: 'Luigi',
+        agentTone: 'cordial_e_agil',
+        currentStage: 'greeting',
+        cart: {
+          pizzas: [],
+          items: [],
+          subtotal: 0,
+          deliveryFee: 7.5,
+          discountAmount: 0,
+          totalAmount: 7.5,
+        },
+        delivery: { type: 'delivery', isValidCoverage: true },
+        customer: {
+          id: 'cust_123',
+          userId: 'user_123',
+          phone: '11988887777',
+          name: 'Renata Vasconcellos',
+          isNewCustomer: false,
+        },
+        isHumanHandoff: false,
+      };
+
+      const tools = createOrderAgentTools({
+        dataProvider: provider,
+        tenantId,
+        getState: () => state,
+        updateState: (update) => {
+          state = { ...state, ...update };
+        },
+      });
+
+      const historyTool = tools.find((t) => t.name === 'consultar_historico_pedidos');
+      const repeatTool = tools.find((t) => t.name === 'repetir_ultimo_pedido');
+      assert.ok(historyTool);
+      assert.ok(repeatTool);
+
+      // 1. Consult history
+      const historyStr = await historyTool.invoke({});
+      const historyRes = JSON.parse(historyStr);
+      assert.strictEqual(historyRes.totalOrdersCount, 3);
+      assert.ok(historyRes.lastOrder);
+      assert.strictEqual(historyRes.lastOrder.id, 'ord_mock_prev_1');
+
+      // 2. Repeat last order
+      const repeatStr = await repeatTool.invoke({});
+      const repeatRes = JSON.parse(repeatStr);
+      assert.strictEqual(repeatRes.success, true);
+      assert.strictEqual(repeatRes.repeatedOrderNumber, '#B7F102');
+
+      // Verify state was mutated with the previous order items and subtotal
+      assert.strictEqual(state.cart.pizzas.length, 1);
+      assert.strictEqual(state.cart.pizzas[0]?.flavorNames[0], 'Pizza Calabresa Especial');
+      assert.strictEqual(state.cart.items.length, 1);
+      assert.strictEqual(state.cart.items[0]?.productName, 'Coca-Cola 2L');
+      assert.strictEqual(state.cart.subtotal, 71.9 + 14.0); // 85.90
+      assert.strictEqual(state.cart.totalAmount, 85.9 + 7.5); // 93.40 (with deliveryFee 7.5)
+      assert.strictEqual(state.currentStage, 'reviewing_cart');
+    });
+
+    test('consultar_faq_rag returns semantic answers', async () => {
+      const provider = new MockOrderAgentDataProvider();
+
+      let state = {
+        messages: [],
+        threadId: 't1',
+        tenantId,
+        channel: 'telegram',
+        externalContactId: 'tg_123',
+        agentName: 'Luigi',
+        agentTone: 'cordial_e_agil',
+        currentStage: 'greeting',
+        cart: {
+          pizzas: [],
+          items: [],
+          subtotal: 0,
+          deliveryFee: 0,
+          discountAmount: 0,
+          totalAmount: 0,
+        },
+        delivery: { type: 'delivery', isValidCoverage: false },
+        isHumanHandoff: false,
+      };
+
+      const tools = createOrderAgentTools({
+        dataProvider: provider,
+        tenantId,
+        getState: () => state,
+        updateState: (update) => {
+          state = { ...state, ...update };
+        },
+      });
+
+      const ragTool = tools.find((t) => t.name === 'consultar_faq_rag');
+      assert.ok(ragTool);
+
+      const resultStr = await ragTool.invoke({
+        query: 'Vocês usam qual tipo de fermentação na massa?',
+      });
+      const result = JSON.parse(resultStr);
+      assert.ok(result.answer.includes('fermentação lenta e natural de 48 horas'));
+      assert.ok(result.sources.includes('Manual de Massas'));
+    });
   });
 });

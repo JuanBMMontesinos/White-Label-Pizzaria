@@ -80,6 +80,22 @@ export interface CustomerSavedAddress {
   referencePoint?: string;
 }
 
+export interface CustomerOrderHistorySummary {
+  hasPreviousOrders: boolean;
+  totalOrdersCount: number;
+  favoriteFlavors: string[];
+  lastOrder?: {
+    id: string;
+    orderNumber: string;
+    createdAt: string;
+    itemsDescription: string;
+    totalAmount: number;
+    deliveryAddress?: string;
+    pizzas: CartPizzaItem[];
+    items: CartGenericItem[];
+  };
+}
+
 export interface CustomerContext {
   id: string;
   userId: string; // Strictly NOT NULL!
@@ -88,6 +104,7 @@ export interface CustomerContext {
   email?: string | null;
   savedAddresses?: CustomerSavedAddress[];
   isNewCustomer: boolean;
+  orderHistory?: CustomerOrderHistorySummary;
 }
 
 export interface CatalogSizeItem {

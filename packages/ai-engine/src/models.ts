@@ -17,6 +17,12 @@ export const GEMINI_MODELS = {
    * code generation, and complex multi-step reasoning.
    */
   PRO: 'gemini-1.5-pro',
+
+  /**
+   * Google Text Embedding model for pgvector semantic search (RAG).
+   * Generates high-density 768-dimensional semantic embeddings.
+   */
+  EMBEDDING: 'text-embedding-004',
 } as const;
 
 export type SupportedGeminiModel = (typeof GEMINI_MODELS)[keyof typeof GEMINI_MODELS];

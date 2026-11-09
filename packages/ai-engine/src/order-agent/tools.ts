@@ -22,6 +22,17 @@ export function createOrderAgentTools(context: CreateToolsContext) {
       const existingCustomer = await dataProvider.findCustomerByPhone(tenantId, phone);
 
       if (existingCustomer) {
+        let historySummary;
+        try {
+          historySummary = await dataProvider.getCustomerOrderHistory(
+            tenantId,
+            existingCustomer.phone,
+          );
+          existingCustomer.orderHistory = historySummary;
+        } catch {
+          // non-blocking
+        }
+
         updateState({
           customer: existingCustomer,
           currentStage: 'browsing_menu',
@@ -32,12 +43,17 @@ export function createOrderAgentTools(context: CreateToolsContext) {
             ? `Endereço salvo disponível: ${existingCustomer.savedAddresses[0]?.street}, ${existingCustomer.savedAddresses[0]?.number} - ${existingCustomer.savedAddresses[0]?.neighborhood}.`
             : 'Sem endereço salvo anteriormente.';
 
+        const historyPreview = historySummary?.lastOrder
+          ? `Último pedido (#${historySummary.lastOrder.orderNumber}): ${historySummary.lastOrder.itemsDescription}. Sabores favoritos: ${historySummary.favoriteFlavors.join(', ')}.`
+          : 'Primeiro pedido registrado nos canais digitais.';
+
         return JSON.stringify({
           status: 'existing_customer',
           customerId: existingCustomer.id,
           name: existingCustomer.name,
           phone: existingCustomer.phone,
           addressPreview,
+          historyPreview,
           message: `Cliente ${existingCustomer.name} identificado com sucesso!`,
         });
       }
@@ -504,8 +520,98 @@ export function createOrderAgentTools(context: CreateToolsContext) {
     },
   );
 
+  const consultarHistoricoTool = tool(
+    async () => {
+      const currentState = getState();
+      if (!currentState.customer) {
+        return JSON.stringify({
+          hasPreviousOrders: false,
+          message: 'Cliente ainda não identificado. Pergunte o nome/telefone primeiro.',
+        });
+      }
+
+      const history = await dataProvider.getCustomerOrderHistory(
+        tenantId,
+        currentState.customer.phone,
+      );
+      return JSON.stringify(history);
+    },
+    {
+      name: 'consultar_historico_pedidos',
+      description:
+        'Consulta os últimos pedidos realizados pelo cliente, sabores favoritos e detalhes do último pedido para sugestão personalizada ou repetição.',
+      schema: z.object({}),
+    },
+  );
+
+  const repetirUltimoPedidoTool = tool(
+    async () => {
+      const currentState = getState();
+      if (!currentState.customer) {
+        return JSON.stringify({
+          success: false,
+          message: 'Cliente não identificado.',
+        });
+      }
+
+      const history = await dataProvider.getCustomerOrderHistory(
+        tenantId,
+        currentState.customer.phone,
+      );
+      if (!history.lastOrder) {
+        return JSON.stringify({
+          success: false,
+          message: 'Nenhum pedido anterior encontrado para repetir.',
+        });
+      }
+
+      const lastPizzas = history.lastOrder.pizzas || [];
+      const lastItems = history.lastOrder.items || [];
+
+      const pizzasSubtotal = lastPizzas.reduce((acc, p) => acc + p.subtotal, 0);
+      const itemsSubtotal = lastItems.reduce((acc, i) => acc + i.subtotal, 0);
+      const subtotal = pizzasSubtotal + itemsSubtotal;
+      const totalAmount =
+        subtotal + currentState.cart.deliveryFee - currentState.cart.discountAmount;
+
+      const updatedCart = {
+        ...currentState.cart,
+        pizzas: lastPizzas,
+        items: lastItems,
+        subtotal,
+        totalAmount,
+      };
+
+      updateState({
+        cart: updatedCart,
+        currentStage: 'reviewing_cart',
+      });
+
+      return JSON.stringify({
+        success: true,
+        repeatedOrderNumber: history.lastOrder.orderNumber,
+        itemsDescription: history.lastOrder.itemsDescription,
+        cartSummary: {
+          itemsCount: lastPizzas.length + lastItems.length,
+          subtotal,
+          deliveryFee: currentState.cart.deliveryFee,
+          totalAmount,
+        },
+        message: `Itens do pedido anterior (${history.lastOrder.itemsDescription}) adicionados com sucesso ao carrinho!`,
+      });
+    },
+    {
+      name: 'repetir_ultimo_pedido',
+      description:
+        'Adiciona automaticamente todos os itens do pedido anterior do cliente ao carrinho atual e recalcula os totais.',
+      schema: z.object({}),
+    },
+  );
+
   return [
     identificarClienteTool,
+    consultarHistoricoTool,
+    repetirUltimoPedidoTool,
     consultarCardapioTool,
     consultarTamanhosEBordasTool,
     validarECotarPizzaTool,

@@ -51,22 +51,24 @@ Definido via `Annotation.Root` em `@pizzaria/ai-engine/src/order-agent/state.ts`
 
 ## 4. Ferramentas Determinísticas (Tools)
 
-| Ferramenta                         | Entrada                                     | Saída                 | Descrição                                                                     |
-| :--------------------------------- | :------------------------------------------ | :-------------------- | :---------------------------------------------------------------------------- |
-| `identificar_ou_cadastrar_cliente` | `phone`, `name?`                            | `CustomerContext`     | Busca em `tenant_customers` ou cadastra no `auth.users` + `profiles`.         |
-| `consultar_cardapio`               | `category?`, `query?`                       | Lista de produtos     | Retorna produtos ativos, fotos, descrições e preços base.                     |
-| `consultar_tamanhos_e_bordas`      | `{}`                                        | Tamanhos e Bordas     | Retorna tamanhos (Broto, Grande...), fatias, máx. sabores e bordas recheadas. |
-| `validar_e_cotar_pizza`            | `sizeId`, `flavorIds[]`, `crustId?`, `qty`  | Cotação exata         | Aplica regra do maior sabor + borda recheada.                                 |
-| `consultar_status_loja`            | `{}`                                        | Status operacional    | Avalia `open_hours_json` para checar se loja está aberta.                     |
-| `calcular_taxa_entrega`            | `cep?`, `street`, `number`, `neighborhood`  | Frete e Prazo         | Valida raio de cobertura e calcula taxa e tempo estimado em minutos.          |
-| `adicionar_pizza_carrinho`         | Dados da pizza cotada                       | Carrinho atualizado   | Adiciona pizza e recalcula subtotal e total com frete.                        |
-| `adicionar_produto_carrinho`       | Dados do produto avulso                     | Carrinho atualizado   | Adiciona bebidas/sobremesas e recalcula total.                                |
-| `consultar_carrinho`               | `{}`                                        | Resumo do carrinho    | Retorna lista de itens, subtotal, taxa de entrega e total.                    |
-| `limpar_carrinho`                  | `{}`                                        | Carrinho zerado       | Esvazia o carrinho da sessão atual.                                           |
-| `fechar_pedido_oficial`            | `paymentMethod`, `cashChangeFor?`, `notes?` | `OfficialOrderResult` | Cria pedido oficial em `orders` / `order_items` e aciona o KDS.               |
-| `consultar_status_pedido`          | `orderIdOrNumber`                           | `OrderStatusResult`   | Retorna status em tempo real (Recebido, No Forno, A Caminho).                 |
-| `consultar_faq_rag`                | `query`                                     | Resposta oficial      | Busca semântica em `ai_knowledge_base` (alergênicos, massas).                 |
-| `solicitar_transbordo_humano`      | `reason`, `summary`                         | Status de handoff     | Pausa o agente de IA e notifica operadores humanos no painel.                 |
+| Ferramenta                         | Entrada                                     | Saída                 | Descrição                                                                       |
+| :--------------------------------- | :------------------------------------------ | :-------------------- | :------------------------------------------------------------------------------ |
+| `identificar_ou_cadastrar_cliente` | `phone`, `name?`                            | `CustomerContext`     | Busca em `tenant_customers` ou cadastra no `auth.users` + `profiles`.           |
+| `consultar_cardapio`               | `category?`, `query?`                       | Lista de produtos     | Retorna produtos ativos, fotos, descrições e preços base.                       |
+| `consultar_tamanhos_e_bordas`      | `{}`                                        | Tamanhos e Bordas     | Retorna tamanhos (Broto, Grande...), fatias, máx. sabores e bordas recheadas.   |
+| `validar_e_cotar_pizza`            | `sizeId`, `flavorIds[]`, `crustId?`, `qty`  | Cotação exata         | Aplica regra do maior sabor + borda recheada.                                   |
+| `consultar_status_loja`            | `{}`                                        | Status operacional    | Avalia `open_hours_json` para checar se loja está aberta.                       |
+| `calcular_taxa_entrega`            | `cep?`, `street`, `number`, `neighborhood`  | Frete e Prazo         | Valida raio de cobertura e calcula taxa e tempo estimado em minutos.            |
+| `adicionar_pizza_carrinho`         | Dados da pizza cotada                       | Carrinho atualizado   | Adiciona pizza e recalcula subtotal e total com frete.                          |
+| `adicionar_produto_carrinho`       | Dados do produto avulso                     | Carrinho atualizado   | Adiciona bebidas/sobremesas e recalcula total.                                  |
+| `consultar_carrinho`               | `{}`                                        | Resumo do carrinho    | Retorna lista de itens, subtotal, taxa de entrega e total.                      |
+| `limpar_carrinho`                  | `{}`                                        | Carrinho zerado       | Esvazia o carrinho da sessão atual.                                             |
+| `fechar_pedido_oficial`            | `paymentMethod`, `cashChangeFor?`, `notes?` | `OfficialOrderResult` | Cria pedido oficial em `orders` / `order_items` e aciona o KDS.                 |
+| `consultar_status_pedido`          | `orderIdOrNumber`                           | `OrderStatusResult`   | Retorna status em tempo real (Recebido, No Forno, A Caminho).                   |
+| `consultar_historico_pedidos`      | `{}`                                        | Histórico de pedidos  | Retorna últimos pedidos, sabores favoritos e detalhes para repetição.           |
+| `repetir_ultimo_pedido`            | `{}`                                        | Carrinho preenchido   | Replica itens e pizzas do pedido anterior no carrinho atual e recalcula totais. |
+| `consultar_faq_rag`                | `query`                                     | Resposta oficial      | Busca semântica em `ai_knowledge_base` (alergênicos, massas, receitas).         |
+| `solicitar_transbordo_humano`      | `reason`, `summary`                         | Status de handoff     | Pausa o agente de IA e notifica operadores humanos no painel.                   |
 
 ---
 
@@ -77,3 +79,24 @@ O motor utiliza a `ResiliencePipeline` do `@pizzaria/ai-engine`:
 - **Circuit Breaker**: Protege contra quedas temporárias de rede ou do Gemini.
 - **Key Manager com Rotação Automática**: Rotaciona chaves de API caso ocorra erro 429 (quota excedida).
 - **Prompt Injection Sanitizer**: Sanitiza comandos de jailbreak e encapsula textos de usuários em tags de contenção delimitadas.
+
+---
+
+## 6. Base de Conhecimento Semântica (RAG com pgvector)
+
+Para responder dúvidas sobre ingredientes, fermentação da massa, opções sem glúten, políticas de cancelamento e perguntas frequentes:
+
+1. **Geração de Embeddings**: O modelo `text-embedding-004` (768 dimensões) gera vetores densos para cada artigo cadastrado na tabela `ai_knowledge_base`.
+2. **Índice HNSW no PostgreSQL**: O índice `idx_ai_knowledge_base_embedding` permite busca ultra-rápida por distância de cossenos (`<=>`).
+3. **RPC `match_tenant_knowledge_base`**: Executa a busca vetorial estritamente restrita ao `tenant_id` da loja solicitante com limiar de similaridade (`match_threshold >= 0.50`).
+4. **Fallback Textual**: Em ambientes offline ou quando a busca vetorial não retorna pontuação suficiente, o mecanismo executa fallback para busca de texto completo (`ILIKE` / Full-Text Search).
+
+---
+
+## 7. Memória Contextual e Repetição de Pedido ("Pedir o de Sempre")
+
+A experiência de atendimento simula um atendente de balcão experiente que reconhece clientes habituais:
+
+1. **Reconhecimento Imediato**: Na primeira mensagem recebida de um telefone já cadastrado, o agente identifica o cliente pelo nome, recupera a quantidade de pedidos anteriores e seus sabores favoritos.
+2. **Sugestão de Repetição**: O agente pergunta de forma amigável: _"Olá Carlos! Que bom ter você de volta! Deseja repetir seu último pedido (Pizza Calabresa Especial + Coca-Cola 2L) ou quer ver o cardápio de hoje?"_.
+3. **Ferramenta `repetir_ultimo_pedido`**: Quando o cliente confirma ("quero o de sempre", "sim, o mesmo"), a ferramenta clona automaticamente as pizzas (com seus sabores e bordas) e bebidas do pedido anterior para o carrinho atual, recalculando frete e subtotais sem exigir que o cliente selecione todos os itens novamente.

@@ -1051,6 +1051,7 @@ supabase gen types typescript --local > packages/database/src/types.ts
 | **00017** | `00017_superadmin_saas_billing_and_onboarding.sql`    | **SuperAdmin SaaS Billing & Onboarding**: Gestão de planos, cobrança e suspensão 1-click.                                                                                                                                                                                                                                                                                                                                        |
 | **00018** | `00018_tenant_channels_and_ai_agent.sql`              | **Fase 1 — Agente IA & Canais Multi-Tenant**: Criação de `tenant_channel_settings` (WhatsApp Evolution API + Telegram Bot), `ai_agent_conversations` e `ai_agent_messages` (sessões e deduplicação), `ai_knowledge_base` com extensão `pgvector(768)` para RAG, view segura `tenant_public_channels` e vínculo de canal em `orders`.                                                                                             |
 | **00019** | `00019_enforce_tenant_customers_user_id_not_null.sql` | **Reforço de Integridade Relacional**: Garantia de que `public.tenant_customers.user_id` é estritamente **NOT NULL**. Todo cliente oriundo de WhatsApp/Telegram tem seu usuário gerado e provisionado automaticamente em `auth.users` e `profiles` pelo `CustomerProvisioningService`.                                                                                                                                           |
+| **00020** | `00020_ai_knowledge_base_search_rpc.sql`              | **Fase 3 — Busca Semântica RAG pgvector (Cosine Distance)**: Criação da função RPC `match_tenant_knowledge_base` com busca por similaridade de cossenos (`1 - (embedding <=> query_embedding)`), filtro estrito por `tenant_id` e limiar configurável de similaridade.                                                                                                                                                           |
 
 ---
 
@@ -1118,3 +1119,26 @@ supabase gen types typescript --local > packages/database/src/types.ts
 - `content` (TEXT)
 - `embedding` (extensions.vector(768) com índice HNSW)
 - `active` (BOOLEAN, default true)
+
+### 9.5 Função RPC `match_tenant_knowledge_base` (Fase 3 — RAG Semântico)
+
+Permite busca vetorial por similaridade de cossenos no PostgreSQL utilizando `pgvector`:
+
+```sql
+CREATE OR REPLACE FUNCTION public.match_tenant_knowledge_base(
+    filter_tenant_id UUID,
+    query_embedding extensions.vector(768),
+    match_threshold FLOAT DEFAULT 0.5,
+    match_count INT DEFAULT 5
+)
+RETURNS TABLE (
+    id UUID,
+    category TEXT,
+    title TEXT,
+    content TEXT,
+    similarity FLOAT
+)
+```
+
+- **Índice HNSW**: `idx_ai_knowledge_base_embedding` acelera consultas em alta dimensionalidade (768 dimensões geradas pelo Gemini `text-embedding-004`).
+- **Isolamento de Segurança**: A consulta filtra estritamente por `filter_tenant_id` e respeita RLS com permissões concedidas a `authenticated` e `service_role`.

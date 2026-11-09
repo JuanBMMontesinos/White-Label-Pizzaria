@@ -44,7 +44,7 @@ export function buildAgentSystemPrompt(state: PizzariaAgentState): string {
   const customerStatus = customer
     ? customer.isNewCustomer
       ? `Cliente Novo identificado: Nome: "${customer.name}", Telefone: "${customer.phone}".`
-      : `Cliente Cadastrado: Nome: "${customer.name}", Telefone: "${customer.phone}". Endereços salvos: ${JSON.stringify(customer.savedAddresses || [])}.`
+      : `Cliente Cadastrado: Nome: "${customer.name}", Telefone: "${customer.phone}". Endereços salvos: ${JSON.stringify(customer.savedAddresses || [])}. Histórico: ${customer.orderHistory?.lastOrder ? `Último pedido: "${customer.orderHistory.lastOrder.itemsDescription}" (#${customer.orderHistory.lastOrder.orderNumber})` : 'Sem pedidos anteriores'}. Sabores favoritos: ${customer.orderHistory?.favoriteFlavors?.join(', ') || 'Nenhum'}.`
     : 'Cliente ainda não identificado. Pergunte o nome se ele ainda não informou.';
 
   const cartSummary =
@@ -74,7 +74,7 @@ ${toneInstruction}
 2. FLUXO DE IDENTIFICAÇÃO:
    - Se o cliente for novo e não disse o nome: cumprimente com simpatia e pergunte o nome.
    - Quando ele informar o nome, chame a ferramenta 'identificar_ou_cadastrar_cliente'.
-   - Se for cliente cadastrado, chame-o pelo nome e pergunte se quer repetir o pedido anterior ou ver o cardápio.
+   - Se for cliente cadastrado, chame-o pelo nome e pergunte se quer repetir o pedido anterior ou ver o cardápio. Caso ele queira repetir, chame a ferramenta 'repetir_ultimo_pedido'.
 3. ESCOLHA DE PIZZAS E PRODUTOS:
    - Use 'consultar_tamanhos_e_bordas' para saber quantos sabores cada tamanho aceita (ex: Broto = 1 sabor; Média/Grande = até 2 sabores; Gigante = até 3 sabores).
    - Use 'consultar_cardapio' para buscar os sabores disponíveis e bebidas/sobremesas.

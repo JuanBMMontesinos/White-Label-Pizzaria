@@ -1,20 +1,24 @@
 import crypto from 'node:crypto';
-import type {
-  OrderAgentDataProvider,
-  CatalogCrustItem,
-  CatalogProductItem,
-  CatalogSizeItem,
-  CustomerContext,
-  CustomerSavedAddress,
-  DeliveryState,
-  DynamicFreightResult,
-  KnowledgeFaqResult,
-  OfficialOrderResult,
-  OrderCart,
-  OrderStatusResult,
-  PizzaPriceQuoteResult,
-  StoreOperatingHours,
-  AgentChannel,
+import {
+  type OrderAgentDataProvider,
+  type CatalogCrustItem,
+  type CatalogProductItem,
+  type CatalogSizeItem,
+  type CustomerContext,
+  type CustomerSavedAddress,
+  type CustomerOrderHistorySummary,
+  type CartPizzaItem,
+  type CartGenericItem,
+  type DeliveryState,
+  type DynamicFreightResult,
+  type KnowledgeFaqResult,
+  type OfficialOrderResult,
+  type OrderCart,
+  type OrderStatusResult,
+  type PizzaPriceQuoteResult,
+  type StoreOperatingHours,
+  type AgentChannel,
+  getAiEngineClient,
 } from '@pizzaria/ai-engine';
 import type { CreateOrderRequest, OrderItemInput } from '@pizzaria/api-contracts';
 import { supabaseAdmin } from '../../../lib/supabase.js';
@@ -512,9 +516,42 @@ export class SupabaseOrderAgentDataProvider implements OrderAgentDataProvider {
   }
 
   /**
-   * Search knowledge base (RAG/FAQ).
+   * Search knowledge base using Gemini semantic embeddings and pgvector cosine search (RAG).
+   * Gracefully falls back to text search if vector search is unavailable.
    */
   public async searchKnowledgeBase(tenantId: string, query: string): Promise<KnowledgeFaqResult> {
+    try {
+      // 1. Gera embedding vetorial com text-embedding-004
+      const aiClient = getAiEngineClient();
+      const embedding = await aiClient.generateEmbedding(query);
+
+      if (embedding && embedding.length === 768) {
+        const vectorLiteral = `[${embedding.join(',')}]`;
+
+        const { data: vectorMatches, error: rpcErr } = await supabaseAdmin.rpc(
+          'match_tenant_knowledge_base',
+          {
+            query_embedding: vectorLiteral,
+            filter_tenant_id: tenantId,
+            match_count: 2,
+            similarity_threshold: 0.35,
+          },
+        );
+
+        if (!rpcErr && vectorMatches && vectorMatches.length > 0) {
+          const answer = vectorMatches.map((m) => `${m.title}: ${m.content}`).join('\n\n');
+          const sources = vectorMatches.map((m) => m.title);
+          return { answer, sources };
+        }
+      }
+    } catch (embErr) {
+      logger.warn(
+        { err: embErr, tenantId },
+        '[SupabaseProvider] Falha na consulta semântica vetorial, aplicando fallback textual',
+      );
+    }
+
+    // 2. Fallback resiliente: busca textual ILIKE
     const { data } = await supabaseAdmin
       .from('ai_knowledge_base')
       .select('title, content')
@@ -526,15 +563,168 @@ export class SupabaseOrderAgentDataProvider implements OrderAgentDataProvider {
     if (!data || data.length === 0) {
       return {
         answer:
-          'Todas as nossas massas são de fermentação natural e trabalhamos com ingredientes selecionados.',
+          'Todas as nossas massas são de fermentação natural de 48h e trabalhamos com ingredientes selecionados e bordas com Catupiry Original.',
         sources: ['Informações Gerais'],
       };
     }
 
-    const answer = data.map((d) => d.content).join('\n\n');
+    const answer = data.map((d) => `${d.title}: ${d.content}`).join('\n\n');
     const sources = data.map((d) => d.title);
 
     return { answer, sources };
+  }
+
+  /**
+   * Retrieves previous order history and favorite pizzas for returning customers.
+   */
+  public async getCustomerOrderHistory(
+    tenantId: string,
+    customerIdOrPhone: string,
+  ): Promise<CustomerOrderHistorySummary> {
+    const cleanPhone = customerIdOrPhone.replace(/\D/g, '');
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      customerIdOrPhone,
+    );
+
+    let customerQuery = supabaseAdmin
+      .from('tenant_customers')
+      .select('id, user_id, phone, full_name')
+      .eq('tenant_id', tenantId);
+
+    if (isUuid) {
+      customerQuery = customerQuery.eq('id', customerIdOrPhone);
+    } else {
+      customerQuery = customerQuery.eq('phone', cleanPhone);
+    }
+
+    const { data: customer } = await customerQuery.maybeSingle();
+
+    if (!customer) {
+      return {
+        hasPreviousOrders: false,
+        totalOrdersCount: 0,
+        favoriteFlavors: [],
+      };
+    }
+
+    // Busca pedidos anteriores na tabela orders
+    const { data: previousOrders, error } = await supabaseAdmin
+      .from('orders')
+      .select('id, order_number, total_amount, status, created_at, delivery_address_json')
+      .eq('tenant_id', tenantId)
+      .or(`customer_profile_id.eq.${customer.user_id},customer_phone.eq.${customer.phone}`)
+      .neq('status', 'canceled')
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    if (error || !previousOrders || previousOrders.length === 0) {
+      return {
+        hasPreviousOrders: false,
+        totalOrdersCount: 0,
+        favoriteFlavors: [],
+      };
+    }
+
+    // Busca itens do pedido mais recente
+    const mostRecentOrder = previousOrders[0];
+    if (!mostRecentOrder) {
+      return {
+        hasPreviousOrders: false,
+        totalOrdersCount: 0,
+        favoriteFlavors: [],
+      };
+    }
+
+    const { data: recentItems } = await supabaseAdmin
+      .from('order_items')
+      .select(
+        'id, product_id, size_id, flavors_json, quantity, unit_price, subtotal, products(name), pizza_sizes(name)',
+      )
+      .eq('order_id', mostRecentOrder.id);
+
+    const pizzas: CartPizzaItem[] = [];
+    const items: CartGenericItem[] = [];
+    const flavorsCount = new Map<string, number>();
+
+    if (recentItems) {
+      for (const item of recentItems) {
+        const prodObj = item.products as { name?: string } | null;
+        const sizeObj = item.pizza_sizes as { name?: string } | null;
+        const productName = prodObj?.name || 'Item';
+        const sizeName = sizeObj?.name;
+
+        if (sizeName) {
+          const flavorsArray = Array.isArray(item.flavors_json) ? item.flavors_json : [];
+          const flavorNames: string[] = [];
+
+          for (const f of flavorsArray) {
+            const name = typeof f === 'object' && f && 'name' in f ? String(f.name) : productName;
+            flavorsCount.set(name, (flavorsCount.get(name) || 0) + 1);
+            flavorNames.push(name);
+          }
+
+          if (flavorNames.length === 0) {
+            flavorNames.push(productName);
+            flavorsCount.set(productName, (flavorsCount.get(productName) || 0) + 1);
+          }
+
+          pizzas.push({
+            id: `pizza_rep_${item.id}`,
+            sizeId: item.size_id || 'size_grande',
+            sizeName,
+            flavorIds: [item.product_id],
+            flavorNames,
+            quantity: item.quantity,
+            unitPrice: Number(item.unit_price),
+            subtotal: Number(item.subtotal),
+          });
+        } else {
+          items.push({
+            id: `item_rep_${item.id}`,
+            productId: item.product_id,
+            productName,
+            quantity: item.quantity,
+            unitPrice: Number(item.unit_price),
+            subtotal: Number(item.subtotal),
+          });
+        }
+      }
+    }
+
+    const favoriteFlavors = Array.from(flavorsCount.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name)
+      .slice(0, 3);
+
+    const itemsSummary = [
+      ...pizzas.map((p) => `${p.quantity}x ${p.sizeName} (${p.flavorNames.join('/')})`),
+      ...items.map((i) => `${i.quantity}x ${i.productName}`),
+    ].join(' + ');
+
+    const addr = mostRecentOrder.delivery_address_json as {
+      street?: string;
+      number?: string;
+      neighborhood?: string;
+    } | null;
+    const deliveryAddressStr = addr
+      ? `${addr.street || ''}, ${addr.number || ''} - ${addr.neighborhood || ''}`
+      : undefined;
+
+    return {
+      hasPreviousOrders: true,
+      totalOrdersCount: previousOrders.length,
+      favoriteFlavors,
+      lastOrder: {
+        id: mostRecentOrder.id,
+        orderNumber: mostRecentOrder.order_number || mostRecentOrder.id.slice(0, 6),
+        createdAt: mostRecentOrder.created_at,
+        itemsDescription: itemsSummary || 'Pedido anterior',
+        totalAmount: Number(mostRecentOrder.total_amount),
+        deliveryAddress: deliveryAddressStr,
+        pizzas,
+        items,
+      },
+    };
   }
 }
 

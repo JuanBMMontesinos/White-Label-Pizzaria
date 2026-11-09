@@ -1425,6 +1425,23 @@ export interface Database {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      match_tenant_knowledge_base: {
+        Args: {
+          query_embedding: string | number[];
+          filter_tenant_id: string;
+          filter_category?: string | null;
+          match_count?: number;
+          similarity_threshold?: number;
+        };
+        Returns: {
+          id: string;
+          tenant_id: string;
+          category: string;
+          title: string;
+          content: string;
+          similarity: number;
+        }[];
+      };
     };
     Enums: {
       user_role: UserRole;

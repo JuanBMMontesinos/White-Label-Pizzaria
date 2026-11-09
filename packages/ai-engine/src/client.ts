@@ -296,6 +296,30 @@ Do NOT hallucinate missing values.
   }
 
   /**
+   * Generates a 768-dimensional text embedding using Gemini text-embedding-004.
+   * Leverages the multi-tier key rotation and circuit breaker resilience pipeline.
+   */
+  public async generateEmbedding(
+    text: string,
+    model: string = GEMINI_MODELS.EMBEDDING,
+  ): Promise<number[]> {
+    return this.resilience.execute(async (activeApiKey) => {
+      const client = this.getGenAi(activeApiKey);
+      const response = await client.models.embedContent({
+        model,
+        contents: text,
+      });
+
+      const values =
+        response.embeddings?.[0]?.values ||
+        (response as unknown as { embedding?: { values?: number[] } }).embedding?.values ||
+        [];
+
+      return values;
+    });
+  }
+
+  /**
    * Observability helper to retrieve current circuit breaker and key rotation state.
    */
   public getHealth() {

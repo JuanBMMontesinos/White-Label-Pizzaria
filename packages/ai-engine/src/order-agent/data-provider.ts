@@ -118,4 +118,12 @@ export interface OrderAgentDataProvider {
    * Queries knowledge base (RAG/FAQ) for ingredients, policies, or allergens.
    */
   searchKnowledgeBase(tenantId: string, query: string): Promise<KnowledgeFaqResult>;
+
+  /**
+   * Retrieves previous order history and favorite pizzas for returning customers.
+   */
+  getCustomerOrderHistory(
+    tenantId: string,
+    customerIdOrPhone: string,
+  ): Promise<import('./types.js').CustomerOrderHistorySummary>;
 }
