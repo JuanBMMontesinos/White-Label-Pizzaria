@@ -69,6 +69,9 @@ public struct MenuView: View {
                         // 7. Seção de Pizzas Filtradas com Badges Promocionais
                         pizzaCatalogSection
 
+                        // 8. Card de Contato no Rodapé (WhatsApp e Telegram com Atendente IA)
+                        ChannelsContactCard(tenant: viewModel.tenant)
+
                         // Espaçamento inferior para a barra flutuante de carrinho
                         if cartViewModel.itemsCount > 0 {
                             Spacer()
@@ -86,6 +89,13 @@ public struct MenuView: View {
                 )
                 .animation(.spring(response: 0.35, dampingFraction: 0.75), value: viewModel.filteredFlavors)
                 .animation(.spring(response: 0.35, dampingFraction: 0.75), value: viewModel.selectedCategory)
+
+                // Botão Flutuante de Canais (WhatsApp & Telegram)
+                HStack {
+                    Spacer()
+                    ChannelsFloatingMenu(tenant: viewModel.tenant)
+                        .padding(.bottom, cartViewModel.itemsCount > 0 ? 80 : 0)
+                }
 
                 // Barra Flutuante de Carrinho
                 if cartViewModel.itemsCount > 0 {

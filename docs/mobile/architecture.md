@@ -556,6 +556,28 @@ Implementado nativamente em [`ClientModels.kt`](file:///d:/IAProjects/Pizzaria/a
     - [`PizzariaGlobal.xcconfig`](file:///d:/IAProjects/Pizzaria/apps/ios/Configurations/PizzariaGlobal.xcconfig)
   - Resolução no `Info.plist` e inicialização dinâmica no `PizzariaApp.swift` (`ClientRootNavigationView`).
 
+### 10.10 Atendimento Omnichannel e Pedidos via IA (WhatsApp & Telegram)
+
+- **Modelo Unificado de Canais (`TenantChannels`)**:
+  - Definido com paridade absoluta entre Kotlin (`ClientModels.kt`) e Swift (`ClientModels.swift`).
+  - Carrega as parametrizações da pizzaria: status de ativação do WhatsApp e Telegram, números higienizados, `@username` do bot, nome do agente ("Luigi"), mensagem de boas-vindas e autorização de pedidos por IA.
+- **Menu Flutuante Retrátil (`ChannelsFloatingActionMenu` no Android / `ChannelsFloatingMenu` no iOS)**:
+  - Botão de Ação Flutuante (FAB) posicionado no canto inferior direito das telas de cardápio (`MenuScreen.kt` e `MenuView.swift`).
+  - Animação retrátil ao toque (spring/vertical-expand) exibindo:
+    - Identidade do robô com badge verde pulsante indicando disponibilidade contínua (Online 24h).
+    - Opção _"Pedir pelo WhatsApp"_ com direcionamento para a conversa do estabelecimento.
+    - Opção _"Pedir pelo Telegram"_ com abertura direta do bot do estabelecimento.
+    - Ajuste automático de elevação na tela quando a barra flutuante da sacola/carrinho estiver visível.
+- **Deep Linking Nativo com Fallback Web Transparente**:
+  - **Android (`ChannelsIntentHelper`)**:
+    - Dispara `whatsapp://send?phone=...` via `Intent.ACTION_VIEW`. Em dispositivos sem o app nativo instalado, redireciona suavemente para `https://wa.me/...` no navegador padrão.
+    - Dispara `tg://resolve?domain=...` via `Intent.ACTION_VIEW` com fallback para `https://t.me/...`.
+  - **iOS (`ChannelsUrlHelper`)**:
+    - Executa `canOpenURL` e `open` com o schema `whatsapp://send?phone=...`, aplicando fallback para `https://wa.me/...`.
+    - Executa `tg://resolve?domain=...` com fallback para `https://t.me/...`.
+- **Card de Contato no Rodapé da Vitrine (`ChannelsContactCard`)**:
+  - Seção integrada no final da listagem do cardápio convidando o cliente a interagir com o agente virtual Luigi e fazer pedidos de forma conversacional.
+
 ---
 
 > **Documento Relacionado**:

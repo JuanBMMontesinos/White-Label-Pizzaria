@@ -167,7 +167,8 @@ fun MenuScreen(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF140F0D)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
             // =================================================================
             // BARRA DE RECUPERAÇÃO DE PEDIDO EM ANDAMENTO (TOPO)
             // =================================================================
@@ -756,9 +757,26 @@ fun MenuScreen(
                         )
                     }
                 }
+
+                // Seção de Atendimento por Canais e IA (Rodapé da lista de produtos)
+                item {
+                    ChannelsContactCard(
+                        tenant = tenant,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 32.dp)
+                    )
+                }
             }
         }
+
+        // =====================================================================
+        // BOTÃO FLUTUANTE DE CANAIS & IA (WHATSAPP E TELEGRAM)
+        // =====================================================================
+        ChannelsFloatingActionMenu(
+            tenant = tenant,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
+}
 
     // =========================================================================
     // MODAL 1: "📦 ACOMPANHAR PEDIDO" (BUSCA POR WHATSAPP OU Nº DO PEDIDO)

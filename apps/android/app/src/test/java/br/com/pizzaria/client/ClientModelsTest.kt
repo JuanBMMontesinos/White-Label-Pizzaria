@@ -222,4 +222,36 @@ class ClientModelsTest {
         assertNotEquals(item1.customSignature(), itemDifferentNote.customSignature())
         assertNotEquals(item1.customSignature(), itemDifferentCrust.customSignature())
     }
+
+    @Test
+    fun `test TenantChannels omnichannel defaults and custom parameters`() {
+        val defaultChannels = TenantChannels()
+        assertTrue(defaultChannels.whatsappEnabled)
+        assertTrue(defaultChannels.telegramEnabled)
+        assertEquals("Luigi", defaultChannels.agentName)
+        assertTrue(defaultChannels.allowAiOrders)
+
+        val customChannels = TenantChannels(
+            whatsappEnabled = true,
+            whatsappPhoneNumber = "+55 (11) 98765-4321",
+            whatsappPhoneNumberClean = "5511987654321",
+            telegramEnabled = true,
+            telegramBotUsername = "@PizzariaNapoletanaBot",
+            agentName = "Mario",
+            agentWelcomeMessage = "Benvenuti!",
+            allowAiOrders = true
+        )
+
+        assertEquals("5511987654321", customChannels.whatsappPhoneNumberClean)
+        assertEquals("Mario", customChannels.agentName)
+        assertEquals("@PizzariaNapoletanaBot", customChannels.telegramBotUsername)
+
+        val tenantWithChannels = TenantBrand(
+            name = "Bella Napoli",
+            channels = customChannels
+        )
+
+        assertEquals("Mario", tenantWithChannels.channels.agentName)
+        assertTrue(tenantWithChannels.channels.whatsappEnabled)
+    }
 }

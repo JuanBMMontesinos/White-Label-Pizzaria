@@ -301,4 +301,35 @@ final class ClientModelsTests: XCTestCase {
         XCTAssertEqual(globalTenant.name, "Bella Napoli Pizzaria")
         XCTAssertFalse(globalTenant.isDedicatedApp)
     }
+
+    func testTenantChannelsOmnichannelDefaultsAndCustomParameters() {
+        let defaultChannels = TenantChannels()
+        XCTAssertTrue(defaultChannels.whatsappEnabled)
+        XCTAssertTrue(defaultChannels.telegramEnabled)
+        XCTAssertEqual(defaultChannels.agentName, "Luigi")
+        XCTAssertTrue(defaultChannels.allowAiOrders)
+
+        let customChannels = TenantChannels(
+            whatsappEnabled: true,
+            whatsappPhoneNumber: "+55 (11) 98765-4321",
+            whatsappPhoneNumberClean: "5511987654321",
+            telegramEnabled: true,
+            telegramBotUsername: "@PizzariaNapoletanaBot",
+            agentName: "Mario",
+            agentWelcomeMessage: "Benvenuti!",
+            allowAiOrders: true
+        )
+
+        XCTAssertEqual(customChannels.whatsappPhoneNumberClean, "5511987654321")
+        XCTAssertEqual(customChannels.agentName, "Mario")
+        XCTAssertEqual(customChannels.telegramBotUsername, "@PizzariaNapoletanaBot")
+
+        let tenantWithChannels = TenantBrand(
+            name: "Bella Napoli",
+            channels: customChannels
+        )
+
+        XCTAssertEqual(tenantWithChannels.channels.agentName, "Mario")
+        XCTAssertTrue(tenantWithChannels.channels.whatsappEnabled)
+    }
 }

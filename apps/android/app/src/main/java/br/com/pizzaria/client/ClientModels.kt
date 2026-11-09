@@ -51,6 +51,17 @@ data class FloorPriceResult(
     val floorPriceEnforced: Boolean
 )
 
+data class TenantChannels(
+    val whatsappEnabled: Boolean = true,
+    val whatsappPhoneNumber: String? = "+55 (11) 99999-8888",
+    val whatsappPhoneNumberClean: String? = "5511999998888",
+    val telegramEnabled: Boolean = true,
+    val telegramBotUsername: String? = "PizzariaLuigiBot",
+    val agentName: String = "Luigi",
+    val agentWelcomeMessage: String? = "Olá! Sou o Luigi, atendente virtual da pizzaria. Como posso te ajudar hoje?",
+    val allowAiOrders: Boolean = true
+)
+
 data class TenantBrand(
     val id: String = "bella-napoli",
     val name: String = "Bella Napoli",
@@ -76,7 +87,8 @@ data class TenantBrand(
     val reviewsCount: Int = 428,
     val pricingRule: PricingRuleType = PricingRuleType.HIGHEST,
     val activeDynamicPricing: ActiveDynamicPricingState? = null,
-    val isDedicatedApp: Boolean = true
+    val isDedicatedApp: Boolean = true,
+    val channels: TenantChannels = TenantChannels()
 )
 
 fun TenantBrand.primaryColor(): Color {

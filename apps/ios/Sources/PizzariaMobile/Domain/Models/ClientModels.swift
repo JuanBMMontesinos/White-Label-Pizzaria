@@ -88,6 +88,37 @@ public struct ActiveDynamicPricingState: Codable, Equatable, Hashable, Sendable 
 }
 
 // MARK: - Identidade e Configuração Multi-Tenant (White-Label)
+public struct TenantChannels: Hashable, Codable, Sendable {
+    public var whatsappEnabled: Bool
+    public var whatsappPhoneNumber: String?
+    public var whatsappPhoneNumberClean: String?
+    public var telegramEnabled: Bool
+    public var telegramBotUsername: String?
+    public var agentName: String
+    public var agentWelcomeMessage: String?
+    public var allowAiOrders: Bool
+
+    public init(
+        whatsappEnabled: Bool = true,
+        whatsappPhoneNumber: String? = "+55 (11) 99999-8888",
+        whatsappPhoneNumberClean: String? = "5511999998888",
+        telegramEnabled: Bool = true,
+        telegramBotUsername: String? = "PizzariaLuigiBot",
+        agentName: String = "Luigi",
+        agentWelcomeMessage: String? = "Olá! Sou o Luigi, atendente virtual da pizzaria. Como posso te ajudar hoje?",
+        allowAiOrders: Bool = true
+    ) {
+        self.whatsappEnabled = whatsappEnabled
+        self.whatsappPhoneNumber = whatsappPhoneNumber
+        self.whatsappPhoneNumberClean = whatsappPhoneNumberClean
+        self.telegramEnabled = telegramEnabled
+        self.telegramBotUsername = telegramBotUsername
+        self.agentName = agentName
+        self.agentWelcomeMessage = agentWelcomeMessage
+        self.allowAiOrders = allowAiOrders
+    }
+}
+
 public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public var slug: String
@@ -112,6 +143,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
     public var pricingRule: PricingRuleType
     public var activeDynamicPricing: ActiveDynamicPricingState?
     public var isDedicatedApp: Bool
+    public var channels: TenantChannels
 
     public init(
         id: String = "11111111-1111-1111-1111-111111111111",
@@ -136,7 +168,8 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         rating: Double = 4.9,
         pricingRule: PricingRuleType = .highest,
         activeDynamicPricing: ActiveDynamicPricingState? = nil,
-        isDedicatedApp: Bool = true
+        isDedicatedApp: Bool = true,
+        channels: TenantChannels = TenantChannels()
     ) {
         self.id = id
         self.slug = slug
@@ -161,6 +194,7 @@ public struct TenantBrand: Identifiable, Hashable, Codable, Sendable {
         self.pricingRule = pricingRule
         self.activeDynamicPricing = activeDynamicPricing
         self.isDedicatedApp = isDedicatedApp
+        self.channels = channels
     }
 
     public var peakSurcharge: Double {

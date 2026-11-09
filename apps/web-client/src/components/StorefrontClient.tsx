@@ -9,6 +9,7 @@ import type { CatalogData, PizzaFlavor, Product } from '../lib/types';
 import { PizzaBuilderModal } from './PizzaBuilderModal';
 import { CartDrawer } from './CartDrawer';
 import { CustomerAccountModal } from './CustomerAccountModal';
+import { FloatingChannelsFab } from './FloatingChannelsFab';
 import { useCartStore, useCartHydrated } from '../lib/store/useCartStore';
 import { applyTenantThemeToDom } from '../lib/theme';
 import { createClient } from '../lib/supabase/client';
@@ -509,6 +510,20 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
                   <span className="w-2 h-2 rounded-full bg-feedback-success animate-pulse" />
                 )}
             </button>
+
+            {tenant.channels?.whatsappEnabled && (
+              <a
+                href={`https://wa.me/${tenant.channels.whatsappPhoneNumberClean || '5511999998888'}?text=${encodeURIComponent(`Olá! Gostaria de fazer um pedido na ${tenant.businessName}.`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="header-whatsapp-btn"
+                className="hidden xl:flex items-center gap-1.5 px-3 py-2 sm:py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-bold text-xs sm:text-sm transition-all"
+                aria-label="Pedir pelo WhatsApp com o atendente virtual Luigi"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>WhatsApp</span>
+              </a>
+            )}
 
             <button
               onClick={openCart}
@@ -1104,15 +1119,68 @@ export function StorefrontClient({ catalog }: StorefrontClientProps) {
       )}
 
       {/* 8. FOOTER */}
-      <footer className="mt-auto border-t border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card py-8 text-center text-xs text-text-sec-light dark:text-text-sec-dark space-y-2">
-        <p className="font-bold text-text-main-light dark:text-text-main-dark">
-          {tenant.businessName} • White-Label Pizzaria Platform
-        </p>
-        <p>
-          Horário de atendimento: {tenant.operatingStatus.todaySchedule}. Todos os direitos
-          reservados.
-        </p>
+      <footer className="mt-auto border-t border-border-light dark:border-border-dark bg-surface-light-subtle dark:bg-surface-dark-card py-8 text-center text-xs text-text-sec-light dark:text-text-sec-dark space-y-4">
+        {/* Atendimento por IA & Canais */}
+        {tenant.channels &&
+          (tenant.channels.whatsappEnabled || tenant.channels.telegramEnabled) && (
+            <div className="max-w-2xl mx-auto px-4">
+              <div className="p-4 rounded-2xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark shadow-sm">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl">🤖</span>
+                    <div>
+                      <h5 className="font-extrabold text-sm text-text-main-light dark:text-text-main-dark">
+                        Peça com {tenant.channels.agentName || 'Luigi'}, nosso atendente virtual
+                      </h5>
+                      <p className="text-xs text-text-sec-light dark:text-text-sec-dark">
+                        Cardápio completo, montagem de pedidos e suporte 24 horas.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {tenant.channels.whatsappEnabled && (
+                      <a
+                        href={`https://wa.me/${tenant.channels.whatsappPhoneNumberClean || '5511999998888'}?text=${encodeURIComponent(`Olá! Gostaria de fazer um pedido na ${tenant.businessName}.`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all"
+                      >
+                        <span>WhatsApp</span>
+                      </a>
+                    )}
+                    {tenant.channels.telegramEnabled && (
+                      <a
+                        href={`https://t.me/${(tenant.channels.telegramBotUsername || 'PizzariaLuigiBot').replace('@', '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-sm transition-all"
+                      >
+                        <span>Telegram</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+        <div className="space-y-1">
+          <p className="font-bold text-text-main-light dark:text-text-main-dark">
+            {tenant.businessName} • White-Label Pizzaria Platform
+          </p>
+          <p>
+            Horário de atendimento: {tenant.operatingStatus.todaySchedule}. Todos os direitos
+            reservados.
+          </p>
+        </div>
       </footer>
+
+      {/* 9. FLOATING CHANNELS FAB (WHATSAPP & TELEGRAM) */}
+      <FloatingChannelsFab
+        channels={tenant.channels}
+        tenantName={tenant.businessName}
+        hasFloatingCart={isHydrated && totalCartItems > 0}
+      />
     </div>
   );
 }

@@ -423,6 +423,36 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
         .eq('tenant_id', tenantId)
         .maybeSingle();
 
+      // 2.1 Fetch Tenant Channels Settings
+      const { data: channelSettings } = await supabase
+        .from('tenant_channel_settings')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
+
+      const channelsInfo = channelSettings
+        ? {
+            whatsappEnabled: Boolean(channelSettings.whatsapp_enabled),
+            whatsappPhoneNumber: channelSettings.whatsapp_phone_number,
+            whatsappPhoneNumberClean: channelSettings.whatsapp_phone_number_clean,
+            telegramEnabled: Boolean(channelSettings.telegram_enabled),
+            telegramBotUsername: channelSettings.telegram_bot_username,
+            agentName: channelSettings.agent_name || 'Luigi',
+            agentWelcomeMessage: channelSettings.agent_welcome_message,
+            allowAiOrders: Boolean(channelSettings.allow_ai_orders),
+          }
+        : {
+            whatsappEnabled: true,
+            whatsappPhoneNumber: '+55 (11) 99999-8888',
+            whatsappPhoneNumberClean: '5511999998888',
+            telegramEnabled: true,
+            telegramBotUsername: 'PizzariaLuigiBot',
+            agentName: 'Luigi',
+            agentWelcomeMessage:
+              'Olá! Sou o Luigi, assistente virtual da pizzaria. Como posso ajudar com seu pedido hoje?',
+            allowAiOrders: true,
+          };
+
       const gwJson = settingsRow?.gateway_settings_json as
         { saas_contract?: { suspension_reason?: string | null } } | null | undefined;
       const suspensionReason = gwJson?.saas_contract?.suspension_reason ?? null;
@@ -591,6 +621,7 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
         isSuspended: !tenantRow.active,
         suspensionReason,
         operatingStatus,
+        channels: channelsInfo,
       };
 
       const mappedCrusts: CrustOption[] =
@@ -676,6 +707,17 @@ export async function getTenantCatalog(slug = 'forneria-napoletana'): Promise<Ca
     pricingModel: 'highest',
     isOpen: defaultStatus.isOpen,
     operatingStatus: defaultStatus,
+    channels: {
+      whatsappEnabled: true,
+      whatsappPhoneNumber: '+55 (11) 99999-8888',
+      whatsappPhoneNumberClean: '5511999998888',
+      telegramEnabled: true,
+      telegramBotUsername: 'PizzariaLuigiBot',
+      agentName: 'Luigi',
+      agentWelcomeMessage:
+        'Olá! Sou o Luigi, atendente virtual da pizzaria. Como posso te ajudar hoje?',
+      allowAiOrders: true,
+    },
   };
 
   return {

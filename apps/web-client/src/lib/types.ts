@@ -21,6 +21,17 @@ export interface ActiveDynamicPricing {
   adjustedWaitMinutes?: number;
 }
 
+export interface TenantChannelsInfo {
+  whatsappEnabled: boolean;
+  whatsappPhoneNumber?: string | null;
+  whatsappPhoneNumberClean?: string | null;
+  telegramEnabled: boolean;
+  telegramBotUsername?: string | null;
+  agentName: string;
+  agentWelcomeMessage?: string | null;
+  allowAiOrders: boolean;
+}
+
 export interface TenantInfo {
   id: string;
   slug: string;
@@ -38,6 +49,7 @@ export interface TenantInfo {
   suspensionReason?: string | null;
   operatingStatus: TenantOperatingStatus;
   activeDynamicPricing?: ActiveDynamicPricing | null;
+  channels?: TenantChannelsInfo;
 }
 
 export interface Category {

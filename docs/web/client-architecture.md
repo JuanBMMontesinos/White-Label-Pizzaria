@@ -486,3 +486,27 @@ A vitrine assina o canal WebSocket `catalog:${tenant.id}:updates`:
 - **Ação de Atualização**:
   - O hook invoca `router.refresh()` do Next.js App Router.
   - Os Server Components re-executam as consultas ao banco no servidor e re-hidratam os nós de interface afetados, sem provocar recarregamento da página inteira e preservando o estado do carrinho do cliente.
+
+---
+
+## 9. Atendimento Omnichannel e Pedidos via IA (`FloatingChannelsFab.tsx`)
+
+O `apps/web-client` integra pontos de contato direto com o atendente virtual autônomo Luigi via WhatsApp (Evolution API v2) e Telegram (Bot dedicado):
+
+### 9.1 Botão Flutuante Omnichannel (`FloatingChannelsFab.tsx`)
+
+- **Posicionamento Responsivo & Elevação Dinâmica**:
+  - Fixado no canto inferior direito (`fixed bottom-6 right-6 md:bottom-8 md:right-8 z-40`).
+  - Eleva-se automaticamente para `bottom-20` no mobile quando a barra de carrinho inferior (`totalCartItems > 0`) estiver visível, eliminando sobreposições.
+- **Card Suspenso Interativo (Popover Retrátil)**:
+  - Cabeçalho com avatar robótico, nome do agente ("Luigi"), badge verde pulsante de status online em tempo real e mensagem de saudação da pizzaria.
+  - **Pedir pelo WhatsApp**: Link com protocolo universal `https://wa.me/<numero_higienizado>?text=...`, abrindo a conversa com o número exclusivo da pizzaria e saudação contextualizada.
+  - **Pedir pelo Telegram**: Link direto para `https://t.me/<bot_username>`, iniciando interação direta com o robô daquele restaurante.
+  - Nota de rodapé informando integração com a cozinha: _"⚡ Pedidos enviados diretamente para a cozinha (KDS)"_.
+
+### 9.2 Pontos de Acesso Complementares no Storefront
+
+- **Barra de Navegação Superior (Header)**:
+  - Botão com badge pulsante para abertura do WhatsApp diretamente ao lado de _"Acompanhar Pedido"_.
+- **Rodapé da Vitrine (Footer)**:
+  - Card estilizado informando que o cliente pode realizar pedidos por voz ou texto através do WhatsApp e Telegram com o agente virtual.

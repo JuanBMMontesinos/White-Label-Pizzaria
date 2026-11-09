@@ -108,7 +108,8 @@ graph TD
 │   │   ├── kds-operator-manual.md # Manual da Cozinha (KDS), Frente de Caixa (PDV) e Impressoras
 │   │   ├── orders-management-guide.md # Central de Consulta e Histórico de Pedidos, Raio-X, Comanda Térmica e Auditoria
 │   │   ├── customers-management.md # Manual de Gestão de Clientes, CRM, busca inteligente e 1-Click PDV
-│   │   ├── users-and-rbac-management.md # Manual de Gestão de Usuários, Equipe, Matriz RBAC Granular (34 Permissões) e Auditoria LGPD
+│   │   ├── users-and-rbac-management.md # Manual de Gestão de Usuários, Equipe, Matriz RBAC Granular (36 Permissões) e Auditoria LGPD
+│   │   ├── channels-and-agent-guide.md # Manual de Canais de Atendimento, Live Chat, WhatsApp Evolution API e Transbordo
 │   │   ├── cardapio-crud.md       # Gestão de Cardápio, exclusão condicional e fotos gastronômicas por IA
 │   │   ├── backoffice-guide.md    # Guia administrativo do SaaS, split BACEN e assinaturas
 │   │   └── e2e-testing-guide.md   # Guia da suite de testes E2E com Playwright
