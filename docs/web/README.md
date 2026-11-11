@@ -141,6 +141,24 @@ O **`apps/backoffice-admin`** é a torre de controle do Superadmin do SaaS e é 
   - `https://pizzaria-backoffice-admin.vercel.app/**`
   - `https://pizzaria-backoffice-admin.vercel.app/login`
 
+### 4.2 Arquitetura de Navegação Operacional: Sidebar Lateral Retrátil & Mobile Drawer
+
+Para assegurar máxima usabilidade e eliminar problemas de quebra de layout ou barras de rolagem horizontais em monitores de PDV, tablets e smartphones, o `apps/web-pizzaria` adota um layout com **Sidebar Lateral Retrátil** integrada via [`OperationalNav`](file:///h:/IAProjects/Pizzaria/apps/web-pizzaria/src/components/OperationalNav.tsx):
+
+- **Desktop (telas `>= 1024px`)**:
+  - Sidebar fixa lateral à esquerda com dois estados: **Expandida** (`256px / w-64`) e **Colapsada** (`80px / w-20`).
+  - Alternância instantânea via botão `<<` / `>>` ou atalho global de teclado <kbd>Ctrl+B</kbd> (ou <kbd>Cmd+B</kbd>), com persistência do estado no `localStorage` (`web_pizzaria_sidebar_collapsed`).
+  - No modo colapsado, o logo da pizzaria fica centralizado sem cortes, os ícones contam com tooltips acessíveis nativos e indicadores visuais compactos de status (Live, IA, Predição, Yield, RBAC), e o rodapé exibe o avatar com iniciais e o botão de logout sem quebras ou truncamento de texto.
+  - Topbar operacional superior limpa e contextual (identidade da pizzaria, status da unidade isolada, atalhos <kbd>F2</kbd>/<kbd>F8</kbd>, relógio em tempo real com pulso e logout rápido).
+- **Mobile e Tablets (telas `< 1024px`)**:
+  - A Topbar exibe um botão de menu hambúrguer ☰ que aciona um **Drawer Lateral Deslizante (Off-Canvas)** com backdrop escuro desfocado (`backdrop-blur-sm`).
+  - Fechamento inteligente do Drawer ao tocar fora, pressionar <kbd>ESC</kbd> ou ao navegar para outra rota.
+- **Agrupamento Semântico de Módulos (RBAC)**:
+  - **Operação**: _KDS Cozinha (Live)_, _PDV Balcão (F2)_, _Fechamento de Caixa_, _Consulta de Pedidos (F8)_ e _Clientes_.
+  - **Cardápio & Estoque**: _Cardápio Geral_ e _Pausa de Cardápio (Estoque 86)_.
+  - **Inteligência Artificial**: _Canais & Live Chat (IA)_, _Estoque IA (Predição)_, _Preço Dinâmico (Yield)_ e _Importar com IA (OCR)_.
+  - **Administração**: _Equipe & Acessos (RBAC)_.
+
 ---
 
 ## ⚡ 6. Comandos Rápidos de Execução

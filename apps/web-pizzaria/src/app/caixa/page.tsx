@@ -56,10 +56,8 @@ export default function CaixaDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+    <OperationalNav currentTenantId={tenantId}>
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6 select-none">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
@@ -264,6 +262,6 @@ export default function CaixaDashboardPage() {
           </div>
         </section>
       </main>
-    </div>
+    </OperationalNav>
   );
 }

@@ -48,10 +48,8 @@ export default function CanaisPage() {
   }, [fetchSettings]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      <OperationalNav currentTenantId={tenant?.id} />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <OperationalNav currentTenantId={tenant?.id}>
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Toast Notification */}
         {toastNotice && (
           <div
@@ -71,11 +69,11 @@ export default function CanaisPage() {
         )}
 
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800/80">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-800/80">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-2xl">🤖</span>
-              <h1 className="text-2xl font-bold tracking-tight text-white">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                 Canais de Atendimento &amp; Luigi (IA)
               </h1>
             </div>
@@ -85,29 +83,31 @@ export default function CanaisPage() {
             </p>
           </div>
 
-          {/* Abas Superiores */}
-          <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-900 border border-slate-800 self-start sm:self-auto">
+          {/* Abas Superiores com whitespace-nowrap para não quebrar feio em tablets */}
+          <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-900 border border-slate-800 self-start lg:self-auto shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('live_chat')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'live_chat'
                   ? 'bg-orange-600 text-white shadow-lg shadow-orange-950/40'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>💬</span> Atendimento ao Vivo
+              <span>💬</span>
+              <span>Atendimento ao Vivo</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === 'settings'
                   ? 'bg-orange-600 text-white shadow-lg shadow-orange-950/40'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>⚙️</span> Conexões &amp; Personalização IA
+              <span>⚙️</span>
+              <span>Conexões &amp; Personalização IA</span>
             </button>
           </div>
         </div>
@@ -138,6 +138,6 @@ export default function CanaisPage() {
           </>
         )}
       </main>
-    </div>
+    </OperationalNav>
   );
 }

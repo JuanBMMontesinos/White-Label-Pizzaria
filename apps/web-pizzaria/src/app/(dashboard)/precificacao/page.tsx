@@ -309,9 +309,7 @@ export default function DynamicPricingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      <OperationalNav currentTenantId={tenant.id} />
-
+    <OperationalNav currentTenantId={tenant.id}>
       <div className="flex-1 p-4 sm:p-6 lg:p-8">
         {/* Toast Alert */}
         {toastMessage && (
@@ -1007,6 +1005,6 @@ export default function DynamicPricingPage() {
           </div>
         </div>
       </div>
-    </div>
+    </OperationalNav>
   );
 }

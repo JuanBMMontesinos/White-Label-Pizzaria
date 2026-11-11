@@ -126,12 +126,9 @@ export default function FechamentoCaixaPage() {
   const currentTenantObj = tenant;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Top Operational Navigation */}
-      <OperationalNav currentTenantId={tenantId} />
-
+    <OperationalNav currentTenantId={tenantId}>
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6 select-none">
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800 print:hidden">
           <div>
@@ -761,6 +758,6 @@ export default function FechamentoCaixaPage() {
           </div>
         </div>
       )}
-    </div>
+    </OperationalNav>
   );
 }

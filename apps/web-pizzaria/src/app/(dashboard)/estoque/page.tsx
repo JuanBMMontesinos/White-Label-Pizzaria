@@ -207,10 +207,8 @@ export default function PredictiveStockPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <OperationalNav currentTenantId={selectedTenantId} />
-
-      <main className="flex-1 max-w-7xl 2xl:max-w-[1440px] w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <OperationalNav currentTenantId={selectedTenantId}>
+      <main className="max-w-7xl 2xl:max-w-[1440px] w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Header da Página */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-800 pb-5">
           <div className="flex items-start gap-3.5 min-w-0">
@@ -772,6 +770,6 @@ export default function PredictiveStockPage() {
         onClose={() => setIsNfeModalOpen(false)}
         onSuccess={handleBatchUpdateSuccess}
       />
-    </div>
+    </OperationalNav>
   );
 }

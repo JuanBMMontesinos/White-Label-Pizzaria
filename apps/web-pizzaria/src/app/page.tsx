@@ -47,10 +47,8 @@ export default function PizzariaDashboardPage() {
   }, [tenant.id]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenant.id} />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-8">
+    <OperationalNav currentTenantId={tenant.id}>
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-8 select-none">
         {/* Hero Banner */}
         <section className="rounded-3xl bg-gradient-to-r from-orange-950/60 via-slate-900 to-amber-950/40 border border-orange-500/30 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
           <div className="relative z-10 max-w-3xl">
@@ -432,6 +430,6 @@ export default function PizzariaDashboardPage() {
           </div>
         </section>
       </main>
-    </div>
+    </OperationalNav>
   );
 }

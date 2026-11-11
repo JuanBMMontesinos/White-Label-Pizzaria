@@ -216,12 +216,9 @@ export default function UsuariosPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-sans flex flex-col">
-      {/* Top Navigation */}
-      <OperationalNav currentTenantId={tenant?.id} />
-
+    <OperationalNav currentTenantId={tenant?.id}>
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Toast Notice */}
         {toastNotice && (
           <div
@@ -348,6 +345,6 @@ export default function UsuariosPage() {
         onClose={() => setIsAuditLogsModalOpen(false)}
         tenantId={tenant?.id || ''}
       />
-    </div>
+    </OperationalNav>
   );
 }

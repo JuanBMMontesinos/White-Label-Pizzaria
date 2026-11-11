@@ -367,9 +367,7 @@ export default function CardapioDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} />
-
+    <OperationalNav currentTenantId={tenantId}>
       {/* Floating Notification Toast */}
       {toast && (
         <div
@@ -1169,6 +1167,6 @@ export default function CardapioDashboardPage() {
         tenantId={tenantId}
         onCategoriesChanged={loadData}
       />
-    </div>
+    </OperationalNav>
   );
 }

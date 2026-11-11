@@ -335,10 +335,8 @@ export default function ImportarCardapioIaPage() {
     }, 0) || 0;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      <OperationalNav currentTenantId={tenantId} />
-
-      <main className="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col space-y-4">
+    <OperationalNav currentTenantId={tenantId}>
+      <main className="max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col space-y-4 select-none">
         {/* Cabeçalho da Página */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
@@ -1226,6 +1224,6 @@ export default function ImportarCardapioIaPage() {
           </div>
         )}
       </main>
-    </div>
+    </OperationalNav>
   );
 }

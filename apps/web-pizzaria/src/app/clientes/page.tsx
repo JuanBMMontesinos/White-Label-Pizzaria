@@ -332,11 +332,8 @@ export default function ClientesPage() {
     sortBy !== 'created_at';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Universal Operational Navigation Bar */}
-      <OperationalNav currentTenantId={tenant.id} />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+    <OperationalNav currentTenantId={tenant.id}>
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6 select-none">
         {/* Page Header */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800/80 pb-6">
           <div className="space-y-1.5">
@@ -1101,6 +1098,6 @@ export default function ClientesPage() {
           handleStartPdvOrder(customerToOrder);
         }}
       />
-    </div>
+    </OperationalNav>
   );
 }

@@ -135,12 +135,9 @@ export default function CardapioDisponibilidadePage() {
   }, [items, searchQuery, selectedCategory]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Top Operational Navigation */}
-      <OperationalNav currentTenantId={tenantId} />
-
+    <OperationalNav currentTenantId={tenantId}>
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6 select-none">
         {/* Header with Title and Counters */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
@@ -409,6 +406,6 @@ export default function CardapioDisponibilidadePage() {
           </button>
         </div>
       )}
-    </div>
+    </OperationalNav>
   );
 }

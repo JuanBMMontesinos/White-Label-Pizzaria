@@ -459,12 +459,9 @@ export default function PdvBalcaoPage() {
   }, [products, selectedCategory, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Top Operational Navigation */}
-      <OperationalNav currentTenantId={tenantId} />
-
+    <OperationalNav currentTenantId={tenantId}>
       {/* Main PDV Workspace */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-hidden">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-hidden select-none">
         {/* ----------------- LEFT 8 COLS: CATALOG & CUSTOMER BAR ----------------- */}
         <div className="lg:col-span-8 flex flex-col border-r border-slate-800 bg-slate-950/70 p-4 overflow-y-auto">
           {/* Quick Customer Header Bar */}
@@ -1284,6 +1281,6 @@ export default function PdvBalcaoPage() {
           }}
         />
       )}
-    </div>
+    </OperationalNav>
   );
 }
