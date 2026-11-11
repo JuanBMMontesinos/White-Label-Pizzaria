@@ -244,7 +244,7 @@ describe('Integration: Notificações Proativas, Pesquisa NPS e Recuperação de
       });
 
       expect(result.notified).toBe(true);
-      expect(result.stage).toBe('awaiting_nps');
+      expect(result.stage).toBe('completed');
       expect(sendWhatsAppSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           number: '5511988887777',
@@ -273,7 +273,7 @@ describe('Integration: Notificações Proativas, Pesquisa NPS e Recuperação de
   describe('2. Coleta e Resposta da Pesquisa de Satisfação NPS', () => {
     it('deve processar resposta com nota 5 e agradecer calorosamente o cliente', async () => {
       const sendWhatsAppSpy = vi.spyOn(channelsService, 'sendWhatsAppMessage');
-      inMemoryConversations[0].current_stage = 'awaiting_nps';
+      inMemoryConversations[0]!.current_stage = 'completed';
 
       const res = await app.inject({
         method: 'POST',
@@ -307,12 +307,12 @@ describe('Integration: Notificações Proativas, Pesquisa NPS e Recuperação de
           text: expect.stringContaining('Muito obrigado pela nota 5!'),
         }),
       );
-      expect(inMemoryConversations[0].current_stage).toBe('nps_completed');
+      expect(inMemoryConversations[0]!.current_stage).toBe('completed');
     });
 
     it('deve processar nota baixa (2) com empatia e encaminhar para aprimoramento gerencial', async () => {
       const sendWhatsAppSpy = vi.spyOn(channelsService, 'sendWhatsAppMessage');
-      inMemoryConversations[0].current_stage = 'awaiting_nps';
+      inMemoryConversations[0]!.current_stage = 'completed';
 
       const res = await app.inject({
         method: 'POST',
@@ -346,7 +346,7 @@ describe('Integration: Notificações Proativas, Pesquisa NPS e Recuperação de
           text: expect.stringContaining('Lamentamos que sua experiência não tenha sido 100%'),
         }),
       );
-      expect(inMemoryConversations[0].current_stage).toBe('nps_completed');
+      expect(inMemoryConversations[0]!.current_stage).toBe('completed');
     });
   });
 
@@ -376,7 +376,8 @@ describe('Integration: Notificações Proativas, Pesquisa NPS e Recuperação de
           ),
         }),
       );
-      expect(inMemoryConversations[1].current_stage).toBe('abandoned_cart_reminder');
+      expect(inMemoryConversations[1]!.current_stage).toBe('configuring_pizza');
+      expect(inMemoryConversations[1]!.last_message_preview).toContain('Notei que você começou');
     });
   });
 });

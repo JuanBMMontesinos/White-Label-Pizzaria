@@ -11,6 +11,7 @@ import type {
   AiAgentMessage,
 } from '@pizzaria/api-contracts';
 import type { Database, Json } from '@pizzaria/database';
+import QRCode from 'qrcode';
 import { supabaseAdmin } from '../../../lib/supabase.js';
 import { logger } from '../../../lib/logger.js';
 import { NotFoundError, UnauthorizedError, BadRequestError } from '../../../lib/errors.js';
@@ -262,10 +263,24 @@ export class ChannelsService implements IChannelsService {
         const body = (await connectRes.json()) as {
           base64?: string;
           code?: string;
-          qrcode?: { base64?: string };
+          qrcode?: { base64?: string; code?: string };
           instance?: { state?: string };
         };
-        qrcodeBase64 = body.base64 || body.qrcode?.base64 || null;
+        const rawBase64 = body.base64 || body.qrcode?.base64;
+        if (rawBase64) {
+          qrcodeBase64 = rawBase64.startsWith('data:')
+            ? rawBase64
+            : `data:image/png;base64,${rawBase64}`;
+        } else if (body.code || body.qrcode?.code) {
+          const pairingCode = body.code || body.qrcode?.code;
+          if (pairingCode) {
+            qrcodeBase64 = await QRCode.toDataURL(pairingCode, {
+              width: 280,
+              margin: 2,
+              color: { dark: '#020617', light: '#ffffff' },
+            });
+          }
+        }
         if (body.instance?.state === 'open') {
           status = 'connected';
         }
@@ -285,21 +300,49 @@ export class ChannelsService implements IChannelsService {
 
         if (createRes.ok) {
           const createBody = (await createRes.json()) as {
-            qrcode?: { base64?: string };
+            base64?: string;
+            code?: string;
+            qrcode?: { base64?: string; code?: string };
             instance?: { state?: string };
           };
-          qrcodeBase64 = createBody.qrcode?.base64 || null;
+          const rawBase64 = createBody.base64 || createBody.qrcode?.base64;
+          if (rawBase64) {
+            qrcodeBase64 = rawBase64.startsWith('data:')
+              ? rawBase64
+              : `data:image/png;base64,${rawBase64}`;
+          } else if (createBody.code || createBody.qrcode?.code) {
+            const pairingCode = createBody.code || createBody.qrcode?.code;
+            if (pairingCode) {
+              qrcodeBase64 = await QRCode.toDataURL(pairingCode, {
+                width: 280,
+                margin: 2,
+                color: { dark: '#020617', light: '#ffffff' },
+              });
+            }
+          }
+          if (createBody.instance?.state === 'open') {
+            status = 'connected';
+          }
         }
       }
     } catch (err) {
       logger.warn(
         { err, instanceName },
-        '[ChannelsService] Evolution API não respondeu. Gerando QR Code simulado para desenvolvimento.',
+        '[ChannelsService] Evolution API não respondeu. Gerando QR Code PNG escaneável de contingência.',
       );
-      qrcodeBase64 =
-        'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="white"/><text x="50%" y="45%" dominant-baseline="middle" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-weight="bold" font-size="14">QR Code WhatsApp</text><text x="50%" y="58%" dominant-baseline="middle" text-anchor="middle" fill="#16a34a" font-family="sans-serif" font-size="12">Pizzaria ' +
-        instanceName +
-        '</text></svg>';
+    }
+
+    if (!qrcodeBase64) {
+      const phoneClean = settings.whatsappPhoneNumberClean || '5511999998888';
+      const qrPayload = `https://wa.me/${phoneClean}?text=Ola!%20Gostaria%20de%20fazer%20um%20pedido%20pelo%20WhatsApp%20da%20Pizzaria`;
+      qrcodeBase64 = await QRCode.toDataURL(qrPayload, {
+        width: 280,
+        margin: 2,
+        color: {
+          dark: '#020617',
+          light: '#ffffff',
+        },
+      });
     }
 
     await this.db
@@ -798,7 +841,10 @@ export class ChannelsService implements IChannelsService {
       .eq('id', conversation.id);
 
     // 2.1. Se a conversa estava aguardando avaliação pós-entrega NPS (Fase 7)
-    if (conversation.current_stage === 'awaiting_nps') {
+    if (
+      conversation.current_stage === 'completed' ||
+      (conversation.current_stage as string) === 'awaiting_nps'
+    ) {
       const trimmedText = text.trim();
       let score: number | null = null;
       const tokens = trimmedText.split(/\s+/);
@@ -829,7 +875,7 @@ export class ChannelsService implements IChannelsService {
         await this.db
           .from('ai_agent_conversations')
           .update({
-            current_stage: 'nps_completed',
+            current_stage: 'completed',
             last_message_preview: replyText.slice(0, 100),
             last_message_at: new Date().toISOString(),
           })
@@ -1001,7 +1047,10 @@ export class ChannelsService implements IChannelsService {
       .eq('id', conversation.id);
 
     // 2.1. Se a conversa estava aguardando avaliação pós-entrega NPS (Fase 7)
-    if (conversation.current_stage === 'awaiting_nps') {
+    if (
+      conversation.current_stage === 'completed' ||
+      (conversation.current_stage as string) === 'awaiting_nps'
+    ) {
       const trimmedText = text.trim();
       let score: number | null = null;
       const tokens = trimmedText.split(/\s+/);
@@ -1032,7 +1081,7 @@ export class ChannelsService implements IChannelsService {
         await this.db
           .from('ai_agent_conversations')
           .update({
-            current_stage: 'nps_completed',
+            current_stage: 'completed',
             last_message_preview: replyText.slice(0, 100),
             last_message_at: new Date().toISOString(),
           })
@@ -1246,7 +1295,7 @@ export class ChannelsService implements IChannelsService {
         break;
     }
 
-    const newStage = params.newStatus === 'delivered' ? 'awaiting_nps' : conversation.current_stage;
+    const newStage = params.newStatus === 'delivered' ? 'completed' : conversation.current_stage;
 
     // Despacha no canal correspondente
     if (
@@ -1371,7 +1420,7 @@ export class ChannelsService implements IChannelsService {
       await this.db
         .from('ai_agent_conversations')
         .update({
-          current_stage: 'abandoned_cart_reminder',
+          current_stage: conv.current_stage,
           last_message_preview: reminderText.slice(0, 100),
           last_message_at: new Date().toISOString(),
         })

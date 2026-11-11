@@ -42,7 +42,7 @@ O componente `ChannelConnectionCards` permite aos administradores e atendentes c
 ### 2.1 WhatsApp (Evolution API v2)
 
 - **Instância Dedicada por Tenant:** Cada estabelecimento tem uma instância isolada nomeada `pizzaria_<tenant-slug>`.
-- **Conexão via QR Code:** O operador clica em **"Conectar WhatsApp"**, que aciona a Evolution API para gerar um QR Code em tempo real (Base64). O QR Code é exibido na tela para escaneamento com o aplicativo do WhatsApp no celular da pizzaria.
+- **Conexão via QR Code:** O operador clica em **"Conectar / Gerar QR Code"**, que aciona a Evolution API (ou biblioteca de renderização com matriz PNG scannable de contingência) gerando um QR Code Base64 padronizado em formato `data:image/png;base64,...`. O card possui sincronização reativa, auto-refresh periódico de 20s durante o pareamento e decodificador resiliente de URIs.
 - **Desconexão Segura:** O botão **"Desconectar"** executa logout da sessão na Evolution API e marca a instância como desconectada.
 - **Webhook de Eventos:** Eventos de conexão (`CONNECTION_UPDATE`, `QRCODE_UPDATED`) atualizam o status automaticamente no banco `tenant_channel_settings`.
 

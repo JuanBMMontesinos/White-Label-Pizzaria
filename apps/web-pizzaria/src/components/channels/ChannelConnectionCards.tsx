@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type {
   TenantChannelSettings,
   UpdateTenantChannelSettings,
@@ -26,6 +26,45 @@ export function ChannelConnectionCards({
   const [qrCodeData, setQrCodeData] = useState<string | null>(
     settings.whatsappQrcodeBase64 || null,
   );
+
+  // Sincroniza o QR Code quando as configurações do tenant forem atualizadas externamente
+  useEffect(() => {
+    if (settings.whatsappQrcodeBase64) {
+      setQrCodeData(settings.whatsappQrcodeBase64);
+    }
+  }, [settings.whatsappQrcodeBase64]);
+
+  // Polling automático a cada 20 segundos enquanto estiver aguardando leitura do QR Code
+  useEffect(() => {
+    if (settings.whatsappConnectionStatus === 'connected') {
+      return undefined;
+    }
+    if (settings.whatsappConnectionStatus === 'qrcode' || qrCodeData) {
+      const interval = setInterval(() => {
+        void onRefresh();
+      }, 20000);
+      return () => clearInterval(interval);
+    }
+    return undefined;
+  }, [settings.whatsappConnectionStatus, qrCodeData, onRefresh]);
+
+  const safeQrCode = React.useMemo(() => {
+    if (!qrCodeData) return null;
+    if (qrCodeData.startsWith('iVBORw0KGgo')) {
+      return `data:image/png;base64,${qrCodeData}`;
+    }
+    if (qrCodeData.startsWith('data:image/svg+xml;utf8,')) {
+      const rawSvg = qrCodeData.replace('data:image/svg+xml;utf8,', '');
+      try {
+        if (typeof window !== 'undefined' && typeof window.btoa === 'function') {
+          return `data:image/svg+xml;base64,${window.btoa(unescape(encodeURIComponent(rawSvg)))}`;
+        }
+      } catch {
+        return qrCodeData;
+      }
+    }
+    return qrCodeData;
+  }, [qrCodeData]);
 
   // Form State
   const [agentName, setAgentName] = useState(settings.agentName || 'Luigi');
@@ -200,7 +239,7 @@ export function ChannelConnectionCards({
             </p>
 
             {/* QR Code Container */}
-            {qrCodeData && settings.whatsappConnectionStatus !== 'connected' && (
+            {safeQrCode && settings.whatsappConnectionStatus !== 'connected' && (
               <div className="mb-6 p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
                 <p className="text-xs font-medium text-amber-400 mb-3 flex items-center gap-1.5">
                   <span>📸</span> Abra o WhatsApp &gt; Dispositivos Conectados &gt; Conectar
@@ -208,7 +247,7 @@ export function ChannelConnectionCards({
                 </p>
                 <div className="p-3 bg-white rounded-lg shadow-inner flex items-center justify-center">
                   <img
-                    src={qrCodeData}
+                    src={safeQrCode}
                     alt="QR Code WhatsApp"
                     className="w-52 h-52 object-contain"
                   />

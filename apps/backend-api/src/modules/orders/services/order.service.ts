@@ -324,10 +324,10 @@ export class OrderService implements IOrderService {
         .notifyOrderStatusChanged({
           tenantId,
           orderId: createdDetailedOrder.order.id,
-          orderNumber: createdDetailedOrder.order.order_number,
+          orderNumber: createdDetailedOrder.order.order_number || '',
           newStatus: initialStatus,
           previousStatus: null,
-          customerId: createdDetailedOrder.order.customer_id,
+          customerId: createdDetailedOrder.order.customer_profile_id,
         })
         .catch((err) => {
           logger.warn(
@@ -459,10 +459,10 @@ export class OrderService implements IOrderService {
         .notifyOrderStatusChanged({
           tenantId,
           orderId,
-          orderNumber: updatedDetailed.order.order_number,
+          orderNumber: updatedDetailed.order.order_number || '',
           newStatus: payload.status,
           previousStatus: result.previousStatus,
-          customerId: updatedDetailed.order.customer_id,
+          customerId: updatedDetailed.order.customer_profile_id,
           reason: payload.reason ?? null,
         })
         .catch((err) => {

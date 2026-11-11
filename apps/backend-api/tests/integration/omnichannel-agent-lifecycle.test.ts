@@ -44,9 +44,10 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
       id: '55555555-5555-5555-5555-555555555555',
       tenantId: MOCK_ACTIVE_TENANT.id,
       channel: 'whatsapp',
-      customerPhone: '5511999998888',
-      customerName: 'Carlos Eduardo',
-      handoffStatus: 'waiting_human',
+      externalContactId: '5511999998888',
+      contactName: 'Carlos Eduardo',
+      currentStage: 'human_handoff',
+      isHumanHandoff: true,
       lastMessageAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -55,10 +56,10 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
       id: '66666666-6666-6666-6666-666666666666',
       tenantId: MOCK_ACTIVE_TENANT.id,
       channel: 'telegram',
-      customerPhone: '5511988887777',
-      customerName: 'Juliana Pizza',
-      telegramChatId: '99887766',
-      handoffStatus: 'bot',
+      externalContactId: '99887766',
+      contactName: 'Juliana Pizza',
+      currentStage: 'greeting',
+      isHumanHandoff: false,
       lastMessageAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -70,7 +71,7 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
       id: 'm1111111-1111-1111-1111-111111111111',
       conversationId: '55555555-5555-5555-5555-555555555555',
       tenantId: MOCK_ACTIVE_TENANT.id,
-      role: 'customer',
+      senderType: 'customer',
       senderId: '5511999998888',
       content: 'Gostaria de saber se a massa contém ovos ou traços de nozes.',
       createdAt: new Date().toISOString(),
@@ -114,7 +115,7 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
 
     vi.spyOn(channelsService, 'updateTenantSettings').mockImplementation(
       async (
-        tenantId: string,
+        _tenantId: string,
         payload: Partial<TenantChannelSettings>,
       ): Promise<TenantChannelSettings> => {
         Object.assign(inMemorySettings, payload, { updatedAt: new Date().toISOString() });
@@ -144,14 +145,14 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
     vi.spyOn(channelsService, 'listConversations').mockImplementation(
       async (
         tenantId: string,
-        options?: { channel?: string; handoffStatus?: string; limit?: number },
+        options?: { channel?: string; isHumanHandoff?: boolean; limit?: number },
       ): Promise<AiAgentConversation[]> => {
         let list = inMemoryConversations.filter((c) => c.tenantId === tenantId);
         if (options?.channel) {
           list = list.filter((c) => c.channel === options.channel);
         }
-        if (options?.handoffStatus) {
-          list = list.filter((c) => c.handoffStatus === options.handoffStatus);
+        if (options?.isHumanHandoff !== undefined) {
+          list = list.filter((c) => c.isHumanHandoff === options.isHumanHandoff);
         }
         return list;
       },
@@ -176,8 +177,10 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
           (c) => c.id === conversationId && c.tenantId === tenantId,
         );
         if (!conv) throw new Error('Conversa não encontrada');
-        conv.handoffStatus = isHumanHandoff ? 'human_active' : 'bot';
-        conv.assignedOperatorId = isHumanHandoff ? operatorId || 'attendant_1' : null;
+        conv.isHumanHandoff = isHumanHandoff;
+        conv.humanOperatorId = isHumanHandoff
+          ? operatorId || '11111111-1111-4111-a111-111111111111'
+          : null;
         conv.updatedAt = new Date().toISOString();
         return { ...conv };
       },
@@ -194,7 +197,7 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
           id: `m-${Date.now()}`,
           conversationId,
           tenantId,
-          role: 'operator',
+          senderType: 'human_operator',
           senderId: operatorId,
           content,
           createdAt: new Date().toISOString(),
@@ -407,7 +410,7 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
     it('GET /api/v1/channels/conversations: lista conversas com suporte a filtros de canal e transbordo', async () => {
       const res = await app.inject({
         method: 'GET',
-        url: '/api/v1/channels/conversations?channel=whatsapp&handoff_status=waiting_human',
+        url: '/api/v1/channels/conversations?channel=whatsapp&isHumanHandoff=true',
         headers: {
           'x-tenant-slug': 'bella-napoli',
           authorization: `Bearer ${TOKENS.BELLA_ATTENDANT}`,
@@ -418,13 +421,13 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
       const conversations = JSON.parse(res.payload);
       expect(Array.isArray(conversations)).toBe(true);
       expect(conversations.length).toBe(1);
-      expect(conversations[0].customerName).toBe('Carlos Eduardo');
+      expect(conversations[0].contactName).toBe('Carlos Eduardo');
     });
 
     it('POST /api/v1/channels/conversations/:id/handoff: assume atendimento humano e devolve para robô', async () => {
       const convId = '55555555-5555-5555-5555-555555555555';
 
-      // 1. Atendente assume o atendimento (isHumanHandoff = true -> human_active)
+      // 1. Atendente assume o atendimento (isHumanHandoff = true)
       const assumeRes = await app.inject({
         method: 'POST',
         url: `/api/v1/channels/conversations/${convId}/handoff`,
@@ -434,13 +437,12 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
         },
         payload: {
           isHumanHandoff: true,
-          operatorNotes: 'Cliente com dúvida sobre ingredientes alérgenos.',
         },
       });
 
       expect(assumeRes.statusCode).toBe(200);
       const assumedConv = JSON.parse(assumeRes.payload);
-      expect(assumedConv.handoffStatus).toBe('human_active');
+      expect(assumedConv.isHumanHandoff).toBe(true);
 
       // 2. Atendente envia mensagem manual para o cliente no WhatsApp/Telegram
       const sendMsgRes = await app.inject({
@@ -457,10 +459,10 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
 
       expect(sendMsgRes.statusCode).toBe(201);
       const sentMsg = JSON.parse(sendMsgRes.payload);
-      expect(sentMsg.role).toBe('operator');
+      expect(sentMsg.senderType).toBe('human_operator');
       expect(sentMsg.content).toContain('Mariana');
 
-      // 3. Atendente devolve o atendimento para o robô Luigi (isHumanHandoff = false -> bot)
+      // 3. Atendente devolve o atendimento para o robô Luigi (isHumanHandoff = false)
       const releaseRes = await app.inject({
         method: 'POST',
         url: `/api/v1/channels/conversations/${convId}/handoff`,
@@ -470,13 +472,12 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
         },
         payload: {
           isHumanHandoff: false,
-          operatorNotes: 'Dúvida esclarecida, cliente retornando ao fluxo de pedidos.',
         },
       });
 
       expect(releaseRes.statusCode).toBe(200);
       const releasedConv = JSON.parse(releaseRes.payload);
-      expect(releasedConv.handoffStatus).toBe('bot');
+      expect(releasedConv.isHumanHandoff).toBe(false);
     });
   });
 
@@ -493,6 +494,7 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
           number: '1000',
           neighborhood: 'Bela Vista',
           city: 'São Paulo',
+          state: 'SP',
           cep: '01310-100',
         },
       });
@@ -507,10 +509,12 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
       const order = await dataProvider.createOfficialOrder(MOCK_ACTIVE_TENANT.id, {
         customer,
         cart: {
+          pizzas: [],
           items: [
             {
+              id: 'cart_item_1',
               productId: 'prod_calabresa',
-              name: 'Pizza Calabresa Especial',
+              productName: 'Pizza Calabresa Especial',
               unitPrice: 59.9,
               quantity: 1,
               subtotal: 59.9,
@@ -518,19 +522,18 @@ describe('Integration: Ciclo Completo Omnichannel, Agente IA Luigi e Transbordo 
           ],
           subtotal: 59.9,
           deliveryFee: 7.5,
+          discountAmount: 0,
           totalAmount: 67.4,
         },
         delivery: {
-          mode: 'delivery',
-          address: {
-            street: 'Av Paulista',
-            number: '1000',
-            neighborhood: 'Bela Vista',
-            city: 'São Paulo',
-            cep: '01310-100',
-          },
-          fee: 7.5,
+          type: 'delivery',
+          street: 'Av Paulista',
+          number: '1000',
+          neighborhood: 'Bela Vista',
+          city: 'São Paulo',
+          cep: '01310-100',
           estimatedMinutes: 35,
+          isValidCoverage: true,
         },
         paymentMethod: 'credit_card',
         origin: 'whatsapp',
