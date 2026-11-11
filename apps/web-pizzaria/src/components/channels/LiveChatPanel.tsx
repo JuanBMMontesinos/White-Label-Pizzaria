@@ -274,50 +274,55 @@ export function LiveChatPanel({ tenantId, onShowToast }: LiveChatPanelProps) {
             />
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => setActiveFilter('all')}
-              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all ${
+              className={`px-2 py-1.5 rounded-xl font-bold transition-all text-center flex items-center justify-center gap-1 border ${
                 activeFilter === 'all'
-                  ? 'bg-orange-600 text-white shadow-md'
-                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                  ? 'bg-orange-600 text-white border-orange-500 shadow-md shadow-orange-950/40'
+                  : 'bg-slate-900/90 text-slate-400 hover:text-white border-slate-800 hover:bg-slate-800'
               }`}
             >
-              Todas ({conversations.length})
+              <span>Todas</span>
+              <span className="text-[10px] font-mono opacity-80">({conversations.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter('handoff')}
-              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-1 ${
+              className={`px-2 py-1.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1 border ${
                 activeFilter === 'handoff'
-                  ? 'bg-rose-600 text-white shadow-md'
-                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                  ? 'bg-rose-600 text-white border-rose-500 shadow-md shadow-rose-950/40'
+                  : 'bg-slate-900/90 text-slate-400 hover:text-white border-slate-800 hover:bg-slate-800'
               }`}
             >
-              <span>🚨</span> Humano ({handoffCount})
+              <span>🚨</span>
+              <span>Humano</span>
+              <span className="text-[10px] font-mono opacity-80">({handoffCount})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter('whatsapp')}
-              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-1 ${
+              className={`px-2 py-1.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1 border ${
                 activeFilter === 'whatsapp'
-                  ? 'bg-emerald-600 text-white shadow-md'
-                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-950/40'
+                  : 'bg-slate-900/90 text-slate-400 hover:text-white border-slate-800 hover:bg-slate-800'
               }`}
             >
-              <span>🟢</span> WhatsApp
+              <span className="text-emerald-400">🟢</span>
+              <span>WhatsApp</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter('telegram')}
-              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-all flex items-center gap-1 ${
+              className={`px-2 py-1.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1 border ${
                 activeFilter === 'telegram'
-                  ? 'bg-sky-600 text-white shadow-md'
-                  : 'bg-slate-900 text-slate-400 hover:text-white'
+                  ? 'bg-sky-600 text-white border-sky-500 shadow-md shadow-sky-950/40'
+                  : 'bg-slate-900/90 text-slate-400 hover:text-white border-slate-800 hover:bg-slate-800'
               }`}
             >
-              <span>🔵</span> Telegram
+              <span className="text-sky-400">🔵</span>
+              <span>Telegram</span>
             </button>
           </div>
         </div>
